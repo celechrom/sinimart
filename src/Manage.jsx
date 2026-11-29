@@ -11,6 +11,7 @@ import { CloudSync } from './Cloud'
 import { hashPin, hasPin, pinInUse, WEAK_PINS } from './pins'
 import { DeviceSettings } from './Devices'
 import { DuitNowCard, PriceLevelsCard, AlertsCard, PosOptionsCard } from './Setup'
+import { mapHeaders, previewItemImport, importItemRows, warningGroups, packGroups, packFactors } from './itemImport'
 
 const Toolbar = ({ children }) => <div className="toolbar">{children}</div>
 const SearchBox = ({ value, onChange, ph = 'Search' }) => (
@@ -31,161 +32,45 @@ export function ItemThumb({ db, item, size = 32 }) {
   return <span className="dot" style={{ width: size, height: size, borderRadius: 6, background: color, color: '#fff', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(item.name)}</span>
 }
 
-// every stock change goes through the stock history (needed for multi-shop sync)
-function importStock(d, it, storeId, qty) {
-  const delta = r2(qty - stockOf(it, storeId)); if (!delta) return
-  setStock(it, storeId, qty)
-  d.stockMoves.push({ id: uid('m_'), date: Date.now(), itemId: it.id, storeId, qty: delta, reason: 'CSV import', note: '' })
-}
+export { mapHeaders, parseNum, runItemImport, previewItemImport, importItemRows } from './itemImport'
 
-// ---------- item import: flexible column names (English / Malay / Loyverse export) ----------
-const SYN = {
-  handle: ['handle'],
-  name: ['name', 'item name', 'item', 'product', 'product name', 'description', 'item description', 'nama', 'nama barang', 'nama produk', 'barang'],
-  variant: ['variant', 'option 1 value'],
-  variant2: ['option 2 value'],
-  variant3: ['option 3 value'],
-  desc: ['description', 'keterangan'],
-  category: ['category', 'kategori', 'group', 'department', 'jenis'],
-  sku: ['sku', 'code', 'item code', 'product code', 'kod', 'kod barang', 'kod produk'],
-  barcode: ['barcode', 'ean', 'upc', 'bar code', 'kod bar', 'barkod'],
-  barcodes: ['other barcodes', 'barcode 2', 'extra barcodes'],
-  price: ['price', 'selling price', 'retail price', 'harga', 'harga jual', 'unit price', 'default price', 'rsp'],
-  cost: ['cost', 'cost price', 'purchase price', 'harga kos', 'kos', 'modal', 'harga beli', 'harga modal'],
-  stock: ['in stock', 'stock', 'qty', 'quantity', 'stok', 'on hand', 'kuantiti', 'baki'],
-  low: ['low stock', 'reorder level', 'min stock', 'low stock alert', 'stok minimum'],
-  weight: ['sold by weight', 'by weight'],
-  track: ['track stock'],
-  available: ['available for sale'],
-  age: ['age check'],
-}
-export function mapHeaders(h) {
-  const norm = (x) => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ')
-  const out = {}
-  h.forEach((raw, i) => {
-    const x = norm(raw)
-    for (const [k, list] of Object.entries(SYN)) if (out[k] === undefined && list.includes(x)) out[k] = i
-    // Loyverse: "Price [Shop]" / "In stock [Shop]" / "Low stock [Shop]"
-    const m = x.match(/^(price|in stock|low stock|available for sale) \[(.+)\]$/)
-    if (m) { out[m[1] + '@' + m[2]] = i; const k = { price: 'price', 'in stock': 'stock', 'low stock': 'low', 'available for sale': 'available' }[m[1]]; if (out[k] === undefined) out[k] = i }
-  })
-  return out
-}
-// Numbers as people type them: "RM 3.50", "3,50" (comma for decimals), "1,234.50". undefined = not a number (M4)
-export function parseNum(v) {
-  let x = String(v ?? '').replace(/rm|\s/gi, '')
-  if (x === '') return undefined
-  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(x)) x = x.replace(/,/g, '')
-  else if (/^-?\d+,\d{1,2}$/.test(x)) x = x.replace(',', '.')
-  else if (x.includes(',')) return undefined
-  return isNaN(Number(x)) ? undefined : Number(x)
-}
-
-// Runs the import on `d` (the real data, or a copy for the preview). Nothing is silently dropped,
-// overwritten twice, or turned into 0 (M5): rows that can't be used are skipped and listed (problems);
-// rows imported with a change are listed too (warnings) — e.g. negative stock set to 0.
-// Loyverse exports work as they are: variant rows (same Handle, blank Name), "variable" prices,
-// per-shop columns "Price / In stock / Low stock / Available for sale [shop]".
-export function runItemImport(d, rows, target) {
-  const [h, ...data] = rows
-  if (!h) return { error: 'Nothing to import' }
-  const map = mapHeaders(h)
-  if (map.name === undefined) return { error: 'Need a column called Name (or Nama / Item / Product)' }
-  const lc = (x) => String(x || '').trim().toLowerCase()
-  const shopCol = (prefix, st) => { const i = h.findIndex((x) => lc(x) === (prefix + ': ' + st.name).toLowerCase()); if (i >= 0) return i; const k = Object.keys(map).find((x) => x.startsWith(prefix + '@') && x.split('@')[1] === lc(st.name)); return k ? map[k] : -1 }
-  const yes = (v, def) => (v === undefined || v === '' ? def : /^(y|yes|true|1|ya)$/i.test(String(v).trim()))
-  const isVar = (v) => /^(variable|var|open|ubah)$/i.test(String(v || '').trim())
-  const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  const problems = [], warnings = [], seen = {}
-  const warn = (kind, name, detail) => warnings.push({ kind, name, detail })
-  let added = 0, updated = 0, stockRows = 0
-  // quick lookups; items written by this import are never matched again by barcode / SKU
-  const byId = new Map(d.items.map((x) => [x.id, x])), byBc = new Map(), bySku = new Map(), touched = new Set()
-  for (const x of d.items) { if (x.barcode) byBc.set(x.barcode, x); for (const c of x.barcodes || []) if (!byBc.has(c)) byBc.set(c, x); if (x.sku) bySku.set(x.sku, x) }
-  const hasHandle = map.handle !== undefined
-  let last = null // Loyverse: a variant row repeats the Handle and leaves Name blank
-  data.forEach((r, k) => {
-    const rowNo = k + 2
-    const bad = (msg) => problems.push({ row: rowNo, msg })
-    const g = (key) => (map[key] !== undefined ? String(r[map[key]] ?? '').trim() : undefined)
-    const handle = g('handle')
-    let name = g('name'), cn = g('category'), gw = g('weight'), gt = g('track')
-    // variant rows inherit name, category, sold by weight and track stock from the first row of the item
-    if (!name && handle && last && last.handle === handle) { name = last.name; cn = cn || last.cat; gw = gw || last.weight; gt = gt || last.track }
-    if (!name) { if (r.some((c) => String(c ?? '').trim())) bad('no name — skipped'); return }
-    if (handle && g('name')) last = { handle, name, cat: cn, weight: gw, track: gt }
-    const vals = [g('variant'), g('variant2'), g('variant3')].filter(Boolean)
-    if (vals.length) name = `${name} (${vals.join(' / ')})`
-    const pr = g('price'), cs = g('cost')
-    const price = pr === undefined ? undefined : pr === '' || isVar(pr) ? null : parseNum(pr)
-    if (pr && !isVar(pr) && price === undefined) return bad(`${name}: price "${pr}" is not a number — skipped`)
-    if (typeof price === 'number' && price < 0) return bad(`${name}: price can't be negative — skipped`)
-    const cost = cs ? parseNum(cs) : undefined
-    if (cs && (cost === undefined || cost < 0)) return bad(`${name}: cost "${cs}" is not valid — skipped`)
-    // the same item twice in this file: keep the first
-    const key = hasHandle && handle ? 'h:' + handle + '|' + vals.join('/') : null
-    if (key) { if (seen[key]) return bad(`${name}: same Handle as row ${seen[key]} — skipped`); seen[key] = rowNo }
-    const sku = g('sku'), bc = g('barcode')
-    if (!hasHandle) for (const [kind, v] of [['barcode', bc], ['SKU', sku]]) if (v) { const kk = kind + ':' + v; if (seen[kk]) return bad(`${name}: same ${kind} ${v} as row ${seen[kk]} — skipped`); seen[kk] = rowNo }
-    else if (bc) { const kk = 'barcode:' + bc; if (seen[kk]) warn('dupBarcode', name, `barcode ${bc} is also on row ${seen[kk]} — scanning it picks the first`); else seen[kk] = rowNo }
-    const weight = yes(gw, false)
-    const stocks = []
-    const takeStock = (raw, shopId, shopLabel) => {
-      const v = String(raw ?? '').trim(); if (v === '') return
-      let q = parseNum(v)
-      if (q === undefined) return warn('badStock', name, `stock "${v}"${shopLabel} is not a number — stock not changed`)
-      if (q < 0) { warn('negStock', name, `${v}${shopLabel} → 0`); q = 0 }
-      if (!weight && !Number.isInteger(q)) { warn('fracStock', name, `${v}${shopLabel} → ${Math.floor(q)} (sold by the piece)`); q = Math.floor(q) }
-      stocks.push([shopId, q])
-    }
-    let anyShopCol = false
-    for (const x of d.stores) { const si = shopCol('in stock', x) >= 0 ? shopCol('in stock', x) : shopCol('stock', x); if (si >= 0) { anyShopCol = true; takeStock(r[si], x.id, ' at ' + x.name) } }
-    if (!anyShopCol && g('stock') !== undefined) takeStock(g('stock'), target, '')
-    name = nameCase(d, name)
-    let catId
-    if (cn) { let c = d.categories.find((x) => lc(x.name) === lc(cn)); if (!c) { c = { id: uid('c_'), name: nameCase(d, cn), color: TILE_COLORS[d.categories.length % TILE_COLORS.length] }; d.categories.push(c) } catId = c.id }
-    const id = handle ? (vals.length ? `${handle}~${slug(vals.join('-'))}` : handle) : null
-    let it = (id && byId.get(id)) || (!touched.has(byBc.get(bc)?.id) && bc && byBc.get(bc)) || (!touched.has(bySku.get(sku)?.id) && sku && bySku.get(sku)) || null
-    if (it && touched.has(it.id)) it = null
-    const shopAvail = d.stores.map((x) => shopCol('available for sale', x)).filter((i) => i >= 0)
-    const available = shopAvail.length ? shopAvail.some((i) => yes(String(r[i] ?? ''), true)) : yes(g('available'), it?.available ?? true)
-    const patch = { name, categoryId: catId ?? it?.categoryId ?? null, sku: sku ?? it?.sku ?? '', barcode: bc ?? it?.barcode ?? '',
-      price: price === undefined ? it?.price ?? null : price === null ? null : r2(price), cost: cost !== undefined ? r2(cost) : it?.cost ?? 0,
-      soldBy: yes(gw, it?.soldBy === 'weight') ? 'weight' : 'each', trackStock: yes(gt, it?.trackStock ?? true),
-      lowStock: parseNum(g('low')) ?? it?.lowStock ?? 5, available, ageCheck: yes(g('age'), it?.ageCheck ?? false) }
-    if (g('desc') !== undefined && map.desc !== map.name) patch.description = g('desc')
-    if (g('barcodes') !== undefined) patch.barcodes = parseCodes(g('barcodes'))
-    if (!it) { it = { id: id && !byId.has(id) ? id : uid('i_'), taxIds: [], color: null, stockBy: {}, priceBy: {}, ...patch }; d.items.push(it); byId.set(it.id, it); added++ } else { Object.assign(it, patch); updated++ }
-    touched.add(it.id)
-    if (it.barcode && !byBc.has(it.barcode)) byBc.set(it.barcode, it)
-    if (it.sku && !bySku.has(it.sku)) bySku.set(it.sku, it)
-    for (const [shopId, q] of stocks) { importStock(d, it, shopId, q); stockRows++ }
-    for (const x of d.stores) {
-      const pi = shopCol('price', x)
-      if (pi >= 0 && pi !== map.price) { const pv = String(r[pi] ?? '').trim(); const n = parseNum(pv); it.priceBy = it.priceBy || {}; if (pv === '' || isVar(pv) || n === undefined || n < 0 || r2(n) === it.price) delete it.priceBy[x.id]; else it.priceBy[x.id] = r2(n) }
-      const li = shopCol('low stock', x)
-      if (li >= 0) { const lv = parseNum(String(r[li] ?? '').trim()); it.lowBy = it.lowBy || {}; if (lv === undefined || lv < 0) delete it.lowBy[x.id]; else it.lowBy[x.id] = lv }
-    }
-    for (const lv of levelsOf(d)) { const i = h.findIndex((x) => lc(x) === ('price level: ' + lv.name).toLowerCase()); if (i >= 0) { const v = parseNum(r[i]); it.levelPrices = { ...(it.levelPrices || {}) }; if (v === undefined || v < 0) delete it.levelPrices[lv.id]; else it.levelPrices[lv.id] = r2(v) } }
-  })
-  return { added, updated, problems, warnings, stockRows, rows: data.length }
-}
-const WARN_TEXT = { negStock: 'negative stock in the file — set to 0 (count them later in Stock & valuation)', fracStock: 'stock that is not a whole number for an item sold by the piece — rounded down', badStock: 'stock that is not a number — stock left as it was', dupBarcode: 'share a barcode with another item — scanning picks the first one' }
-export function warningGroups(warnings) {
-  const g = {}
-  for (const w of warnings) (g[w.kind] ??= []).push(w)
-  return Object.entries(g).map(([kind, list]) => ({ kind, text: WARN_TEXT[kind] || kind, list }))
-}
-// what the import would do, without saving anything
-export function previewItemImport(db, rows, target) {
-  const copy = { ...db, items: JSON.parse(JSON.stringify(db.items)), categories: JSON.parse(JSON.stringify(db.categories)), stockMoves: [] }
-  return runItemImport(copy, rows, target)
-}
-export function importItemRows(db, setDb, rows, target) {
-  const pre = previewItemImport(db, rows, target)
-  if (pre.error) return pre
-  setDb((d) => { runItemImport(d, rows, target); return d })
-  return pre
+// Pack sizes of one product (Loyverse options like 1 PCS / 1 BUNGKUS / 1 PKT): asked once in the import check.
+// "1 PKT = 12 × 1 BUNGKUS" and "1 BUNGKUS = 6 PCS" → selling 1 PKT takes 72 PCS off the same stock.
+function PackSizes({ preview, onChange }) {
+  const { groups, answers: draft } = preview
+  const setDraft = onChange
+  const set = (h, v, patch) => setDraft({ ...draft, [h]: { ...draft[h], [v]: { ...(draft[h]?.[v] || {}), ...patch } } })
+  const setG = (h, patch) => setDraft({ ...draft, [h]: { ...draft[h], ...patch } })
+  const done = groups.filter((g) => draft[g.handle]?.on !== false && packFactors(g, draft[g.handle])).length
+  return (
+    <div className="pay-card packs">
+      <div className="row"><b className="grow">Pack sizes — {groups.length} items sold in more than one size</b><span className="small muted">{done} ready</span></div>
+      <div className="small muted" style={{ margin: '4px 0 8px' }}>Each becomes ONE item counted in its smallest unit; selling a pack takes all its pieces off the same stock. Fill in what each size holds (e.g. 1 PKT = 12 × 1 BUNGKUS). Items you leave unfinished are imported as separate items.</div>
+      {groups.map((g) => {
+        const a = draft[g.handle] || {}
+        const f = packFactors(g, a)
+        return (
+          <div key={g.handle} className="pack-group">
+            <div className="row"><label className="check grow" style={{ margin: 0 }}><input type="checkbox" checked={a.on !== false} onChange={(e) => setG(g.handle, { on: e.target.checked })} /><b>{g.name}</b></label>
+              <span className="small muted">count in</span><input className="input" aria-label={'Smallest unit of ' + g.name} style={{ width: 80, padding: 6 }} value={a.base ?? g.base} onChange={(e) => setG(g.handle, { base: e.target.value.toUpperCase() })} />
+              {a.on !== false && <span className={'badge ' + (f ? 'green' : 'amber')}>{f ? 'ready' : 'fill in'}</span>}</div>
+            {a.on !== false && g.options.map((o) => (
+              <div key={o.value} className="row small pack-row">
+                <span style={{ minWidth: 92 }}><b>{o.label}</b> <span className="muted">{o.price ? 'RM ' + o.price : ''}</span></span>
+                <span>=</span>
+                <input className="input" type="number" min="1" step="any" inputMode="decimal" aria-label={`${g.name} ${o.label} holds`} style={{ width: 74, padding: 6 }} value={a[o.value]?.n ?? ''} onChange={(e) => set(g.handle, o.value, { n: e.target.value })} />
+                <select className="input" style={{ width: 'auto', padding: 6 }} aria-label="counted in" value={a[o.value]?.of || ''} onChange={(e) => set(g.handle, o.value, { of: e.target.value })}>
+                  <option value="">{a.base ?? g.base}</option>
+                  {g.options.filter((p) => p.value !== o.value).map((p) => <option key={p.value} value={p.value}>× {p.label}</option>)}
+                </select>
+                {f && <span className="muted">= {f[o.value]} {a.base ?? g.base}</span>}
+              </div>
+            ))}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 // ---------------- Items ----------------
@@ -227,16 +112,20 @@ export function Items({ db, setDb, user }) {
   const importCsv = async (file) => importRows(parseTable(await file.text()))
   // every import is shown first: what will be added/updated, which rows are skipped and why, which shop gets the stock
   const [preview, setPreview] = useState(null)
-  const runImport = ({ rows, target }) => {
-    const res = importItemRows(db, setDb, rows, target)
+  const recheck = useRef(null)
+  const packsOf = (groups, answers) => Object.fromEntries(groups.map((g) => [g, packFactors(g, answers[g.handle])]).filter(([g, f]) => f && answers[g.handle]?.on !== false).map(([g, f]) => [g.handle, { base: answers[g.handle]?.base || g.base, factors: f }]))
+  const runImport = ({ rows, target, groups, answers }) => {
+    const res = importItemRows(db, setDb, rows, target, packsOf(groups, answers))
     if (res.error) return toast(res.error)
     toast(`Import done: ${res.added} added, ${res.updated} updated${res.problems.length ? `, ${res.problems.length} skipped` : ''}${res.warnings.length ? `, ${res.warnings.length} changed (see the check)` : ''}`)
   }
   const importRows = (rows) => {
     const target = storeId === ALL ? db.stores[0].id : storeId
-    const res = previewItemImport(db, rows, target)
+    const groups = packGroups(db, rows)
+    const answers = Object.fromEntries(groups.map((g) => [g.handle, { ...g.guess, base: g.base, on: true }]))
+    const res = previewItemImport(db, rows, target, packsOf(groups, answers))
     if (res.error) return toast(res.error)
-    setPreview({ rows, target, res })
+    setPreview({ rows, target, res, groups, answers })
   }
   const [paste, setPaste] = useState(null)
   const newItem = () => ({ id: null, name: '', categoryId: db.categories[0]?.id || null, description: '', price: '', cost: '', sku: '', barcode: '', trackStock: true, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, stockBy: {}, priceBy: {}, image: null })
@@ -343,8 +232,13 @@ export function Items({ db, setDb, user }) {
         const hasStock = res.stockRows > 0
         return <Modal wide title="Check the import" onClose={() => setPreview(null)} footer={<><div className="grow small muted">{res.problems.length ? `${res.problems.length} row${res.problems.length > 1 ? 's are' : ' is'} skipped — fix them and import again later.` : 'No problems found.'}</div>
           <button className="btn primary" disabled={!(res.added + res.updated)} onClick={() => { runImport(preview); setPreview(null) }}>IMPORT {res.added + res.updated} ITEM{res.added + res.updated === 1 ? '' : 'S'}</button></>}>
-          <div className="kpis-row"><b>{res.added}</b> new · <b>{res.updated}</b> updated · <b>{res.problems.length}</b> skipped · {res.rows} rows</div>
-          {hasStock && <Field label="Stock in the file goes to">{storeId === ALL ? <select className="input" value={preview.target} onChange={(e) => setPreview({ ...preview, target: e.target.value, res: previewItemImport(db, preview.rows, e.target.value) })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select> : <b>{storeName(db, preview.target)}</b>}<span className="small muted">Columns named "Stock: shop name" go to that shop.</span></Field>}
+          <div className="kpis-row"><b>{res.added}</b> new · <b>{res.updated}</b> updated · <b>{res.problems.length}</b> skipped · {res.rows} rows{res.merged ? <> · <b>{res.merged}</b> with pack sizes</> : ''}</div>
+          {hasStock && <Field label="Stock in the file goes to">{storeId === ALL ? <select className="input" value={preview.target} onChange={(e) => setPreview({ ...preview, target: e.target.value, res: previewItemImport(db, preview.rows, e.target.value, packsOf(preview.groups, preview.answers)) })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select> : <b>{storeName(db, preview.target)}</b>}<span className="small muted">Columns named "Stock: shop name" go to that shop.</span></Field>}
+          {preview.groups.length > 0 && <PackSizes db={db} preview={preview} onChange={(answers) => {
+            setPreview((p) => ({ ...p, answers }))
+            clearTimeout(recheck.current)
+            recheck.current = setTimeout(() => setPreview((p) => (p ? { ...p, res: previewItemImport(db, p.rows, p.target, packsOf(p.groups, p.answers)) } : p)), 700)
+          }} />}
           {res.problems.length > 0 && <div className="pay-card"><b>Skipped rows</b><ul className="small" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{res.problems.slice(0, 100).map((p, i) => <li key={i}>Row {p.row}: {p.msg}</li>)}</ul></div>}
           {res.warnings.length > 0 && <div className="pay-card"><b>Imported with a change</b><ul className="small" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{warningGroups(res.warnings).map((g) => <li key={g.kind}><b>{g.list.length}</b> item{g.list.length > 1 ? 's' : ''} with {g.text} — e.g. {g.list.slice(0, 3).map((w) => `${w.name} (${w.detail})`).join('; ')}</li>)}</ul></div>}
         </Modal>

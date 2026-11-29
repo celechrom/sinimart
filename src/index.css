@@ -447,3 +447,7 @@ img, video, canvas { max-width: 100%; }
   .grid3 { grid-template-columns: 1fr; }
   .kpis { flex-wrap: wrap; }
 }
+.pack-group { border-top: 1px solid var(--line); padding: 8px 0; }
+.pack-row { gap: 8px; flex-wrap: wrap; padding: 3px 0 3px 26px; }
+.pack-row .input { width: 72px !important; padding: 6px !important; }
+.pack-row select.input { width: auto !important; max-width: 46vw; }

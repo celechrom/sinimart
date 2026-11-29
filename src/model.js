@@ -31,7 +31,9 @@ export function priceOf(item, storeId) {
 // Items as one shop sees them: stock + price resolved for that shop.
 // Read-only view for display/selling; write stock through addStock().
 export function viewItems(db, storeId) {
-  return db.items.map((i) => ({ ...i, stock: stockOf(i, storeId), price: storeId === ALL ? i.price : priceOf(i, storeId) }))
+  // packs (e.g. BUNGKUS, PKT) can have their own price per shop too
+  const unitsFor = (i) => (storeId === ALL || !i.units?.some((u) => u.priceBy?.[storeId] != null) ? i.units : i.units.map((u) => (u.priceBy?.[storeId] != null ? { ...u, price: u.priceBy[storeId] } : u)))
+  return db.items.map((i) => ({ ...i, stock: stockOf(i, storeId), price: storeId === ALL ? i.price : priceOf(i, storeId), ...(i.units ? { units: unitsFor(i) } : {}) }))
 }
 export const storeName = (db, id) => (id === ALL ? 'All shops' : db.stores.find((s) => s.id === id)?.name || '—')
 
