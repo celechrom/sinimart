@@ -1,5 +1,6 @@
 // Back Office screens: promotions, suppliers, bulk pricing, customer credit, expiry, void log
 import { useMemo, useState } from 'react'
+import { CreditHistory } from './TicketLog'
 import { Plus, Trash2, Download, Send, Copy, AlertTriangle, TrendingUp, CalendarClock, Percent, PackageX } from 'lucide-react'
 import { money, r2, uid, fmtDT, fmtDate, isoDay, toCsv, downloadFile, addDays } from './lib'
 import { Modal, Field, SwitchRow, toast, askConfirm } from './ui'
@@ -190,7 +191,6 @@ export function CreditAccounts({ db, setDb, user }) {
   }).filter((r) => r.bal !== 0 || r.c.creditLimit > 0).sort((a, b) => b.bal - a.bal)
   const total = r2(rows.reduce((a, r) => a + Math.max(0, r.bal), 0))
   const cust = sel && db.customers.find((c) => c.id === sel)
-  const tx = cust ? (db.creditTx || []).filter((t) => t.customerId === cust.id).sort((a, b) => b.at - a.at) : []
   const statement = (c) => {
     const L = [`*${s.storeName} — credit statement*`, c.name, `As of ${fmtDT(Date.now())}`, '']
     for (const t of (db.creditTx || []).filter((x) => x.customerId === c.id).sort((a, b) => a.at - b.at).slice(-25)) L.push(`${fmtDate(t.at)}  ${t.type === 'payment' ? 'Payment' : t.amount < 0 ? 'Refund' : 'Purchase'}${t.receiptNo ? ' #' + t.receiptNo : ''}  ${t.type === 'payment' ? '-' : ''}${m(Math.abs(t.amount))}`)
@@ -219,9 +219,8 @@ export function CreditAccounts({ db, setDb, user }) {
           <button className="btn primary" disabled={!(Number(pay) > 0)} onClick={() => { setDb((d) => { addCredit(d, { customerId: cust.id, type: 'payment', amount: Number(pay), method, storeId: storeId === ALL ? null : storeId, employeeId: user.id }); return d }); toast('Payment recorded'); setPay('') }}>RECORD PAYMENT</button>
           <button className="btn ghost" onClick={async () => { const v = Number(pay); if (!v) return; if (await askConfirm(`Adjust balance by ${m(v)}? Use a minus amount to write off.`)) setDb((d) => { addCredit(d, { customerId: cust.id, type: 'adjust', amount: v, storeId: null, employeeId: user.id, note: 'Adjustment' }); logAudit(d, { type: 'credit_adjust', employeeId: user.id, detail: `${cust.name} ${m(v)}`, amount: v }); return d }) }}>Adjust</button>
         </div>
-        <table className="tbl"><thead><tr><th>Date</th><th>Type</th><th className="hide-sm">Shop</th><th className="num">Amount</th></tr></thead>
-          <tbody>{tx.map((t) => <tr key={t.id}><td>{fmtDT(t.at)}</td><td>{t.type === 'payment' ? `Payment (${t.method || ''})` : t.type === 'adjust' ? 'Adjustment' : t.amount < 0 ? 'Refund' : `Purchase #${t.receiptNo || ''}`}</td><td className="hide-sm">{t.storeId ? storeName(db, t.storeId) : '—'}</td><td className="num" style={{ color: t.type === 'payment' || t.amount < 0 ? 'var(--ok)' : undefined }}>{t.type === 'payment' ? '-' : ''}{m(Math.abs(t.amount))}</td></tr>)}
-            {!tx.length && <tr><td colSpan={4} className="muted">No credit history</td></tr>}</tbody></table>
+        <div className="muted small" style={{ marginBottom: 6 }}>Tap a purchase to see who put each item on the ticket and when (staff only — not in the customer's statement).</div>
+        <CreditHistory db={db} customerId={cust.id} limit={200} />
       </Modal>}
     </>
   )

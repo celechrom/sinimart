@@ -2,7 +2,7 @@
 // Exact text on screen (trimmed). ALL-CAPS buttons also match their normal-case key.
 export const MS = {
   // ----- menu -----
-  Sales: 'Jualan', 'Ticket history': 'Sejarah resit', 'Price check': 'Semak harga', Shift: 'Syif', 'Receive stock': 'Terima stok',
+  Sales: 'Jualan', 'Ticket history': 'Sejarah tiket', 'Price check': 'Semak harga', Shift: 'Syif', 'Receive stock': 'Terima stok',
   'Price tags': 'Tanda harga', 'Void log': 'Log batal', 'Printer & display': 'Pencetak & paparan', 'Sell gift voucher': 'Jual baucar hadiah',
   'Training mode': 'Mod latihan', 'Turn training mode off': 'Matikan mod latihan', 'Change shop': 'Tukar kedai', 'Open Back Office': 'Buka Back Office',
   'Connect to cloud': 'Sambung ke awan', 'Lock / switch user': 'Kunci / tukar pengguna', Menu: 'Menu',
@@ -85,6 +85,11 @@ export const MS = {
   'CLOSE SHIFT & PRINT': 'TUTUP SYIF & CETAK', 'Close shift': 'Tutup syif', 'Shift report': 'Laporan syif', 'Cash movements': 'Pergerakan tunai',
   'Shift opened': 'Syif dibuka', 'Shift closed': 'Syif ditutup', 'X report': 'laporan X', 'shift slip': 'slip syif', 'e.g. Supplier payment': 'cth. Bayaran pembekal',
   'Open shifts': 'Syif terbuka', 'No shift is open in any shop.': 'Tiada syif dibuka di mana-mana kedai.', 'Choose one shop at the top to open, close or move cash.': 'Pilih satu kedai di atas untuk buka, tutup atau gerakkan tunai.',
+  'Hutang history': 'Sejarah hutang', 'Hide history': 'Sembunyi sejarah', 'What happened': 'Apa berlaku', Staff: 'Staf', 'Date & time': 'Tarikh & masa', What: 'Butiran',
+  'For staff only — not shown on receipts or customer statements.': 'Untuk staf sahaja — tidak dipaparkan pada resit atau penyata pelanggan.',
+  'Tap a purchase to see who added each item and when. Staff only — the customer doesn\'t see this.': 'Tekan pembelian untuk lihat siapa tambah setiap barang dan bila. Untuk staf sahaja — pelanggan tidak nampak.',
+  'Started the ticket': 'Memulakan tiket', 'Started by': 'Dimulakan oleh', 'Items added by': 'Barang ditambah oleh', 'Paid / charged by': 'Dibayar / dicaj oleh', on: 'pada',
+  'Nothing on this ticket yet.': 'Belum ada apa-apa dalam tiket ini.', 'No credit or prepaid history yet': 'Belum ada sejarah hutang atau prabayar',
   'Counted:': 'Dikira:', 'Opened by': 'Dibuka oleh', by: 'oleh', 'closed': 'ditutup',
 
   // ----- price check -----
@@ -130,6 +135,12 @@ export const MS = {
 
 // Text with numbers or names inside
 export const MS_PATTERNS = [
+  [/^Added (.+) × (-?[\d.]+) @ (.+)$/, 'Tambah $1 × $2 @ $3'], [/^Added (.+) × (-?[\d.]+)$/, 'Tambah $1 × $2'],
+  [/^Took back (.+) × ([\d.]+)(.*)$/, 'Terima pulangan $1 × $2$3'], [/^Removed (.+) × ([\d.]+)$/, 'Buang $1 × $2'],
+  [/^Changed quantity of (.+): (.+) → (.+)$/, 'Tukar kuantiti $1: $2 → $3'], [/^Changed price of (.+): (.+) → (.+)$/, 'Tukar harga $1: $2 → $3'],
+  [/^Customer: (.+)$/, 'Pelanggan: $1'], [/^Removed customer (.+)$/, 'Buang pelanggan $1'], [/^Saved the ticket as "(.+)"$/, 'Simpan tiket sebagai "$1"'],
+  [/^Opened the saved ticket "(.+)"$/, 'Buka tiket tersimpan "$1"'], [/^Took payment (.+) — (.+)$/, 'Terima bayaran $1 — $2'], [/^Checked age \(18\+\) for (.+)$/, 'Semak umur (18+) untuk $1'],
+  [/^Purchase #(.+)$/, 'Pembelian #$1'], [/^Ticket history — (.+)$/, 'Sejarah tiket — $1'],
   [/^Welcome, (.+)$/, 'Selamat datang, $1'],
   [/^Item not found: (.+)$/, 'Barang tidak dijumpai: $1'],
   [/^(.+) is out of stock at this shop$/, '$1 kehabisan stok di kedai ini'],

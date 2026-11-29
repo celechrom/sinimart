@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap } from 'lucide-react'
+import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History } from 'lucide-react'
 import { calcTicket, money, r2, uid } from './lib'
 import { Modal, Field, initials, toast, askConfirm } from './ui'
 import Payment from './Payment'
@@ -10,8 +10,9 @@ import { unitsOf, findCode, fmtQty, lowLevel, logAudit, balanceOf, promoPriceFor
 import { cdsSend } from './cds'
 import { openDrawer as kickDrawer } from './printer'
 import { codesOf, isBundle, bundleAvail, levelsOf, levelPrice, notify } from './extras'
+import { withLog, withLogs, TicketHistory, CreditHistory } from './TicketLog'
 
-export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false })
+export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
 const DRAFT = (storeId) => 'sinimart-draft-' + storeId
 export function loadDraft(storeId) { try { const t = JSON.parse(localStorage.getItem(DRAFT(storeId)) || 'null'); return t?.lines ? { ...emptyTicket(), ...t } : null } catch { return null } }
@@ -71,7 +72,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       const ok = await askConfirm(<><b style={{ fontSize: 18 }}>Age check: {item.name}</b><p>Is the customer <b>18 or older</b>? Ask to see their IC if you are not sure.</p></>, { ok: 'YES, 18 OR OLDER', cancel: 'NO — DON\'T SELL' })
       if (!ok) { audit('age_refused', item.name); toast('Not added — customer under 18'); return }
       ageOk.current = true
-      setTicket((t) => ({ ...t, ageOk: true }))
+      setTicket((t) => withLog({ ...t, ageOk: true }, user, { type: 'age', name: item.name }))
     }
     const ret = returnMode
     if (ret) setReturnMode(false)
@@ -82,26 +83,28 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     const need = qty * uq * sign
     if (!ret && item.trackStock && item.stock - inTicket(item.id) - need < 0 && s.blockNegativeStock) { toast(`${item.name} is out of stock at this shop`); return }
     if (!ret && isBundle(item)) { const av = bundleAvail(db, item, storeId); if (av != null && av - inTicket(item.id) - need < 0) { if (s.blockNegativeStock) { toast(`${item.name}: not enough items inside in stock`); return } toast(`${item.name}: only ${Math.max(0, av)} can be made from stock`) } }
-    setTicket((t) => {
+    setTicket((t0) => {
+      // ticket history: who started the ticket, who added what, when
+      const t = t0.lines.length || t0.log?.length ? t0 : withLog(t0, user, { type: 'create' })
       const same = t.lines.find((l) => l.itemId === item.id && (l.unitId || null) === (unit?.id || null) && l.price === p && item.soldBy !== 'weight' && !(l.discountIds || []).length && !l.returnOf && (l.qty < 0) === ret)
-      if (same) return { ...t, lines: t.lines.map((l) => (l === same ? { ...l, qty: r2(l.qty + qty * sign) } : l)) }
-      const line = { key: uid(), itemId: item.id, name: unit ? `${item.name} (${unit.name} ${uq})` : item.name, price: p, qty: qty * sign, discountIds: [], taxIds: item.taxIds || [], cost: r2((item.cost || 0) * uq) }
+      if (same) return withLog({ ...t, lines: t.lines.map((l) => (l === same ? { ...l, qty: r2(l.qty + qty * sign) } : l)) }, user, { type: ret ? 'return' : 'add', name: same.name, qty: qty * sign, price: p })
+      const line = { key: uid(), itemId: item.id, name: unit ? `${item.name} (${unit.name} ${uq})` : item.name, price: p, qty: qty * sign, discountIds: [], taxIds: item.taxIds || [], cost: r2((item.cost || 0) * uq), addedBy: user.id, addedAt: Date.now() }
       if (unit) Object.assign(line, { unitId: unit.id, unitName: unit.name, unitQty: uq })
       if (lp != null) Object.assign(line, { levelId: ticket.priceLevelId, levelName: level?.name })
       if (price != null && !unit) line.variable = true
       if (ret) Object.assign(line, { noPromo: true })
-      return { ...t, lines: [...t.lines, line] }
+      return withLog({ ...t, lines: [...t.lines, line] }, user, { type: ret ? 'return' : 'add', name: line.name, qty: line.qty, price: p })
     })
     if (!ret && item.trackStock && item.stock - inTicket(item.id) - need < 0) toast(`${item.name}: only ${fmtQty(item, item.stock)} in stock at this shop`)
   }
   // price level change (customer or manual): re-price lines that use the normal / level price
-  const applyLevel = (levelId) => setTicket((t) => ({ ...t, priceLevelId: levelId, lines: t.lines.map((l) => {
+  const applyLevel = (levelId) => setTicket((t) => withLog({ ...t, priceLevelId: levelId, lines: t.lines.map((l) => {
     if (l.unitId || l.variable || l.manualPrice || l.returnOf) return l
     const it = shopItems.find((i) => i.id === l.itemId); if (!it) return l
     const lp = levelPrice(it, levelId)
     const lv = levels.find((x) => x.id === levelId)
     return { ...l, price: lp ?? it.price, levelId: lp != null ? levelId : null, levelName: lp != null ? lv?.name : null }
-  }) }))
+  }) }, user, { type: 'level', name: levels.find((x) => x.id === levelId)?.name || null }))
   const sellUnits = (item) => unitsOf(item).filter((u) => u.id === 'base' || (u.price != null && u.price !== ''))
   const tapItem = (item, unit) => {
     if (item.hasVariants) return setModal({ type: 'variant', item })
@@ -111,9 +114,9 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     if (item.soldBy === 'weight') return setModal({ type: 'weight', item })
     addLine(item)
   }
-  const updateLine = (key, patch) => setTicket((t) => ({ ...t, lines: t.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }))
-  const removeLine = (key) => { const l = ticket.lines.find((x) => x.key === key); if (l) audit('void_item', `${l.name} x${l.qty}`, l.price * l.qty); setTicket((t) => ({ ...t, lines: t.lines.filter((x) => x.key !== key) })) }
-  const toggleTicketDiscount = (id) => setTicket((t) => ({ ...t, discountIds: t.discountIds.includes(id) ? t.discountIds.filter((x) => x !== id) : [...t.discountIds, id] }))
+  const updateLine = (key, patch, events = []) => setTicket((t) => withLogs({ ...t, lines: t.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }, user, events))
+  const removeLine = (key) => { const l = ticket.lines.find((x) => x.key === key); if (l) audit('void_item', `${l.name} x${l.qty}`, l.price * l.qty); setTicket((t) => withLog({ ...t, lines: t.lines.filter((x) => x.key !== key) }, user, { type: 'remove', name: l?.name, qty: l?.qty })) }
+  const toggleTicketDiscount = (id) => setTicket((t) => withLog({ ...t, discountIds: t.discountIds.includes(id) ? t.discountIds.filter((x) => x !== id) : [...t.discountIds, id] }, user, { type: 'discount', name: db.discounts.find((d) => d.id === id)?.name, on: !t.discountIds.includes(id) }))
 
   // ----- barcode scanner (keyboard wedge) -----
   const buf = useRef({ s: '', t: 0 })
@@ -158,13 +161,15 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
 
   // ----- open tickets -----
   const saveTicket = (name) => {
-    const rec = { storeId, id: ticket.openId || uid('ot_'), name: name || 'Ticket ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), lines: ticket.lines, discountIds: ticket.discountIds, customerId: ticket.customerId, pointsRedeemedPts: 0, createdAt: Date.now(), employeeId: user.id, priceLevelId: ticket.priceLevelId || null, ageOk: !!ticket.ageOk }
+    const nm = name || 'Ticket ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+    const started = ticket.log?.find((e) => e.type === 'create')
+    const rec = { storeId, id: ticket.openId || uid('ot_'), name: nm, lines: ticket.lines, discountIds: ticket.discountIds, customerId: ticket.customerId, pointsRedeemedPts: 0, createdAt: started?.at || Date.now(), employeeId: started?.by || user.id, priceLevelId: ticket.priceLevelId || null, ageOk: !!ticket.ageOk, log: withLog(ticket, user, { type: 'save', name: nm }).log, updatedAt: Date.now(), updatedBy: user.id }
     setDb((d) => { d.openTickets = d.openTickets.filter((t) => t.id !== rec.id); d.openTickets.push(rec); return d })
     setTicket(emptyTicket()); setModal(null); toast('Ticket saved')
   }
   const openTicket = async (t) => {
     if (ticket.lines.length && !ticket.openId) { if (!(await askConfirm('Current ticket will be cleared. Continue?'))) return }
-    setTicket({ ...emptyTicket(), lines: t.lines, discountIds: t.discountIds || [], customerId: t.customerId, name: t.name, openId: t.id, priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk }); setModal(null)
+    setTicket(withLog({ ...emptyTicket(), lines: t.lines, discountIds: t.discountIds || [], customerId: t.customerId, name: t.name, openId: t.id, priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk, log: t.log || [] }, user, { type: 'open', name: t.name })); setModal(null)
   }
 
   useEffect(() => { window.__smBusy = paying; return () => { window.__smBusy = false } }, [paying])
@@ -247,6 +252,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
                   {[
                     ['Clear ticket', () => { if (ticket.lines.length) audit('clear_ticket', `${ticket.lines.length} items cleared`, calc.total); setTicket(emptyTicket()) }, !ticket.lines.length && !ticket.openId],
                     ['Open cash drawer (no sale)', () => { if (!training) kickDrawer(); audit('no_sale', 'Drawer opened without a sale'); notify(db, 'noSale', `🔓 Drawer opened without a sale at ${db.stores.find((x) => x.id === storeId)?.name} by ${user.name}`) }, !can(db, user, 'pos.noSale')],
+                    ['Ticket history', () => setModal({ type: 'history' }), !ticket.log?.length],
                     ['Ticket discounts', () => setModal({ type: 'tdisc' }), false],
                     ...(levels.length ? [['Price level' + (level ? ': ' + level.name : ''), () => setModal({ type: 'level' }), !can(db, user, 'pos.priceLevels')]] : []),
                     [returnMode ? 'Cancel return' : 'Return an item (no receipt)', () => setReturnMode(!returnMode), !can(db, user, 'pos.refunds')],
@@ -272,7 +278,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
             <div className="ticket-cust">
               <UserCheck size={18} color="var(--brand-700)" />
               <div style={{ flex: 1 }}><b>{customer.name}</b><div className="small muted">{customer.points} pts{ticket.pointsRedeemedPts ? ` · redeeming ${ticket.pointsRedeemedPts}` : ''}</div></div>
-              <button className="iconbtn" onClick={() => { const hadLevel = customer?.priceLevelId && customer.priceLevelId === ticket.priceLevelId; setTicket((t) => ({ ...t, customerId: null, pointsRedeemedPts: 0 })); if (hadLevel) applyLevel(null) }}><X size={16} /></button>
+              <button className="iconbtn" onClick={() => { const hadLevel = customer?.priceLevelId && customer.priceLevelId === ticket.priceLevelId; setTicket((t) => withLog({ ...t, customerId: null, pointsRedeemedPts: 0 }, user, { type: 'customer_removed', name: customer?.name })); if (hadLevel) applyLevel(null) }}><X size={16} /></button>
             </div>
           )}
           <div className="ticket-lines">
@@ -333,9 +339,15 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       {modal?.type === 'line' && (() => {
         const l = ticket.lines.find((x) => x.key === modal.key)
         return l && <LineModal line={l} db={db} user={user} onClose={() => setModal(null)} onSave={(p) => {
-          if (p.qty < l.qty) audit('void_qty', `${l.name}: ${l.qty} → ${p.qty}`, (l.qty - p.qty) * l.price)
+          if (Math.abs(p.qty) < Math.abs(l.qty)) audit('void_qty', `${l.name}: ${l.qty} → ${p.qty}`, (Math.abs(l.qty) - Math.abs(p.qty)) * l.price)
           if (p.price !== l.price) audit('price_override', `${l.name}: ${m(l.price)} → ${m(p.price)}`, (l.price - p.price) * p.qty)
-          updateLine(l.key, { ...p, noPromo: p.price !== l.price ? true : l.noPromo, manualPrice: p.price !== l.price ? true : l.manualPrice }); setModal(null) }} onRemove={() => { removeLine(l.key); setModal(null) }} />
+          const ev = []
+          if (p.qty !== l.qty) ev.push({ type: 'qty', name: l.name, from: l.qty, to: p.qty })
+          if (p.price !== l.price) ev.push({ type: 'price', name: l.name, from: l.price, to: p.price })
+          for (const id of p.discountIds) if (!(l.discountIds || []).includes(id)) ev.push({ type: 'line_discount', name: l.name, discount: db.discounts.find((d) => d.id === id)?.name, on: true })
+          for (const id of l.discountIds || []) if (!p.discountIds.includes(id)) ev.push({ type: 'line_discount', name: l.name, discount: db.discounts.find((d) => d.id === id)?.name, on: false })
+          if ((p.comment || '') !== (l.comment || '')) ev.push({ type: 'comment', name: l.name, text: p.comment })
+          updateLine(l.key, { ...p, noPromo: p.price !== l.price ? true : l.noPromo, manualPrice: p.price !== l.price ? true : l.manualPrice }, ev); setModal(null) }} onRemove={() => { removeLine(l.key); setModal(null) }} />
       })()}
       {modal?.type === 'tdisc' && (
         <Modal title="Ticket discounts" onClose={() => setModal(null)}>
@@ -347,6 +359,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
         </Modal>
       )}
       {modal?.type === 'customer' && <CustomerModal db={db} setDb={setDb} ticket={ticket} setTicket={setTicket} user={user} storeId={storeId} applyLevel={applyLevel} onClose={() => setModal(null)} />}
+      {modal?.type === 'history' && <Modal wide title={`Ticket history${ticket.name ? ' — ' + ticket.name : ''}`} onClose={() => setModal(null)}><TicketHistory db={db} log={ticket.log} /></Modal>}
       {modal?.type === 'level' && (
         <Modal title="Price level for this ticket" onClose={() => setModal(null)}>
           {[{ id: null, name: 'Normal prices' }, ...levels].map((lv) => <div key={lv.id || 'none'} className="list-item" onClick={() => { applyLevel(lv.id); setModal(null) }}><span className="grow"><b>{lv.name}</b></span>{(ticket.priceLevelId || null) === lv.id && <span className="badge green">in use</span>}</div>)}
@@ -449,7 +462,8 @@ function SaveTicketModal({ s, initial, onClose, onSave }) {
 }
 
 function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, applyLevel }) {
-  const pick = (c) => { setTicket((t) => ({ ...t, customerId: c.id, pointsRedeemedPts: 0 })); if (c.priceLevelId) applyLevel(c.priceLevelId); else if (ticket.priceLevelId && db.customers.find((x) => x.id === ticket.customerId)?.priceLevelId === ticket.priceLevelId) applyLevel(null); onClose() }
+  const [hist, setHist] = useState(false)
+  const pick = (c) => { setTicket((t) => withLog({ ...t, customerId: c.id, pointsRedeemedPts: 0 }, user, { type: 'customer', name: c.name })); if (c.priceLevelId) applyLevel(c.priceLevelId); else if (ticket.priceLevelId && db.customers.find((x) => x.id === ticket.customerId)?.priceLevelId === ticket.priceLevelId) applyLevel(null); onClose() }
   const [pay, setPay] = useState(null)
   const s = db.settings
   const [q, setQ] = useState('')
@@ -462,9 +476,9 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
     const maxPts = cur.points
     return (
       <Modal title={cur.name} onClose={onClose} footer={<>
-        <button className="btn danger" onClick={() => { const hadLevel = cur.priceLevelId && cur.priceLevelId === ticket.priceLevelId; setTicket((t) => ({ ...t, customerId: null, pointsRedeemedPts: 0 })); if (hadLevel) applyLevel(null); onClose() }}>Remove from ticket</button>
+        <button className="btn danger" onClick={() => { const hadLevel = cur.priceLevelId && cur.priceLevelId === ticket.priceLevelId; setTicket((t) => withLog({ ...t, customerId: null, pointsRedeemedPts: 0 }, user, { type: 'customer_removed', name: cur.name })); if (hadLevel) applyLevel(null); onClose() }}>Remove from ticket</button>
         <div style={{ flex: 1 }} />
-        <button className="btn primary" onClick={() => { const p = Math.max(0, Math.min(maxPts, Math.floor(Number(redeem) || 0))); setTicket((t) => ({ ...t, pointsRedeemedPts: p })); onClose() }}>DONE</button></>}>
+        <button className="btn primary" onClick={() => { const p = Math.max(0, Math.min(maxPts, Math.floor(Number(redeem) || 0))); setTicket((t) => (p === (t.pointsRedeemedPts || 0) ? t : withLog({ ...t, pointsRedeemedPts: p }, user, { type: 'points', pts: p }))); onClose() }}>DONE</button></>}>
         <div className="grid2">
           <Field label="Phone"><div>{cur.phone || '-'}</div></Field>
           <Field label="Points"><div><b>{cur.points}</b> <span className="muted small">≈ {money(cur.points * s.pointValue, s)}</span></div></Field>
@@ -475,7 +489,11 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
           <div className="card card-pad" style={{ background: 'var(--brand-50)', marginBottom: 14 }}>
             <div className="row"><div className="grow"><div className="small muted">{bal < 0 ? 'Prepaid balance (can be spent)' : 'Credit (hutang) owed'}</div><b style={{ fontSize: 20, color: bal < 0 ? 'var(--ok)' : undefined }}>{money(Math.abs(bal), s)}</b>
               <div className="small muted">{cur.creditLimit > 0 ? 'Credit limit ' + money(cur.creditLimit, s) : 'No credit limit — can only spend prepaid money'}</div></div>
-              {can(db, user, 'pos.credit') && !pay && <button className="btn" onClick={() => setPay({ amount: bal > 0 ? String(bal) : '', type: s.paymentTypes[0] })}>{bal > 0 ? 'Receive payment' : 'Top up'}</button>}</div>
+              <div className="row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
+                {can(db, user, 'pos.credit') && !pay && <button className="btn" onClick={() => setPay({ amount: bal > 0 ? String(bal) : '', type: s.paymentTypes[0] })}>{bal > 0 ? 'Receive payment' : 'Top up'}</button>}
+                {(db.creditTx || []).some((t) => t.customerId === cur.id) && <button className="btn ghost" onClick={() => setHist(!hist)}><History size={16} />{hist ? 'Hide history' : 'Hutang history'}</button>}
+              </div></div>
+            {hist && <div style={{ marginTop: 10, maxHeight: 420, overflow: 'auto' }}><div className="muted small" style={{ marginBottom: 6 }}>Tap a purchase to see who added each item and when. Staff only — the customer doesn't see this.</div><CreditHistory db={db} customerId={cur.id} /></div>}
             {pay && <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
               <input className="input" style={{ width: 120 }} type="number" step="0.01" autoFocus placeholder="Amount" value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} />
               <select className="input" style={{ width: 'auto' }} value={pay.type} onChange={(e) => setPay({ ...pay, type: e.target.value })}>{s.paymentTypes.filter((t) => !/credit|hutang/i.test(t)).map((t) => <option key={t}>{t}</option>)}</select>

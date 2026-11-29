@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Menu, BarChart3, ReceiptText, Clock, Package, Layers, Tag, Boxes, Users, UserCog, Settings, Download, Printer, Undo2, Search, ScanLine, ClipboardList, Truck, ShieldCheck, Timer, Store, ListOrdered, Percent, Megaphone, Tags, Factory, TrendingUp, CalendarClock, BookUser, ShieldAlert, Repeat, MessageCircle, CalendarRange, Snail, FileSpreadsheet, Gift, MonitorSmartphone, Rocket } from 'lucide-react'
 import { money, r2, uid, fmtDT, fmtDate, fmtTime, addDays, toCsv, downloadFile, buildReceipt, waLink, openExternal } from './lib'
-import { Modal, Field, ReceiptPaper, printNode, toast } from './ui'
+import { Modal, Field, printNode, toast } from './ui'
+import { ReceiptView } from './TicketLog'
 import { receiptText } from './Payment'
 import { summarizeShift, shiftText, DENOMS, stockForLine, VOUCHER, addVoucherTx, notify } from './extras'
 import { printerReady, sendBytes, shiftBytes, printerCfg, printReceiptDirect } from './printer'
@@ -365,13 +366,13 @@ export function Receipts({ db, setDb, user, posMode, onExchange }) {
         </table>
       </div>
       {selR && !refunding && (
-        <Modal title={`Receipt #${selR.no}`} onClose={() => { setSel(null); setWaTo(null) }} footer={<>
+        <Modal wide title={`Receipt #${selR.no}`} onClose={() => { setSel(null); setWaTo(null) }} footer={<>
           {selR.type === 'sale' && !selR.refunded && canRefund && <button className="btn danger" onClick={() => { setMode('refund'); setRefunding(selR.lines.map(() => 0)) }}><Undo2 size={16} />REFUND</button>}
           {posMode && onExchange && selR.type === 'sale' && !selR.refunded && canRefund && selR.storeId === storeId && <button className="btn" onClick={() => { setMode('exchange'); setRefunding(selR.lines.map(() => 0)) }}><Repeat size={16} />EXCHANGE</button>}
           <div style={{ flex: 1 }} />
           <button className="btn" onClick={() => setWaTo(db.customers.find((c) => c.id === selR.customerId)?.phone || '')}><MessageCircle size={16} />WhatsApp</button>
           <button className="btn primary" onClick={() => printReceiptDirect(selR, db)}><Printer size={16} />PRINT</button></>}>
-          <div style={{ background: 'var(--bg)', padding: 12, borderRadius: 8 }}><ReceiptPaper receipt={selR} db={db} /></div>
+          <ReceiptView db={db} receipt={selR} />
           {!canRefund && selR.type === 'sale' && <div className="muted small" style={{ marginTop: 10 }}>Your role can't give refunds.</div>}
           {waTo != null && <div className="row" style={{ marginTop: 12 }}><input className="input grow" autoFocus type="tel" placeholder="Customer's phone number" value={waTo} onChange={(e) => setWaTo(e.target.value)} /><button className="btn primary" disabled={!waTo.replace(/\D/g, '')} onClick={() => { openExternal(waLink(waTo, receiptText(selR, db))); setWaTo(null) }}><MessageCircle size={16} />Send</button></div>}
         </Modal>

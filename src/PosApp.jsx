@@ -21,6 +21,7 @@ import { CREDIT } from './Payment'
 import { addCredit, balanceOf, logAudit } from './retail'
 import { lineCost, stockForLine, levelsOf, addVoucherTx, lowStockAlert, notify } from './extras'
 import { PriceCheck } from './PosExtras'
+import { withLog, withLogs } from './TicketLog'
 import { SellVoucher } from './Vouchers'
 import { Modal } from './ui'
 import { useDeviceHeartbeat, wasRemoved, RemovedScreen } from './Setup'
@@ -69,7 +70,9 @@ export default function PosApp() {
       no: db.settings.nextReceiptNo, date: Date.now(), lines, calc, discountIds: ticket.discountIds,
       customerId: ticket.customerId, employeeId: user.id, payments, rounding, change, pointsEarned,
       pointsRedeemed: ticket.pointsRedeemedPts || 0, ticketName: ticket.name, shiftId: currentShift?.id, storeId,
-      extra: { ...(ticket.ageOk ? { ageChecked: true } : {}), ...(level ? { priceLevel: level.name } : {}), ...(lines.some((l) => l.qty < 0) ? { exchange: true } : {}) },
+      extra: { ...(ticket.ageOk ? { ageChecked: true } : {}), ...(level ? { priceLevel: level.name } : {}), ...(lines.some((l) => l.qty < 0) ? { exchange: true } : {}),
+        // ticket history (staff only): who started it, added items, took payment
+        log: [...(ticket.log || []), { at: Date.now(), by: user.id, type: 'pay', total: r2(calc.total + (rounding || 0)), payments: payments.map((p) => ({ type: p.type, amount: p.amount })) }] },
     })
     // training: nothing is saved, stock and cash don't change
     if (training) { receipt.no = 'TRAINING'; receipt.training = true; return receipt }
@@ -115,8 +118,10 @@ export default function PosApp() {
       ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}),
     }))
     if (!lines.length) return
-    const t = loadDraft(storeId) || emptyTicket()
-    t.lines = [...t.lines.filter((x) => !(x.returnOf && x.returnOf.receiptId === rec.id)), ...lines]
+    let t = loadDraft(storeId) || emptyTicket()
+    if (!t.lines.length && !t.log?.length) t = withLog(t, user, { type: 'create' })
+    t.lines = [...t.lines.filter((x) => !(x.returnOf && x.returnOf.receiptId === rec.id)), ...lines.map((l) => ({ ...l, addedBy: user.id, addedAt: Date.now() }))]
+    t = withLogs(t, user, lines.map((l) => ({ type: 'return', name: l.name, qty: l.qty, fromNo: rec.no })))
     if (!t.customerId && rec.customerId) t.customerId = rec.customerId
     saveDraft(storeId, t)
     setView('pos')
@@ -142,7 +147,7 @@ export default function PosApp() {
   if (!myStores.some((s) => s.id === storeId)) return <><StorePicker db={db} stores={myStores} onPick={setStoreId} title={`${user.name} doesn't work at ${storeName(db, storeId)}. Switch this device to:`} /><ToastHost /></>
 
   const pending = db.receivings.filter((r) => r.status === 'pending').length
-  const nav = [['pos', 'Sales', ShoppingBasket], ['receipts', 'Ticket history', ReceiptText], ['pricecheck', 'Price check', ScanSearch], ['shift', 'Shift', Clock, 'pos.shift'], ['receive', 'Receive stock', ScanLine, 'pos.receiveStock'], ['labels', 'Price tags', Tags, 'pos.labels'], ['voids', 'Void log', ShieldAlert, 'pos.viewAllReceipts'], ['device', 'Printer & display', Printer]]
+  const nav = [['pos', 'Sales', ShoppingBasket], ['receipts', 'Receipts', ReceiptText], ['pricecheck', 'Price check', ScanSearch], ['shift', 'Shift', Clock, 'pos.shift'], ['receive', 'Receive stock', ScanLine, 'pos.receiveStock'], ['labels', 'Price tags', Tags, 'pos.labels'], ['voids', 'Void log', ShieldAlert, 'pos.viewAllReceipts'], ['device', 'Printer & display', Printer]]
     .filter((n) => !n[3] || can(db, user, n[3]))
   const title = nav.find((n) => n[0] === view)?.[1]
   const props = { db, setDb, user, isManager, posMode: true }
