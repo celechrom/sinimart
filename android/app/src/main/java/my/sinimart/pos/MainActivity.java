@@ -88,6 +88,10 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setTextZoom(100);
+        // the page always fits the screen width: no pinch zoom, no sideways panning
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
         s.setUserAgentString(s.getUserAgentString() + " SiniMartApp/" + version());
         web.addJavascriptInterface(new Bridge(), "SiniMartNative");
         web.setWebViewClient(new WebViewClient() {
@@ -113,6 +117,8 @@ public class MainActivity extends Activity {
             }
         });
         web.setOnLongClickListener(view -> false);
+        web.setHorizontalScrollBarEnabled(false);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         if (!handleLink(getIntent())) goHome();
 
         displays = (DisplayManager) getSystemService(DISPLAY_SERVICE);

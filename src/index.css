@@ -408,3 +408,42 @@ body { overscroll-behavior: none; }
 /* L20: the two PIN boxes on the first-start screen line up with the other fields */
 .login-card.first-run .grid2 { margin-top: 8px; row-gap: 8px; }
 .login-card.first-run .grid2 .input { margin-top: 0; }
+
+/* ---------- Every screen fits its width: nothing scrolls sideways ---------- */
+html, body { max-width: 100%; overflow-x: hidden; }
+#root, .app, .bo-main, .card, .modal, .pay-main, .pay-card, .field, .grow { min-width: 0; }
+.bo-main, .modal-body { overflow-x: hidden; }
+img, video, canvas { max-width: 100%; }
+.input, select, textarea { max-width: 100%; }
+.topbar > * { min-width: 0; }
+.topbar .applink, .topbar .iconbtn, .sync-dot { flex-shrink: 0; }
+/* category tabs wrap into rows (scroll down for more) instead of a sideways strip — on every screen */
+.cattabs { flex-wrap: wrap; overflow-x: hidden; max-height: 98px; overflow-y: auto; padding-bottom: 2px; }
+@media (max-width: 900px) { .cattabs button { padding: 6px 11px; } }
+@media (max-width: 640px) {
+  .store-switch, .topbar select { max-width: 32vw; }
+  .topbar .title { min-width: 64px; }
+  .topbar .title { font-size: 17px; }
+  .topbar .applink { padding: 6px 8px; }
+  .toolbar { flex-wrap: wrap; }
+  .toolbar > * { max-width: 100%; }
+  .toolbar .seg { flex-wrap: wrap; }
+  .tbl-wrap { overflow-x: hidden; }
+  /* table rows become cards: heading on the left, value on the right */
+  .tbl:not(.rv-tbl), .tbl:not(.rv-tbl) tbody, .tbl:not(.rv-tbl) tfoot, .tbl:not(.rv-tbl) tr { display: block; width: 100%; }
+  .tbl:not(.rv-tbl) thead { display: none; }
+  .tbl:not(.rv-tbl) tr { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .tbl:not(.rv-tbl) tr.click:hover td { background: none; }
+  .tbl:not(.rv-tbl) tr.click:active { background: var(--surface-2); }
+  .tbl:not(.rv-tbl) td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0; border: 0; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  .tbl:not(.rv-tbl) td::before { content: attr(data-l); flex: none; max-width: 48%; text-align: left; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .tbl:not(.rv-tbl) td[data-l=""]::before { display: none; }
+  .tbl:not(.rv-tbl) td:first-child { font-weight: 600; font-size: 15px; text-align: left; justify-content: flex-start; }
+  .tbl:not(.rv-tbl) td:first-child::before { display: none; }
+  .tbl:not(.rv-tbl) td:empty { display: none; }
+  .tbl:not(.rv-tbl) td[colspan] { justify-content: flex-start; text-align: left; }
+  .tbl:not(.rv-tbl) td .input { max-width: 60%; }
+  .tbl .num { white-space: normal; }
+  .grid3 { grid-template-columns: 1fr; }
+  .kpis { flex-wrap: wrap; }
+}
