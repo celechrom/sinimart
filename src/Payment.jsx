@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, Banknote, CreditCard, QrCode, Wallet, Check, Printer, Mail, Trash2, SplitSquareHorizontal, BookUser } from 'lucide-react'
-import { money, r2, roundCash } from './lib'
+import { ArrowLeft, Banknote, CreditCard, QrCode, Wallet, Check, Printer, Mail, Trash2, SplitSquareHorizontal, BookUser, Gift, MessageCircle, Undo2 } from 'lucide-react'
+import { money, r2, roundCash, fmtDT, waLink, openExternal } from './lib'
 import { toast } from './ui'
 import { isCash, balanceOf } from './retail'
 import { printReceiptDirect, openDrawer, printerCfg } from './printer'
 import { cdsSend } from './cds'
+import { VOUCHER, findVoucher, voucherState, voucherBalance } from './extras'
+import { tr } from './i18n'
+import { saleQrText, qrDataUrl, shopQr } from './duitnow'
+import { useStore } from './store'
+import { Modal } from './ui'
 
 export const CREDIT = 'Credit (hutang)'
-const iconFor = (t) => (isCash(t) ? Banknote : /card|kad/i.test(t) ? CreditCard : /qr/i.test(t) ? QrCode : t === CREDIT ? BookUser : Wallet)
+const iconFor = (t) => (isCash(t) ? Banknote : /card|kad/i.test(t) ? CreditCard : /qr/i.test(t) ? QrCode : t === CREDIT ? BookUser : t === VOUCHER ? Gift : Wallet)
 
-export default function Payment({ db, calc, ticket, customer, onBack, onComplete, onNewSale, canCredit }) {
+export default function Payment({ db, calc, ticket, customer, onBack, onComplete, onNewSale, canCredit, training }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const [payments, setPayments] = useState([])
@@ -21,25 +26,49 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const [cash, setCash] = useState('')
   const [done, setDone] = useState(null)
   const [email, setEmail] = useState(customer?.email || '')
-  useEffect(() => { cdsSend({ type: 'pay', total: remaining, currency: s.currency, qr: s.duitnowQr || null }) }, [remaining]) // eslint-disable-line
+  const [phone, setPhone] = useState(customer?.phone || '')
+  const [vcode, setVcode] = useState(null) // voucher code being entered
+  const giveBack = calc.total < 0
+  const { storeId } = useStore()
+  const qrImg = shopQr(db, storeId).image
+  const qrText = giveBack ? null : saleQrText(db, storeId, remaining)
+  const [showQr, setShowQr] = useState(false)
+  useEffect(() => { cdsSend({ type: 'pay', total: giveBack ? 0 : remaining, currency: s.currency, qr: giveBack ? null : qrImg || null, qrText }) }, [remaining]) // eslint-disable-line
 
   const finish = (pays, round, change) => {
-    const pointsEarned = customer && s.loyaltyEnabled ? Math.floor((calc.total * s.loyaltyPercent / 100) / (s.pointValue || 0.01)) : 0
+    const pointsEarned = customer && s.loyaltyEnabled && !training ? Math.floor((calc.total * s.loyaltyPercent / 100) / (s.pointValue || 0.01)) : 0
     const receipt = onComplete({ payments: pays, rounding: round, change, pointsEarned })
     setDone({ change, receipt: receipt || null, total: r2(calc.total + round) })
     cdsSend({ type: 'done', total: r2(calc.total + round), change, saved: (calc.promos || []).reduce((a, x) => a + x.amount, 0), currency: s.currency })
     const pc = printerCfg()
-    if (pc.drawerOnCash && pays.some((p) => isCash(p.type))) openDrawer()
+    if (!training && pc.drawerOnCash && pays.some((p) => isCash(p.type) && p.amount !== 0)) openDrawer()
     if (pc.autoPrint && receipt) printReceiptDirect(receipt, db)
   }
 
-  const creditRoom = customer && canCredit && s.creditEnabled !== false && customer.creditLimit > 0 ? Math.max(0, r2(customer.creditLimit - balanceOf(db, customer.id))) : 0
-  const payTypes = [...s.paymentTypes, ...(creditRoom > 0 ? [CREDIT] : [])]
+  const bal = customer ? balanceOf(db, customer.id) : 0
+  const creditRoom = customer && canCredit && s.creditEnabled !== false ? Math.max(0, r2((Number(customer.creditLimit) || 0) - bal)) : 0
+  const hasVouchers = (db.vouchers || []).length > 0
+  const payTypes = [...s.paymentTypes, ...(creditRoom > 0 ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]
+  const label = (t) => (t === CREDIT ? (bal < 0 && !(customer?.creditLimit > 0) ? `PREPAID (${m(-bal)})` : 'CREDIT (HUTANG)') : t === VOUCHER ? 'GIFT VOUCHER' : t.toUpperCase())
+
+  const useVoucher = (code) => {
+    const v = findVoucher(db, code)
+    const st = voucherState(db, v)
+    if (st !== 'active') { toast(`Voucher ${String(code).toUpperCase()}: ${st}`); return }
+    if (payments.some((p) => p.voucherId === v.id)) { toast('This voucher is already used on this sale'); return }
+    const amount = r2(Math.min(voucherBalance(db, v), remaining))
+    const pays = [...payments, { type: VOUCHER, amount, tendered: amount, voucherId: v.id, voucherCode: v.code }]
+    setVcode(null)
+    if (r2(remaining - amount) <= 0) finish(pays, rounding, 0)
+    else { setPayments(pays); toast(`Voucher ${v.code}: ${m(amount)} used — ${m(r2(remaining - amount))} left to pay`) }
+  }
+
   const pay = (type) => {
+    if (type === VOUCHER) { setVcode(''); return }
     const isC = isCash(type)
     if (type === CREDIT) {
       const want = split && Number(cash) > 0 ? r2(Number(cash)) : remaining
-      if (want > creditRoom) { toast(`Credit limit reached — ${customer.name} can owe ${m(creditRoom)} more`); return }
+      if (want > creditRoom) { toast(bal < 0 && !(customer.creditLimit > 0) ? `Prepaid balance is only ${m(creditRoom)}` : `Credit limit reached — ${customer.name} can owe ${m(creditRoom)} more`); return }
     }
     let amount
     if (split) {
@@ -61,29 +90,57 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     if (r2(due - applied) <= 0) { setRounding(round); finish(pays, round, change) }
     else { setPayments(pays); setCash('') }
   }
+  // exchange where the customer gets money back
+  const payBack = (type) => {
+    const due = isCash(type) ? roundCash(calc.total, s.cashRounding) : calc.total
+    finish([{ type, amount: due, tendered: due }], r2(due - calc.total), 0)
+  }
 
   if (done) {
     const receipt = done.receipt
     return (
       <div className="payscreen">
-        <div className="topbar"><div className="title">Sale complete</div></div>
+        <div className="topbar"><div className="title">{training ? 'Training sale complete (not saved)' : 'Sale complete'}</div></div>
         <div className="pay-body"><div className="pay-main">
           <div className="done-check"><Check size={48} /></div>
           <div className="grid2" style={{ marginTop: 22, width: '100%', maxWidth: 520, textAlign: 'center' }}>
-            <div><div className="pay-amount tnum">{m(done.total)}</div><div className="muted">Total paid</div></div>
+            <div><div className="pay-amount tnum">{m(Math.abs(done.total))}</div><div className="muted">{done.total < 0 ? 'Given back' : 'Total paid'}</div></div>
             <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(done.change)}</div><div className="muted">Change</div></div>
           </div>
           <div className="pay-card">
             <div className="row">
+              <input className="input grow" type="tel" inputMode="tel" placeholder="Customer's phone for WhatsApp receipt" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <button className="btn" disabled={!phone.replace(/\D/g, '') || !receipt} onClick={() => openExternal(waLink(phone, receiptText(receipt, db)))}><MessageCircle size={16} />WhatsApp</button>
+            </div>
+            <div className="row" style={{ marginTop: 10 }}>
               <input className="input grow" type="email" placeholder="Email receipt to…" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button className="btn" disabled={!email || !receipt} onClick={() => {
-                const body = receiptText(receipt, db)
-                window.open(`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(s.storeName + ' receipt #' + receipt.no)}&body=${encodeURIComponent(body)}`)
-              }}><Mail size={16} />Send</button>
+              <button className="btn" disabled={!email || !receipt} onClick={() => openExternal(`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(s.storeName + ' receipt #' + receipt.no)}&body=${encodeURIComponent(receiptText(receipt, db))}`)}><Mail size={16} />Send</button>
             </div>
             <button className="btn block" style={{ marginTop: 12 }} disabled={!receipt} onClick={() => printReceiptDirect(receipt, db)}><Printer size={18} />PRINT RECEIPT</button>
           </div>
           <button className="btn primary" style={{ marginTop: 22, width: '100%', maxWidth: 560, padding: 18, fontSize: 17 }} onClick={onNewSale}><Check size={20} />NEW SALE</button>
+        </div></div>
+      </div>
+    )
+  }
+
+  if (giveBack || remaining === 0) {
+    return (
+      <div className="payscreen">
+        <div className="topbar">
+          <button className="iconbtn" onClick={onBack}><ArrowLeft size={24} /></button>
+          <div className="title">{ticket.name || (giveBack ? 'Exchange' : 'Payment')}</div>
+        </div>
+        <div className="pay-body"><div className="pay-main">
+          <div className="pay-amount tnum">{m(giveBack ? Math.abs(roundCash(calc.total, s.cashRounding)) : 0)}</div>
+          <div className="muted">{giveBack ? 'Give back to the customer (returned items are worth more)' : 'Nothing to pay'}</div>
+          <div className="pay-card">
+            <div className="paytypes">
+              {giveBack ? s.paymentTypes.map((t) => { const Ic = iconFor(t); return <button key={t} onClick={() => payBack(t)}><Undo2 size={22} /><Ic size={22} />{t.toUpperCase()}</button> })
+                : <button onClick={() => finish([{ type: s.paymentTypes[0] || 'Cash', amount: 0, tendered: 0 }], 0, 0)}><Check size={26} />COMPLETE</button>}
+            </div>
+          </div>
+          <div className="muted small" style={{ marginTop: 14 }}>{calc.lines.filter((l) => l.qty < 0).length} returned · {calc.lines.filter((l) => l.qty > 0).length} new items</div>
         </div></div>
       </div>
     )
@@ -106,6 +163,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
         </button>
       </div>
       <div className="pay-body"><div className="pay-main">
+        {training && <div className="training-bar" style={{ borderRadius: 8, marginBottom: 12 }}>TRAINING — not a real sale</div>}
         <div className="pay-amount tnum">{m(remaining)}</div>
         <div className="muted">{payments.length ? 'Remaining' : 'Total amount due'}{s.cashRounding && cashDue !== remaining ? ` · cash ${m(cashDue)}` : ''}</div>
         {payments.length > 0 && (
@@ -113,37 +171,59 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
             <h4 style={{ margin: '0 0 6px' }}>Payments</h4>
             {payments.map((p, i) => (
               <div className="split-row" key={i}>
-                <span style={{ flex: 1 }}>{p.type}</span><b className="tnum">{m(p.amount)}</b>
+                <span style={{ flex: 1 }}>{p.type}{p.voucherCode ? ' ' + p.voucherCode : ''}</span><b className="tnum">{m(p.amount)}</b>
                 <button className="iconbtn" onClick={() => setPayments(payments.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
               </div>
             ))}
           </div>
         )}
+        {vcode != null && (
+          <div className="pay-card">
+            <label className="small muted" style={{ fontWeight: 600 }}>SCAN OR TYPE THE VOUCHER CODE</label>
+            <div className="row" style={{ marginTop: 6 }}>
+              <input className="input grow caps" style={{ fontSize: 20, padding: 12 }} autoFocus value={vcode} onChange={(e) => setVcode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === 'Enter' && vcode.trim() && useVoucher(vcode)} placeholder="GV…" />
+              <button className="btn primary" disabled={!vcode.trim()} onClick={() => useVoucher(vcode)}>USE</button>
+              <button className="btn ghost" onClick={() => setVcode(null)}>Cancel</button>
+            </div>
+            {vcode.trim().length >= 6 && (() => { const v = findVoucher(db, vcode); return v ? <div className="small" style={{ marginTop: 6 }}>{voucherState(db, v)} · balance {m(voucherBalance(db, v))}{v.expiry ? ' · valid until ' + v.expiry : ''}</div> : null })()}
+          </div>
+        )}
         <div className="pay-card">
           <label className="small muted" style={{ fontWeight: 600 }}>{split ? 'AMOUNT FOR THIS PAYMENT' : 'CASH RECEIVED'}</label>
-          <input className="input" style={{ fontSize: 24, padding: 14, marginTop: 6 }} type="number" inputMode="decimal" step="0.01" placeholder={(split ? remaining : cashDue).toFixed(2)} value={cash} onChange={(e) => setCash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && pay('Cash')} autoFocus />
+          <input className="input" style={{ fontSize: 24, padding: 14, marginTop: 6 }} type="number" inputMode="decimal" step="0.01" placeholder={(split ? remaining : cashDue).toFixed(2)} value={cash} onChange={(e) => setCash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && pay('Cash')} autoFocus={vcode == null} />
           <div className="quick">{quick.map((v) => <button key={v} onClick={() => setCash(String(v))}>{m(v)}</button>)}</div>
           <div className="paytypes">
-            {payTypes.map((t) => { const Ic = iconFor(t); return <button key={t} onClick={() => pay(t)}><Ic size={26} />{t.toUpperCase()}</button> })}
+            {payTypes.map((t) => { const Ic = iconFor(t); return <button key={t} onClick={() => pay(t)}><Ic size={26} />{label(t)}</button> })}
           </div>
+          {(qrText || qrImg) && <button className="btn block" style={{ marginTop: 10 }} onClick={() => setShowQr(true)}><QrCode size={18} />SHOW DUITNOW QR{qrText ? ' · ' + m(remaining) : ''}</button>}
         </div>
+        {showQr && <Modal title={qrText ? `Scan to pay ${m(remaining)}` : 'Scan to pay with DuitNow QR'} onClose={() => setShowQr(false)} footer={<button className="btn primary" onClick={() => { setShowQr(false); const t = s.paymentTypes.find((x) => /qr|duitnow/i.test(x)); if (t) pay(t) }}>CUSTOMER HAS PAID</button>}>
+          <div style={{ textAlign: 'center' }}><img src={qrText ? qrDataUrl(qrText, 320) : qrImg} alt="DuitNow QR" style={{ width: 300, height: 300, objectFit: 'contain' }} />
+            <div className="muted small">{qrText ? 'The amount is already filled in.' : 'The customer types the amount: ' + m(remaining)} Check the payment notification before you press "Customer has paid".</div></div>
+        </Modal>}
         <div className="muted small" style={{ marginTop: 14 }}>{calc.qty} items · subtotal {m(calc.subtotal)}{calc.discountTotal ? ` · discounts -${m(calc.discountTotal)}` : ''}</div>
       </div></div>
     </div>
   )
 }
 
+// Plain-text receipt (WhatsApp / email), in the receipt language
 export function receiptText(r, db) {
-  const s = db.settings
-  const L = [s.storeName, s.address, '', `Receipt #${r.no}  ${new Date(r.date).toLocaleString('en-GB')}`, '']
-  for (const l of r.lines) L.push(`${l.name}\n  ${l.qty} x ${Number(l.price).toFixed(2)} = ${Number(l.gross).toFixed(2)}`)
-  L.push('', `Subtotal: ${money(r.subtotal, s)}`)
-  if (r.discountTotal) L.push(`Discounts: -${money(r.discountTotal, s)}`)
-  for (const t of r.taxBreak || []) L.push(`${t.name}: ${money(t.amount, s)}`)
-  if (r.rounding) L.push(`Rounding: ${money(r.rounding, s)}`)
-  L.push(`TOTAL: ${money(r.total, s)}`)
-  for (const p of r.payments) L.push(`${p.type}: ${money(p.amount, s)}`)
-  if (r.change) L.push(`Change: ${money(r.change, s)}`)
+  const s = db.settings, L0 = s.receiptLang || 'en', t = (k) => tr(k, L0)
+  const shop = db.stores?.find((x) => x.id === r.storeId)
+  const L = [`*${s.storeName}*`, shop && shop.name !== s.storeName ? shop.name : null, shop?.address || s.address, '', `${t('Receipt')} #${r.no}  ${fmtDT(r.date)}`].filter((x) => x !== null)
+  if (r.training) L.unshift('*** TRAINING — NOT A RECEIPT ***')
+  if (r.type === 'refund') L.push('*** ' + t('REFUND') + ' ***')
+  L.push('')
+  for (const l of r.lines) L.push(`${l.qty < 0 ? t('RETURN') + ': ' : ''}${l.name}\n  ${Math.abs(l.qty)} x ${Number(l.price).toFixed(2)} = ${Number(l.gross).toFixed(2)}`)
+  L.push('', `${t('Subtotal')}: ${money(r.subtotal, s)}`)
+  if (r.discountTotal) L.push(`${t('Discounts')}: -${money(r.discountTotal, s)}`)
+  for (const x of r.taxBreak || []) L.push(`${x.name}: ${money(x.amount, s)}`)
+  if (r.rounding) L.push(`${t('Rounding')}: ${money(r.rounding, s)}`)
+  L.push(`*${t('TOTAL')}: ${money(r.total, s)}*`)
+  for (const p of r.payments) L.push(`${p.type}${p.voucherCode ? ' ' + p.voucherCode : ''}: ${money(p.amount, s)}`)
+  if (r.change) L.push(`${t('Change')}: ${money(r.change, s)}`)
+  if (r.creditBalance != null) L.push(`${r.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed')}: ${money(Math.abs(r.creditBalance), s)}`)
   L.push('', s.receiptFooter || '')
   return L.join('\n')
 }

@@ -1,0 +1,245 @@
+// ---------- More retail rules: extra barcodes, bundles, price levels, vouchers,
+// exchanges, sales speed, shift summary, owner alerts, accounting export ----------
+import { r2, uid, money, fmtDT, fmtDate, isoDay, startOfDay, addDays, toCsv } from './lib'
+import { addStock, stockOf, storeName } from './model'
+import { isCash, lowLevel } from './retail'
+
+// ----- barcodes: main + extra barcodes (same product, different packaging / supplier) -----
+export const codesOf = (item) => [item?.barcode, ...(item?.barcodes || [])].filter(Boolean)
+export const hasCode = (item, code) => !!code && codesOf(item).includes(code)
+export const parseCodes = (text) => [...new Set(String(text || '').split(/[\s,;|]+/).map((x) => x.trim()).filter(Boolean))]
+
+// ----- bundles / hampers: selling one takes each component out of stock -----
+export const isBundle = (item) => !!item?.bundle?.length
+export function bundleAvail(db, item, storeId) {
+  if (!isBundle(item)) return null
+  let n = Infinity
+  for (const c of item.bundle) {
+    const ci = db.items.find((i) => i.id === c.itemId)
+    if (!ci || !ci.trackStock) continue
+    n = Math.min(n, Math.floor(stockOf(ci, storeId) / (Number(c.qty) || 1)))
+  }
+  return n === Infinity ? null : Math.max(0, n)
+}
+export function bundleCost(db, item) {
+  return r2((item.bundle || []).reduce((a, c) => a + (db.items.find((i) => i.id === c.itemId)?.cost || 0) * (Number(c.qty) || 1), 0))
+}
+export const lineCost = (db, l) => {
+  const it = db.items.find((i) => i.id === l.itemId)
+  if (!it) return r2(l.cost || 0)
+  return r2((isBundle(it) ? bundleCost(db, it) : it.cost || 0) * (l.unitQty || 1))
+}
+// Stock change for one sold / returned line. qty > 0 sold, qty < 0 returned.
+// sign = -1 for a sale (stock goes down by qty), +1 for a refund of qty.
+// Returns the ids of items whose stock changed.
+export function stockForLine(d, l, storeId, { date = Date.now(), note = '', by = null, sign = -1, reason = 'Sale' } = {}) {
+  const it = d.items.find((i) => i.id === l.itemId)
+  if (!it) return []
+  const base = r2(l.qty * (l.unitQty || 1))
+  const out = []
+  const move = (item, q, why) => {
+    addStock(item, storeId, q)
+    d.stockMoves.push({ id: uid('m_'), date, itemId: item.id, storeId, qty: q, reason: why, note, by })
+    out.push(item.id)
+  }
+  const why = sign < 0 && base < 0 ? 'Exchange return' : reason
+  if (isBundle(it)) {
+    for (const c of it.bundle) {
+      const ci = d.items.find((i) => i.id === c.itemId)
+      if (ci?.trackStock) move(ci, r2(sign * base * (Number(c.qty) || 1)), why + ' (bundle)')
+    }
+  } else if (it.trackStock) move(it, r2(sign * base), why)
+  return out
+}
+
+// ----- price levels (e.g. WHOLESALE): customers or a ticket can use their own price list -----
+export const levelsOf = (db) => db.settings.priceLevels || []
+export function levelPrice(item, levelId) {
+  if (!levelId || !item) return null
+  const v = item.levelPrices?.[levelId]
+  return v === undefined || v === null || v === '' ? null : Number(v)
+}
+
+// ----- gift vouchers: balance = value + sum of the voucher ledger (redemptions are negative) -----
+export const VOUCHER = 'Voucher'
+export function voucherBalance(db, v) {
+  if (!v) return 0
+  return r2(Number(v.value) + (db.voucherTx || []).filter((t) => t.voucherId === v.id).reduce((a, t) => a + t.amount, 0))
+}
+export function findVoucher(db, code) {
+  const c = String(code || '').trim().toUpperCase()
+  return (db.vouchers || []).find((v) => v.code === c) || null
+}
+export function voucherState(db, v, now = Date.now()) {
+  if (!v) return 'not found'
+  if (v.void) return 'cancelled'
+  if (v.expiry && isoDay(now) > v.expiry) return 'expired'
+  if (voucherBalance(db, v) <= 0.004) return 'used up'
+  return 'active'
+}
+export function newVoucherCode(db) {
+  for (;;) {
+    const c = 'GV' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0')
+    if (!findVoucher(db, c)) return c
+  }
+}
+export function addVoucherTx(d, tx) { d.voucherTx = d.voucherTx || []; d.voucherTx.push({ id: uid('vt_'), at: Date.now(), ...tx, amount: r2(tx.amount) }) }
+
+// ----- sales speed (from the stock history, so bundles count too) -----
+export function soldQty(db, itemId, storeId, days) {
+  const since = Date.now() - days * 86400000
+  let q = 0
+  for (const m of db.stockMoves) {
+    if (m.itemId !== itemId || m.date < since) continue
+    if (storeId && storeId !== 'all' && m.storeId !== storeId) continue
+    if (/^Sale|^Refund|^Exchange return/.test(m.reason || '')) q -= m.qty
+  }
+  return r2(Math.max(0, q))
+}
+export function lastSold(db, itemId, storeId) {
+  let t = 0
+  for (const m of db.stockMoves) if (m.itemId === itemId && m.qty < 0 && /^Sale/.test(m.reason || '') && (!storeId || storeId === 'all' || m.storeId === storeId) && m.date > t) t = m.date
+  return t || null
+}
+// days of stock left at the current selling speed (null = not selling)
+export function daysLeft(stock, sold, days) {
+  const perDay = sold / days
+  if (perDay <= 0) return null
+  return Math.max(0, Math.round(stock / perDay))
+}
+
+// ----- shift summary (cash drawer) -----
+export const DENOMS = [100, 50, 20, 10, 5, 1, 0.5, 0.2, 0.1, 0.05]
+export function summarizeShift(db, sh) {
+  const rec = db.receipts.filter((r) => r.shiftId === sh.id)
+  const cashOf = (r) => r.payments.filter((p) => isCash(p.type)).reduce((a, p) => a + p.amount, 0)
+  const cashSales = r2(rec.filter((r) => r.type === 'sale').reduce((a, r) => a + cashOf(r), 0))
+  const cashRefunds = r2(-rec.filter((r) => r.type === 'refund').reduce((a, r) => a + cashOf(r), 0))
+  const payIn = r2(sh.moves.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount, 0))
+  const payOut = r2(sh.moves.filter((x) => x.kind === 'out').reduce((a, x) => a + x.amount, 0))
+  const expected = r2(sh.startCash + cashSales - cashRefunds + payIn - payOut)
+  const byPay = {}
+  for (const r of rec) for (const p of r.payments) byPay[p.type] = r2((byPay[p.type] || 0) + p.amount)
+  const net = r2(rec.reduce((a, r) => a + r.subtotal - r.discountTotal, 0))
+  const gross = r2(rec.filter((r) => r.type === 'sale').reduce((a, r) => a + r.lines.filter((l) => l.qty > 0).reduce((b, l) => b + l.gross, 0), 0))
+  const returns = r2(-rec.reduce((a, r) => a + (r.type === 'refund' ? r.subtotal : r.lines.filter((l) => l.qty < 0).reduce((b, l) => b + l.gross, 0)), 0))
+  const disc = r2(rec.reduce((a, r) => a + r.discountTotal, 0))
+  const tax = r2(rec.reduce((a, r) => a + r.taxAdded + r.taxIncluded, 0))
+  return { cashSales, cashRefunds, payIn, payOut, expected, byPay, net, gross, returns, disc, tax, count: rec.filter((r) => r.type === 'sale').length }
+}
+export function shiftText(db, sh) {
+  const s = db.settings, m = (n) => money(n, s), x = summarizeShift(db, sh)
+  const emp = (id) => db.employees.find((e) => e.id === id)?.name || '-'
+  const L = [`${storeName(db, sh.storeId)} — shift ${sh.closedAt ? 'closed' : 'report'}`, `${fmtDT(sh.openedAt)}${sh.closedAt ? ' → ' + fmtDT(sh.closedAt) : ''} · ${emp(sh.closedBy || sh.openedBy)}`, '',
+    `Net sales: ${m(x.net)} (${x.count} receipts)`, ...Object.entries(x.byPay).map(([k, v]) => `  ${k}: ${m(v)}`), '',
+    `Expected cash: ${m(x.expected)}`]
+  if (sh.closedAt) { const diff = r2(sh.actualCash - x.expected); L.push(`Counted cash: ${m(sh.actualCash)}`, `Difference: ${diff > 0 ? '+' : ''}${m(diff)}${Math.abs(diff) >= 0.01 ? ' ⚠️' : ' ✅'}`) }
+  return L.join('\n')
+}
+
+// ----- owner alerts by Telegram -----
+// settings.telegram = { token, chatId, shift, lowStock, refunds, noSale }
+const TGQ = 'sinimart-tg-queue'
+export function alertsOn(db, kind) { const t = db?.settings?.telegram; return !!(t?.token && t?.chatId && (kind === 'test' || t[kind] !== false)) }
+export async function sendTelegram(token, chatId, text) {
+  const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`
+  const body = new URLSearchParams({ chat_id: String(chatId), text: String(text).slice(0, 4000), disable_web_page_preview: 'true' })
+  try {
+    const r = await fetch(url, { method: 'POST', body })
+    const j = await r.json().catch(() => null)
+    if (j && j.ok === false) throw new Error(j.description || 'Telegram refused the message')
+    return true
+  } catch (e) {
+    if (/refused|chat not found|unauthorized|bot was blocked|Bad Request/i.test(e.message || '')) throw e
+    // the browser may hide the answer; send anyway (fire and forget)
+    await fetch(url, { method: 'POST', body, mode: 'no-cors' })
+    return true
+  }
+}
+function queue() { try { return JSON.parse(localStorage.getItem(TGQ) || '[]') } catch { return [] } }
+function saveQueue(q) { try { localStorage.setItem(TGQ, JSON.stringify(q.slice(-50))) } catch { /* */ } }
+export async function flushAlerts(db) {
+  const t = db?.settings?.telegram; if (!t?.token || !t?.chatId) return
+  const q = queue(); if (!q.length || navigator.onLine === false) return
+  const left = []
+  for (const msg of q) { try { await sendTelegram(t.token, t.chatId, msg) } catch { left.push(msg) } }
+  saveQueue(left)
+}
+export function notify(db, kind, text) {
+  if (!alertsOn(db, kind)) return
+  const t = db.settings.telegram
+  const msg = `🟠 ${db.settings.storeName || 'Sini Mart'}\n${text}`
+  if (navigator.onLine === false) { saveQueue([...queue(), msg]); return }
+  sendTelegram(t.token, t.chatId, msg).catch(() => saveQueue([...queue(), msg]))
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => { try { const db = window.__smDb?.(); if (db) flushAlerts(db) } catch { /* */ } })
+// low stock: each item once a day per shop
+export function lowStockAlert(db, itemIds, storeId) {
+  if (!alertsOn(db, 'lowStock') || !itemIds.length) return
+  const key = 'sinimart-low-sent-' + isoDay(Date.now())
+  let sent = {}; try { sent = JSON.parse(localStorage.getItem(key) || '{}') } catch { /* */ }
+  const rows = []
+  for (const id of new Set(itemIds)) {
+    const it = db.items.find((i) => i.id === id)
+    if (!it?.trackStock) continue
+    const q = stockOf(it, storeId)
+    if (q > lowLevel(it, storeId) || sent[id + storeId]) continue
+    sent[id + storeId] = 1
+    rows.push(`• ${it.name}: ${q <= 0 ? 'OUT OF STOCK' : q + ' left'}`)
+  }
+  if (!rows.length) return
+  try { localStorage.setItem(key, JSON.stringify(sent)) } catch { /* */ }
+  notify(db, 'lowStock', `📦 Low stock at ${storeName(db, storeId)}\n${rows.join('\n')}`)
+}
+export function daySummaryText(db, storeIds, day = Date.now()) {
+  const s = db.settings, m = (n) => money(n, s)
+  const a = startOfDay(day).getTime(), b = addDays(a, 1).getTime()
+  const L = [`📊 Sales ${fmtDate(a)}`]
+  let tot = 0, totN = 0
+  for (const id of storeIds) {
+    const rec = db.receipts.filter((r) => r.storeId === id && r.date >= a && r.date < b)
+    const net = r2(rec.reduce((x, r) => x + r.subtotal - r.discountTotal, 0))
+    const n = rec.filter((r) => r.type === 'sale').length
+    tot += net; totN += n
+    L.push(`${storeName(db, id)}: ${m(net)} · ${n} receipts`)
+  }
+  if (storeIds.length > 1) L.push(`TOTAL: ${m(tot)} · ${totN} receipts`)
+  return L.join('\n')
+}
+
+// ----- accounting export (monthly) -----
+export function dailySalesRows(db, receipts, payTypes) {
+  const by = {}
+  for (const r of receipts) {
+    const k = isoDay(r.date) + '|' + r.storeId
+    const x = (by[k] ??= { day: isoDay(r.date), storeId: r.storeId, receipts: 0, gross: 0, returns: 0, disc: 0, net: 0, rounding: 0, total: 0, cost: 0, pay: {} })
+    if (r.type === 'sale') x.receipts++
+    for (const l of r.lines) { if (r.type === 'refund' || l.qty < 0) x.returns += -l.gross; else x.gross += l.gross }
+    x.disc += r.discountTotal; x.net += r.subtotal - r.discountTotal; x.rounding += r.rounding || 0; x.total += r.total; x.cost += r.costTotal || 0
+    for (const p of r.payments) x.pay[p.type] = (x.pay[p.type] || 0) + p.amount
+  }
+  return Object.values(by).sort((a, b) => (a.day + a.storeId > b.day + b.storeId ? 1 : -1)).map((x) => ({ ...x, payTypes }))
+}
+export function dailySalesCsv(db, rows) {
+  const types = [...new Set([...(db.settings.paymentTypes || []), ...rows.flatMap((r) => Object.keys(r.pay))])]
+  return toCsv([['Date', 'Shop', 'Receipts', 'Gross sales', 'Returns & refunds', 'Discounts', 'Net sales', 'Rounding', 'Total collected', ...types, 'Cost of goods', 'Gross profit'],
+    ...rows.map((x) => [x.day, storeName(db, x.storeId), x.receipts, r2(x.gross), r2(x.returns), r2(x.disc), r2(x.net), r2(x.rounding), r2(x.total), ...types.map((t) => r2(x.pay[t] || 0)), r2(x.cost), r2(x.net - x.cost)])])
+}
+export function purchaseRows(db, a, b, storeId) {
+  const rows = []
+  const inShop = (id) => !storeId || storeId === 'all' || id === storeId
+  for (const r of db.receivings || []) {
+    if (r.status !== 'accepted' || !(r.acceptedAt >= a && r.acceptedAt < b) || !inShop(r.storeId)) continue
+    const amt = r2((r.rows || []).filter((x) => x.include && x.itemId).reduce((s, x) => s + (Number(x.stockQty) || 0) * (Number(x.unitCost) || 0), 0))
+    rows.push({ date: isoDay(r.acceptedAt), storeId: r.storeId, supplier: r.supplier || '', ref: r.invoiceNo || '', source: 'Invoice scan', amount: r.total ? r2(r.total) : amt })
+  }
+  for (const po of db.purchaseOrders || []) {
+    if (!inShop(po.storeId)) continue
+    for (const h of po.history || []) {
+      if (!(h.at >= a && h.at < b) || /^Invoice/.test(h.note || '')) continue
+      const amt = r2((h.lines || []).reduce((s, g) => { const l = po.lines.find((x) => x.itemId === g.itemId); return s + (l ? (g.qty / (l.unitQty || 1)) * (Number(l.cost) || 0) : 0) }, 0))
+      rows.push({ date: isoDay(h.at), storeId: po.storeId, supplier: po.supplier, ref: po.no, source: 'Purchase order', amount: amt })
+    }
+  }
+  return rows.sort((x, y) => (x.date > y.date ? 1 : -1))
+}

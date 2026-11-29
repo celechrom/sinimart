@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { cdsListen } from './cds'
 import mascot from './assets/mascot.png'
+import { qrDataUrl } from './duitnow'
 
 const fmt = (n, cur = 'RM') => `${cur} ${Number(n || 0).toFixed(2)}`
 export default function CdsApp() {
@@ -29,7 +30,7 @@ export default function CdsApp() {
         {msg.type === 'ticket' && !empty && <>
           {msg.customer && <div className="cds-cust">Hi, {msg.customer}!</div>}
           <div className="cds-lines">{lines.map((l, i) => (
-            <div key={i} className="cds-line"><div className="grow"><b>{l.name}</b>{l.promo && <div className="cds-promo">🏷 {l.promo} −{fmt(l.promoDiscount, cur)}</div>}</div><span className="cds-q">× {l.qty}</span><span className="cds-a">{fmt(l.gross, cur)}</span></div>
+            <div key={i} className="cds-line"><div className="grow"><b>{l.name}</b>{l.promo && <div className="cds-promo">🏷 {l.promo} −{fmt(l.promoDiscount, cur)}</div>}</div><span className="cds-q">× {Math.abs(l.qty)}{l.qty < 0 ? ' ↩' : ''}</span><span className="cds-a">{fmt(l.gross, cur)}</span></div>
           ))}</div>
           <div className="cds-totals">
             {msg.discount > 0 && <div className="cds-save">You save {fmt(msg.discount, cur)}</div>}
@@ -38,7 +39,8 @@ export default function CdsApp() {
         </>}
         {msg.type === 'pay' && <div className="cds-center">
           <div className="cds-sub">Amount to pay</div><div className="cds-big">{fmt(msg.total, cur)}</div>
-          {msg.qr && <><img className="cds-qr" src={msg.qr} alt="DuitNow QR" /><div className="cds-sub">Scan to pay with DuitNow QR</div></>}
+          {msg.qrText ? <><img className="cds-qr" src={qrDataUrl(msg.qrText, 320)} alt="DuitNow QR" /><div className="cds-sub">Scan to pay with DuitNow QR — amount already filled in</div></>
+            : msg.qr && <><img className="cds-qr" src={msg.qr} alt="DuitNow QR" /><div className="cds-sub">Scan to pay with DuitNow QR</div></>}
         </div>}
         {msg.type === 'done' && <div className="cds-center">
           <div className="cds-hello">Terima kasih!</div><div className="cds-sub">Thank you for shopping with us</div>

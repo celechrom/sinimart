@@ -23,6 +23,8 @@ export function useSharedDb(app) {
   const [cloudStatus, setCloudStatus] = useState(null)
 
   const show = (next) => { cur.current = next; setDbRaw(next) }
+  // latest copy for code outside React (owner alerts)
+  if (typeof window !== 'undefined') window.__smDb = () => cur.current
   const flush = useCallback(async () => {
     if (flushing.current || !pending.current.length) return
     flushing.current = true

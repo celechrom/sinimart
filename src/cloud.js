@@ -11,7 +11,7 @@ import { migrate, seedDb, r2, uid } from './lib'
 export const DEFAULT_URL = 'https://pspmhzseebgskmmxdvkh.supabase.co'
 export const DEFAULT_KEY = 'sb_publishable_wDts5Dor3ya0Mv0s1aN38A_A9Rfnf_g'
 
-export const ARRAY_COLLS = ['stores', 'items', 'categories', 'discounts', 'taxes', 'customers', 'employees', 'roles', 'suppliers', 'promotions', 'purchaseOrders', 'transfers', 'receivings', 'openTickets', 'shifts', 'timecards', 'receipts', 'stockMoves', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts']
+export const ARRAY_COLLS = ['stores', 'items', 'categories', 'discounts', 'taxes', 'customers', 'employees', 'roles', 'suppliers', 'promotions', 'purchaseOrders', 'transfers', 'receivings', 'openTickets', 'shifts', 'timecards', 'receipts', 'stockMoves', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices']
 export const META = ['settings', 'counters']
 // history collections: only recent rows are kept on each device (all stay in the cloud)
 const HEAVY = { receipts: 'date', stockMoves: 'date', timecards: 'in', shifts: 'openedAt', receivings: 'createdAt', transfers: 'createdAt', auditLog: 'at', priceHistory: 'at', batches: 'receivedAt' }
@@ -239,3 +239,18 @@ export async function downloadAll(client, orgId, days, onProgress) {
   applyStockLevels(d, levels)
   return migrate(d)
 }
+
+// ----- reports over the full cloud history -----
+const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kuala_Lumpur' } catch { return 'Asia/Kuala_Lumpur' } }
+const storeArg = (storeId) => (!storeId || storeId === ALL ? null : storeId)
+export async function cloudReport(cloud, fn, a, b, storeId) {
+  const client = cloud?.engine?.client, orgId = cloud?.cfg?.orgId
+  if (!client || !orgId) throw new Error('Not connected to the cloud')
+  const args = { p_org: orgId, p_from: Math.round(a), p_to: Math.round(b), p_store: storeArg(storeId) }
+  if (fn !== 'sales_items') args.p_tz = tz()
+  const { data, error } = await client.rpc(fn, args)
+  if (error) throw new Error(/does not exist|schema cache/i.test(error.message) ? 'Run the updated setup script in Supabase (SQL Editor) to turn on cloud reports' : error.message)
+  return data || []
+}
+// first moment this device still has every sale for (older ones only in the cloud)
+export function localSince(cloud) { const c = cloud?.cfg; if (!c?.orgId) return 0; return Date.now() - (c.retentionDays || 90) * 86400000 }

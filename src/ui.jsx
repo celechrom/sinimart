@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { money, fmtDT } from './lib'
 import mascot from './assets/mascot.png'
+import { tr } from './i18n'
 
 export function Modal({ title, onClose, children, footer, wide, headExtra }) {
   useEffect(() => {
@@ -58,13 +59,15 @@ export function ToastHost() {
 
 export function ReceiptPaper({ receipt, db }) {
   const s = db.settings
+  const t = (k) => tr(k, s.receiptLang || 'en')
   const emp = db.employees.find((e) => e.id === receipt.employeeId)
   const cust = db.customers.find((c) => c.id === receipt.customerId)
   const shop = db.stores?.find((x) => x.id === receipt.storeId)
   const m = (n) => money(n, s)
   const refund = receipt.type === 'refund'
   return (
-    <div className="receipt-paper">
+    <div className="receipt-paper" data-notr="">
+      {receipt.training && <div className="c" style={{ fontWeight: 700, fontSize: 14 }}>*** TRAINING — NOT A RECEIPT ***</div>}
       <div className="c"><img src={mascot} alt="" /></div>
       <div className="c" style={{ fontWeight: 700, fontSize: 15 }}>{s.storeName}</div>
       {shop && shop.name !== s.storeName && <div className="c" style={{ fontWeight: 700 }}>{shop.name}</div>}
@@ -72,37 +75,41 @@ export function ReceiptPaper({ receipt, db }) {
       {(shop?.phone || s.phone) && <div className="c">Tel: {shop?.phone || s.phone}</div>}
       {s.receiptHeader && <div className="c" style={{ marginTop: 6 }}>{s.receiptHeader}</div>}
       <hr />
-      {refund && <div className="c" style={{ fontWeight: 700 }}>*** REFUND ***</div>}
-      <div className="r"><span>Receipt #{receipt.no}</span><span>{fmtDT(receipt.date)}</span></div>
-      <div>Cashier: {emp?.name || '-'}</div>
-      {receipt.ticketName && <div>Ticket: {receipt.ticketName}</div>}
-      {cust && s.receiptShowCustomer !== false && <div>Customer: {cust.name}{cust.phone ? ` (${cust.phone})` : ''}</div>}
+      {refund && <div className="c" style={{ fontWeight: 700 }}>*** {t('REFUND')} ***</div>}
+      {receipt.exchange && <div className="c" style={{ fontWeight: 700 }}>*** {t('EXCHANGE')} ***</div>}
+      <div className="r"><span>{t('Receipt')} #{receipt.no}</span><span>{fmtDT(receipt.date)}</span></div>
+      <div>{t('Cashier')}: {emp?.name || '-'}</div>
+      {receipt.ticketName && <div>{t('Ticket')}: {receipt.ticketName}</div>}
+      {cust && s.receiptShowCustomer !== false && <div>{t('Customer')}: {cust.name}{cust.phone ? ` (${cust.phone})` : ''}</div>}
+      {receipt.priceLevel && <div>{t('Price level')}: {receipt.priceLevel}</div>}
       <hr />
       {receipt.lines.map((l, i) => (
         <div key={i} style={{ marginBottom: 4 }}>
-          <div>{l.name}</div>
+          <div>{l.qty < 0 ? t('RETURN') + ': ' : ''}{l.name}</div>
           <div className="r"><span>&nbsp;&nbsp;{l.qty} x {Number(l.price).toFixed(2)}</span><span>{Number(l.gross).toFixed(2)}</span></div>
           {l.comment && s.receiptShowComments !== false && <div>&nbsp;&nbsp;* {l.comment}</div>}
-          {l.discountTotal > 0.004 && <div className="r"><span>&nbsp;&nbsp;Discount</span><span>-{l.discountTotal.toFixed(2)}</span></div>}
+          {l.promo && <div>&nbsp;&nbsp;{l.promo}</div>}
+          {l.discountTotal > 0.004 && <div className="r"><span>&nbsp;&nbsp;{t('Discount')}</span><span>-{l.discountTotal.toFixed(2)}</span></div>}
         </div>
       ))}
       <hr />
-      <div className="r"><span>Subtotal</span><span>{m(receipt.subtotal)}</span></div>
-      {receipt.discountTotal > 0 && <div className="r"><span>Discounts</span><span>-{m(receipt.discountTotal)}</span></div>}
-      {(receipt.taxBreak || []).map((t) => (
-        <div className="r" key={t.id}><span>{t.name} {t.rate}%{t.inclusive ? ' (incl.)' : ''}</span><span>{m(t.amount)}</span></div>
+      <div className="r"><span>{t('Subtotal')}</span><span>{m(receipt.subtotal)}</span></div>
+      {receipt.discountTotal > 0 && <div className="r"><span>{t('Discounts')}</span><span>-{m(receipt.discountTotal)}</span></div>}
+      {(receipt.taxBreak || []).map((x) => (
+        <div className="r" key={x.id}><span>{x.name} {x.rate}%{x.inclusive ? ' (incl.)' : ''}</span><span>{m(x.amount)}</span></div>
       ))}
-      {!!receipt.rounding && <div className="r"><span>Rounding</span><span>{m(receipt.rounding)}</span></div>}
-      <div className="r" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}><span>TOTAL</span><span>{m(receipt.total)}</span></div>
+      {!!receipt.rounding && <div className="r"><span>{t('Rounding')}</span><span>{m(receipt.rounding)}</span></div>}
+      <div className="r" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}><span>{t('TOTAL')}</span><span>{m(receipt.total)}</span></div>
       <hr />
-      {receipt.payments.map((p, i) => <div className="r" key={i}><span>{p.type}</span><span>{m(p.amount)}</span></div>)}
-      {receipt.change > 0 && <div className="r"><span>Change</span><span>{m(receipt.change)}</span></div>}
+      {receipt.payments.map((p, i) => <div className="r" key={i}><span>{p.type}{p.voucherCode ? ' ' + p.voucherCode : ''}</span><span>{m(p.amount)}</span></div>)}
+      {receipt.change > 0 && <div className="r"><span>{t('Change')}</span><span>{m(receipt.change)}</span></div>}
+      {receipt.creditBalance != null && <div className="r"><span>{receipt.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed')}</span><span>{m(Math.abs(receipt.creditBalance))}</span></div>}
       {cust && (receipt.pointsEarned > 0 || receipt.pointsRedeemed > 0) && (
         <>
           <hr />
-          {receipt.pointsRedeemed > 0 && <div className="r"><span>Points redeemed</span><span>{receipt.pointsRedeemed}</span></div>}
-          {receipt.pointsEarned > 0 && <div className="r"><span>Points earned</span><span>{receipt.pointsEarned}</span></div>}
-          <div className="r"><span>Points balance</span><span>{cust.points}</span></div>
+          {receipt.pointsRedeemed > 0 && <div className="r"><span>{t('Points redeemed')}</span><span>{receipt.pointsRedeemed}</span></div>}
+          {receipt.pointsEarned > 0 && <div className="r"><span>{t('Points earned')}</span><span>{receipt.pointsEarned}</span></div>}
+          <div className="r"><span>{t('Points balance')}</span><span>{cust.points}</span></div>
         </>
       )}
       {s.receiptFooter && <><hr /><div className="c">{s.receiptFooter}</div></>}
@@ -116,13 +123,20 @@ export function printReceipt(receipt, db) {
   PrintBus.set?.({ receipt, db })
   setTimeout(() => window.print(), 80)
 }
+// print any slip (shift report, voucher) on the receipt-sized page
+export function printNode(node) {
+  let host = document.getElementById('print-root')
+  if (!host) { host = document.createElement('div'); host.id = 'print-root'; document.body.appendChild(host) }
+  PrintBus.set?.({ node })
+  setTimeout(() => window.print(), 80)
+}
 export const PrintBus = { set: null }
 export function PrintHost() {
   const [data, setData] = useState(null)
   useEffect(() => { PrintBus.set = setData; const done = () => setData(null); window.addEventListener('afterprint', done); return () => { PrintBus.set = null; window.removeEventListener('afterprint', done) } }, [])
   const host = typeof document !== 'undefined' && document.getElementById('print-root')
   if (!data || !host) return null
-  return createPortal(<ReceiptPaper receipt={data.receipt} db={data.db} />, host)
+  return createPortal(data.node ? <div className="receipt-paper">{data.node}</div> : <ReceiptPaper receipt={data.receipt} db={data.db} />, host)
 }
 
 export function initials(name) {
@@ -132,8 +146,9 @@ export function initials(name) {
 
 // In-app confirm dialog (native confirm() is blocked in some embedded viewers)
 const ConfirmBus = { set: null }
-export function askConfirm(message) {
-  return new Promise((resolve) => { if (!ConfirmBus.set) return resolve(window.confirm(message)); ConfirmBus.set({ message, resolve }) })
+// message: text or JSX; opts: { ok, cancel } button labels
+export function askConfirm(message, opts = {}) {
+  return new Promise((resolve) => { if (!ConfirmBus.set) return resolve(window.confirm(typeof message === 'string' ? message : 'Continue?')); ConfirmBus.set({ message, resolve, ...opts }) })
 }
 export function ConfirmHost() {
   const [c, setC] = useState(null)
@@ -141,7 +156,7 @@ export function ConfirmHost() {
   if (!c) return null
   const done = (v) => { c.resolve(v); setC(null) }
   return (
-    <Modal title="Please confirm" onClose={() => done(false)} footer={<><button className="btn" onClick={() => done(false)}>Cancel</button><button className="btn primary" autoFocus onClick={() => done(true)}>OK</button></>}>
+    <Modal title="Please confirm" onClose={() => done(false)} footer={<><button className="btn" onClick={() => done(false)}>{c.cancel || 'Cancel'}</button><button className="btn primary" autoFocus onClick={() => done(true)}>{c.ok || 'OK'}</button></>}>
       <div>{c.message}</div>
     </Modal>
   )

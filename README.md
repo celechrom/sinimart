@@ -25,6 +25,11 @@ Stock is never synced as a number: the database totals the stock history (`stock
 Receipt numbers are per device (e.g. RQ3-00001). Each device keeps the last 90 days of sales locally; everything stays in the cloud.
 Security: row-level security — only signed-in accounts that belong to the business can read or write its data.
 
+## Going live
+Back Office → Settings → **Go live** removes the demo data (sales, demo items, customers, staff) and sets your own owner PIN. Then import your items (Item list → **Paste from Excel** — English or Malay headings, Loyverse exports too), add staff, and upload each shop's DuitNow QR (Settings).
+
+Other set-up in Settings: POS options (auto-lock, receipt language, voucher validity), price levels (wholesale), owner alerts on Telegram, DuitNow QR per shop (with the sale amount filled in). Reports older than the days kept on a device come from the cloud — re-run `supabase/setup.sql` after updating.
+
 ## Live apps (GitHub Pages)
 Every push to `main` rebuilds and publishes https://celechrom.github.io/sinimart/ (POS: `pos.html`, Back Office: `backoffice.html`).
 On a PC or tablet, open it in Chrome → menu → *Install app* for a desktop / home-screen icon. The apps keep working offline after the first visit.

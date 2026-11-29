@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Menu, BarChart3, ReceiptText, Clock, Package, Layers, Tag, Boxes, Users, UserCog, Settings, Download, Printer, Undo2, Search, ScanLine, ClipboardList, Truck, ShieldCheck, Timer, Store, ListOrdered, Percent, Megaphone, Tags, Factory, TrendingUp, CalendarClock, BookUser, ShieldAlert } from 'lucide-react'
-import { money, r2, uid, fmtDT, fmtDate, fmtTime, addDays, toCsv, downloadFile, buildReceipt } from './lib'
-import { Modal, Field, ReceiptPaper, printReceipt, toast } from './ui'
+import { Menu, BarChart3, ReceiptText, Clock, Package, Layers, Tag, Boxes, Users, UserCog, Settings, Download, Printer, Undo2, Search, ScanLine, ClipboardList, Truck, ShieldCheck, Timer, Store, ListOrdered, Percent, Megaphone, Tags, Factory, TrendingUp, CalendarClock, BookUser, ShieldAlert, Repeat, MessageCircle, CalendarRange, Snail, FileSpreadsheet, Gift, MonitorSmartphone, Rocket } from 'lucide-react'
+import { money, r2, uid, fmtDT, fmtDate, fmtTime, addDays, toCsv, downloadFile, buildReceipt, waLink, openExternal } from './lib'
+import { Modal, Field, ReceiptPaper, printNode, toast } from './ui'
+import { receiptText } from './Payment'
+import { summarizeShift, shiftText, DENOMS, stockForLine, VOUCHER, addVoucherTx, notify } from './extras'
+import { printerReady, sendBytes, shiftBytes, printerCfg, printReceiptDirect } from './printer'
+import { MonthlyReport, SlowMovers, AccountingExport } from './Insights'
+import { VouchersPage } from './Vouchers'
+import { GoLive, DevicesPage } from './Setup'
 import { Items, Categories, Discounts, Inventory, Customers, Employees, SettingsPage } from './Manage'
 import ReceiveStock from './Receive'
 import { PurchaseOrders, Transfers } from './Purchasing'
@@ -10,7 +16,7 @@ import { Roles, Shops } from './Admin'
 import { SalesByItem, DiscountsReport } from './Reports'
 import { Promotions, Suppliers, BulkPricing, CreditAccounts, Expiry, AuditLog } from './RetailScreens'
 import { LabelsPage } from './Labels'
-import { can, addStock, storeName, ALL } from './model'
+import { can, storeName, ALL } from './model'
 import { useStore, RequireStore } from './store'
 import { loadCfg, nextDeviceNo } from './cloud'
 import { CREDIT } from './Payment'
@@ -18,11 +24,11 @@ import { addCredit, logAudit } from './retail'
 
 // [key, label, icon, permission]
 const SECTIONS = [
-  ['Reports', [['dashboard', 'Sales summary', BarChart3, 'bo.reports'], ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports'], ['discountsreport', 'Discounts & promos', Percent, 'bo.reports'], ['receipts', 'Receipts', ReceiptText, 'bo.reports'], ['shift', 'Shifts', Clock, 'bo.reports'], ['audit', 'Void log', ShieldAlert, 'bo.reports']]],
+  ['Reports', [['dashboard', 'Sales summary', BarChart3, 'bo.reports'], ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports'], ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports'], ['discountsreport', 'Discounts & promos', Percent, 'bo.reports'], ['receipts', 'Receipts', ReceiptText, 'bo.reports'], ['shift', 'Shifts', Clock, 'bo.reports'], ['audit', 'Void log', ShieldAlert, 'bo.reports'], ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports']]],
   ['Items', [['items', 'Item list', Package, 'bo.items'], ['categories', 'Categories', Layers, 'bo.items'], ['discounts', 'Discounts', Tag, 'bo.items'], ['promotions', 'Promotions', Megaphone, 'bo.promotions'], ['pricing', 'Bulk pricing', TrendingUp, 'bo.items'], ['labels', 'Price tags', Tags, 'bo.items']]],
-  ['Inventory', [['receive', 'Receive stock', ScanLine, 'bo.approveStock'], ['purchase', 'Purchase orders', ClipboardList, 'bo.inventory'], ['transfers', 'Transfers', Truck, 'bo.inventory'], ['inventory', 'Stock & valuation', Boxes, 'bo.inventory'], ['expiry', 'Expiry dates', CalendarClock, 'bo.inventory'], ['suppliers', 'Suppliers', Factory, 'bo.inventory']]],
-  ['People', [['customers', 'Customers', Users, 'bo.customers'], ['credit', 'Credit (hutang)', BookUser, 'bo.customers'], ['employees', 'Employees', UserCog, 'bo.employees'], ['roles', 'Roles & access', ShieldCheck, 'bo.employees'], ['timecards', 'Timecards', Timer, 'bo.employees']]],
-  ['Settings', [['settings', 'Settings', Settings, 'bo.settings'], ['shops', 'Shops', Store, 'bo.settings']]],
+  ['Inventory', [['receive', 'Receive stock', ScanLine, 'bo.approveStock'], ['purchase', 'Purchase orders', ClipboardList, 'bo.inventory'], ['transfers', 'Transfers', Truck, 'bo.inventory'], ['inventory', 'Stock & valuation', Boxes, 'bo.inventory'], ['expiry', 'Expiry dates', CalendarClock, 'bo.inventory'], ['slow', 'Slow-moving stock', Snail, 'bo.inventory'], ['suppliers', 'Suppliers', Factory, 'bo.inventory']]],
+  ['People', [['customers', 'Customers', Users, 'bo.customers'], ['credit', 'Credit & prepaid', BookUser, 'bo.customers'], ['vouchers', 'Gift vouchers', Gift, 'bo.customers'], ['employees', 'Employees', UserCog, 'bo.employees'], ['roles', 'Roles & access', ShieldCheck, 'bo.employees'], ['timecards', 'Timecards', Timer, 'bo.employees']]],
+  ['Settings', [['settings', 'Settings', Settings, 'bo.settings'], ['shops', 'Shops', Store, 'bo.settings'], ['devices', 'Devices', MonitorSmartphone, 'bo.settings'], ['golive', 'Go live', Rocket, 'bo.settings']]],
 ]
 export const BO_SECTION_KEYS = SECTIONS.flatMap(([, l]) => l.map((x) => x[0]))
 
@@ -81,6 +87,12 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
               {sec === 'credit' && <CreditAccounts {...props} />}
               {sec === 'audit' && <AuditLog {...props} />}
               {sec === 'shops' && <Shops {...props} />}
+              {sec === 'monthly' && <MonthlyReport {...props} />}
+              {sec === 'accounting' && <AccountingExport {...props} />}
+              {sec === 'slow' && <SlowMovers {...props} />}
+              {sec === 'vouchers' && <VouchersPage {...props} />}
+              {sec === 'devices' && <DevicesPage {...props} />}
+              {sec === 'golive' && <GoLive {...props} />}
             </>
           )}
         </main>
@@ -271,7 +283,7 @@ function BarChart({ data, fmt }) {
 }
 
 // ---------------- Receipts ----------------
-export function Receipts({ db, setDb, user, posMode }) {
+export function Receipts({ db, setDb, user, posMode, onExchange }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
@@ -281,6 +293,8 @@ export function Receipts({ db, setDb, user, posMode }) {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(null)
   const [refunding, setRefunding] = useState(null)
+  const [mode, setMode] = useState('refund') // refund | exchange
+  const [waTo, setWaTo] = useState(null)
   const list = useMemo(() => filterReceipts(db, range, storeId).filter((r) => seeAll || r.employeeId === user.id)
     .filter((r) => !q || r.no.includes(q) || r.lines.some((l) => l.name.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => b.date - a.date), [db, range, storeId, q, seeAll, user.id])
@@ -310,10 +324,10 @@ export function Receipts({ db, setDb, user, posMode }) {
       const o = d.receipts.find((r) => r.id === orig.id)
       lines.forEach((l) => { const ol = o.lines[l.idx]; ol.refundedQty = r2((ol.refundedQty || 0) + l.rq) })
       o.refunded = o.lines.every((l) => (l.refundedQty || 0) >= l.qty)
-      for (const l of lines) {
-        const it = d.items.find((i) => i.id === l.itemId)
-        if (it?.trackStock) { const bq = r2(l.rq * (l.unitQty || 1)); addStock(it, orig.storeId, bq); d.stockMoves.push({ id: uid('m_'), date: rec.date, itemId: it.id, storeId: orig.storeId, qty: bq, reason: 'Refund', note: '#' + rec.no, by: user.id }) }
-      }
+      for (const l of lines) stockForLine(d, { ...l, qty: l.rq }, orig.storeId, { date: rec.date, note: '#' + rec.no, by: user.id, sign: 1, reason: 'Refund' })
+      // refund of a voucher payment goes back on the voucher
+      const vp = orig.payments.find((p) => p.voucherId)
+      if (vp && rec.payments[0]?.type === VOUCHER) { rec.payments[0].voucherId = vp.voucherId; rec.payments[0].voucherCode = vp.voucherCode; addVoucherTx(d, { voucherId: vp.voucherId, amount: -total, receiptId: rec.id, receiptNo: rec.no, storeId: orig.storeId, employeeId: user.id }) }
       if (orig.customerId) { const c = d.customers.find((x) => x.id === orig.customerId); if (c) c.spent = r2(c.spent + total) }
       // refund of a credit (hutang) sale reduces what the customer owes
       if (orig.customerId && rec.payments[0]?.type === CREDIT) addCredit(d, { customerId: orig.customerId, type: 'charge', amount: total, receiptId: rec.id, receiptNo: rec.no, storeId: orig.storeId, employeeId: user.id, note: 'Refund' })
@@ -322,6 +336,7 @@ export function Receipts({ db, setDb, user, posMode }) {
       return d
     })
     setRefunding(null); setSel(rec.id); toast(`Refunded ${m(-total)}`)
+    notify(db, 'refunds', `↩️ Refund ${m(-total)} at ${storeName(db, orig.storeId)} by ${user.name} (#${orig.no})`)
   }
 
   return (
@@ -350,20 +365,25 @@ export function Receipts({ db, setDb, user, posMode }) {
         </table>
       </div>
       {selR && !refunding && (
-        <Modal title={`Receipt #${selR.no}`} onClose={() => setSel(null)} footer={<>
-          {selR.type === 'sale' && !selR.refunded && canRefund && <button className="btn danger" onClick={() => setRefunding(selR.lines.map(() => 0))}><Undo2 size={16} />REFUND</button>}
+        <Modal title={`Receipt #${selR.no}`} onClose={() => { setSel(null); setWaTo(null) }} footer={<>
+          {selR.type === 'sale' && !selR.refunded && canRefund && <button className="btn danger" onClick={() => { setMode('refund'); setRefunding(selR.lines.map(() => 0)) }}><Undo2 size={16} />REFUND</button>}
+          {posMode && onExchange && selR.type === 'sale' && !selR.refunded && canRefund && selR.storeId === storeId && <button className="btn" onClick={() => { setMode('exchange'); setRefunding(selR.lines.map(() => 0)) }}><Repeat size={16} />EXCHANGE</button>}
           <div style={{ flex: 1 }} />
-          <button className="btn primary" onClick={() => printReceipt(selR, db)}><Printer size={16} />PRINT</button></>}>
+          <button className="btn" onClick={() => setWaTo(db.customers.find((c) => c.id === selR.customerId)?.phone || '')}><MessageCircle size={16} />WhatsApp</button>
+          <button className="btn primary" onClick={() => printReceiptDirect(selR, db)}><Printer size={16} />PRINT</button></>}>
           <div style={{ background: 'var(--bg)', padding: 12, borderRadius: 8 }}><ReceiptPaper receipt={selR} db={db} /></div>
           {!canRefund && selR.type === 'sale' && <div className="muted small" style={{ marginTop: 10 }}>Your role can't give refunds.</div>}
+          {waTo != null && <div className="row" style={{ marginTop: 12 }}><input className="input grow" autoFocus type="tel" placeholder="Customer's phone number" value={waTo} onChange={(e) => setWaTo(e.target.value)} /><button className="btn primary" disabled={!waTo.replace(/\D/g, '')} onClick={() => { openExternal(waLink(waTo, receiptText(selR, db))); setWaTo(null) }}><MessageCircle size={16} />Send</button></div>}
         </Modal>
       )}
       {selR && refunding && (
-        <Modal title={`Refund #${selR.no}`} onClose={() => setRefunding(null)} footer={<button className="btn primary" disabled={!refunding.some((x) => x > 0)} onClick={() => doRefund(refunding)}>REFUND</button>}>
-          <div className="row" style={{ marginBottom: 8 }}><span className="grow muted small">Select quantities to refund. Stock is returned automatically.</span>
+        <Modal title={`${mode === 'exchange' ? 'Exchange' : 'Refund'} #${selR.no}`} onClose={() => setRefunding(null)} footer={mode === 'exchange'
+          ? <button className="btn primary" disabled={!refunding.some((x) => x > 0)} onClick={() => { onExchange(selR, refunding); setRefunding(null); setSel(null) }}><Repeat size={16} />CONTINUE TO SALE</button>
+          : <button className="btn primary" disabled={!refunding.some((x) => x > 0)} onClick={() => doRefund(refunding)}>REFUND</button>}>
+          <div className="row" style={{ marginBottom: 8 }}><span className="grow muted small">{mode === 'exchange' ? 'Choose what the customer is bringing back. Then scan the new items — the customer pays or gets back only the difference.' : 'Select quantities to refund. Stock is returned automatically.'}</span>
             <button className="btn sm" onClick={() => setRefunding(selR.lines.map((l) => r2(l.qty - (l.refundedQty || 0))))}>All</button></div>
           {selR.lines.map((l, i) => {
-            const left = r2(l.qty - (l.refundedQty || 0))
+            const left = l.qty < 0 ? 0 : r2(l.qty - (l.refundedQty || 0))
             return (
               <div key={i} className="split-row">
                 <div style={{ flex: 1 }}>{l.name}<div className="small muted">{m(l.price)} · {left} refundable</div></div>
@@ -378,6 +398,30 @@ export function Receipts({ db, setDb, user, posMode }) {
 }
 
 // ---------------- Shifts / cash management ----------------
+// printed shift slip (X report while open, Z report when closed)
+export async function printShift(db, sh) {
+  if (printerReady()) { try { await sendBytes(shiftBytes(db, sh, printerCfg().width)); return } catch (e) { toast('Printer: ' + (e.message || e) + ' — using normal print') } }
+  printNode(<ShiftSlip db={db} sh={sh} />)
+}
+function ShiftSlip({ db, sh }) {
+  const s = db.settings, m = (n) => money(n, s), x = summarizeShift(db, sh)
+  const R = ({ l, v, b }) => <div className="r" style={{ fontWeight: b ? 700 : 400 }}><span>{l}</span><span>{v}</span></div>
+  const emp = (id) => db.employees.find((e) => e.id === id)?.name || '-'
+  return <>
+    <div className="c" style={{ fontWeight: 700, fontSize: 15 }}>{s.storeName}</div>
+    <div className="c">{storeName(db, sh.storeId)}</div>
+    <div className="c" style={{ fontWeight: 700, marginTop: 6 }}>{sh.closedAt ? 'SHIFT CLOSED (Z)' : 'SHIFT REPORT (X)'}</div>
+    <hr /><div>Opened {fmtDT(sh.openedAt)} · {emp(sh.openedBy)}</div>{sh.closedAt && <div>Closed {fmtDT(sh.closedAt)} · {emp(sh.closedBy)}</div>}<hr />
+    <R l="Starting cash" v={m(sh.startCash)} /><R l="Cash payments" v={m(x.cashSales)} /><R l="Cash refunds" v={'-' + m(x.cashRefunds)} /><R l="Paid in" v={m(x.payIn)} /><R l="Paid out" v={'-' + m(x.payOut)} />
+    <R l="Expected cash" v={m(x.expected)} b />
+    {sh.closedAt && <><R l="Counted cash" v={m(sh.actualCash)} /><R l="Difference" v={m(r2(sh.actualCash - x.expected))} b /></>}
+    {sh.counts && <><hr />{DENOMS.filter((d) => sh.counts[d]).map((d) => <R key={d} l={`RM${d >= 1 ? d : d.toFixed(2)} x ${sh.counts[d]}`} v={m(d * sh.counts[d])} />)}</>}
+    <hr /><R l="Gross sales" v={m(x.gross)} /><R l="Returns" v={'-' + m(x.returns)} /><R l="Discounts" v={'-' + m(x.disc)} /><R l="Net sales" v={m(x.net)} b /><R l="Receipts" v={x.count} />
+    <hr />{Object.entries(x.byPay).map(([k, v]) => <R key={k} l={k} v={m(v)} />)}
+    {sh.moves.length > 0 && <><hr />{sh.moves.map((mv) => <R key={mv.id} l={`${fmtTime(mv.at)} ${mv.kind === 'in' ? 'In' : 'Out'} ${mv.note || ''}`} v={(mv.kind === 'in' ? '' : '-') + m(mv.amount)} />)}</>}
+    <hr /><div className="c">Printed {fmtDT(Date.now())}</div>
+  </>
+}
 export function Shifts({ db, setDb, user }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -389,22 +433,7 @@ export function Shifts({ db, setDb, user }) {
   const [mv, setMv] = useState(null)
   const [closing, setClosing] = useState(null)
   const [view, setView] = useState(null)
-
-  const summarize = (sh) => {
-    const rec = db.receipts.filter((r) => r.shiftId === sh.id)
-    const cashSales = r2(rec.filter((r) => r.type === 'sale').flatMap((r) => r.payments).filter((p) => p.type === 'Cash').reduce((a, p) => a + p.amount, 0))
-    const cashRefunds = r2(-rec.filter((r) => r.type === 'refund').flatMap((r) => r.payments).filter((p) => p.type === 'Cash').reduce((a, p) => a + p.amount, 0))
-    const payIn = r2(sh.moves.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount, 0))
-    const payOut = r2(sh.moves.filter((x) => x.kind === 'out').reduce((a, x) => a + x.amount, 0))
-    const expected = r2(sh.startCash + cashSales - cashRefunds + payIn - payOut)
-    const byPay = {}
-    for (const r of rec) for (const p of r.payments) byPay[p.type] = r2((byPay[p.type] || 0) + p.amount)
-    const net = r2(rec.reduce((a, r) => a + r.subtotal - r.discountTotal, 0))
-    const gross = r2(rec.filter((r) => r.type === 'sale').reduce((a, r) => a + r.subtotal, 0))
-    const disc = r2(rec.reduce((a, r) => a + r.discountTotal, 0))
-    const tax = r2(rec.reduce((a, r) => a + r.taxAdded + r.taxIncluded, 0))
-    return { cashSales, cashRefunds, payIn, payOut, expected, byPay, net, gross, disc, tax, count: rec.filter((r) => r.type === 'sale').length }
-  }
+  const summarize = (sh) => summarizeShift(db, sh)
 
   const ShiftReport = ({ sh }) => {
     const x = summarize(sh)
@@ -416,12 +445,27 @@ export function Shifts({ db, setDb, user }) {
         <Row l="Starting cash" v={m(sh.startCash)} /><Row l="Cash payments" v={m(x.cashSales)} /><Row l="Cash refunds" v={'-' + m(x.cashRefunds)} />
         <Row l="Paid in" v={m(x.payIn)} /><Row l="Paid out" v={'-' + m(x.payOut)} /><Row l="Expected cash amount" v={m(x.expected)} b />
         {sh.closedAt && <><Row l="Actual cash amount" v={m(sh.actualCash)} /><Row l="Difference" v={m(r2(sh.actualCash - x.expected))} b /></>}
+        {sh.counts && <div className="small muted" style={{ padding: '6px 0' }}>Counted: {DENOMS.filter((d) => sh.counts[d]).map((d) => `RM${d >= 1 ? d : d.toFixed(2)}×${sh.counts[d]}`).join(' · ')}</div>}
         <h4 style={{ marginTop: 18 }}>Sales summary</h4>
-        <Row l="Gross sales" v={m(x.gross)} /><Row l="Discounts" v={m(x.disc)} /><Row l="Net sales" v={m(x.net)} b /><Row l="Taxes" v={m(x.tax)} /><Row l="Receipts" v={x.count} />
+        <Row l="Gross sales" v={m(x.gross)} />{x.returns > 0 && <Row l="Returns & exchanges" v={'-' + m(x.returns)} />}<Row l="Discounts" v={m(x.disc)} /><Row l="Net sales" v={m(x.net)} b /><Row l="Taxes" v={m(x.tax)} /><Row l="Receipts" v={x.count} />
         {Object.entries(x.byPay).map(([k, v]) => <Row key={k} l={k} v={m(v)} />)}
+        <button className="btn" style={{ marginTop: 12 }} onClick={() => printShift(db, sh)}><Printer size={16} />Print {sh.closedAt ? 'shift slip' : 'X report'}</button>
       </>
     )
   }
+  const closeNow = () => {
+    const counts = closing.counts && Object.values(closing.counts).some((v) => Number(v) > 0) ? Object.fromEntries(Object.entries(closing.counts).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)])) : null
+    let closed
+    const actual = closing.actual === '' ? countTotal(closing.counts) : Number(closing.actual) || 0
+    setDb((d) => { const x = d.shifts.find((y) => y.id === cur.id); x.closedAt = Date.now(); x.actualCash = r2(actual); x.closedBy = user.id; if (counts) x.counts = counts; closed = JSON.parse(JSON.stringify(x)); return d })
+    setClosing(null); toast('Shift closed')
+    if (closed) {
+      const after = { ...db, shifts: db.shifts.map((x) => (x.id === closed.id ? closed : x)) }
+      printShift(after, closed)
+      notify(after, 'shift', '🧾 ' + shiftText(after, closed))
+    }
+  }
+  const countTotal = (c) => r2(DENOMS.reduce((a, d) => a + d * (Number(c?.[d]) || 0), 0))
 
   return (
     <>
@@ -447,7 +491,7 @@ export function Shifts({ db, setDb, user }) {
             <h4 className="grow" style={{ margin: 0 }}>Current shift</h4>
             <button className="btn" onClick={() => setMv({ kind: 'in', amount: '', note: '' })}>Pay in</button>
             <button className="btn" onClick={() => setMv({ kind: 'out', amount: '', note: '' })}>Pay out</button>
-            <button className="btn primary" onClick={() => setClosing({ actual: String(summarize(cur).expected) })}>CLOSE SHIFT</button>
+            <button className="btn primary" onClick={() => setClosing({ actual: '', counts: {} })}>CLOSE SHIFT</button>
           </div>
           <ShiftReport sh={cur} />
           {cur.moves.length > 0 && <><h4 style={{ marginTop: 18 }}>Cash movements</h4>{cur.moves.map((x) => <div key={x.id} className="row small" style={{ padding: '6px 0' }}><span>{fmtTime(x.at)}</span><span className="grow">{x.kind === 'in' ? 'Pay in' : 'Pay out'} · {x.note}</span><b>{m(x.amount)}</b></div>)}</>}
@@ -468,15 +512,26 @@ export function Shifts({ db, setDb, user }) {
           <Field label="Comment"><input className="input" value={mv.note} onChange={(e) => setMv({ ...mv, note: e.target.value })} placeholder="e.g. Supplier payment" /></Field>
         </Modal>
       )}
-      {closing && (
-        <Modal title="Close shift" onClose={() => setClosing(null)} footer={<button className="btn primary" onClick={() => {
-          setDb((d) => { const x = d.shifts.find((y) => y.id === cur.id); x.closedAt = Date.now(); x.actualCash = r2(Number(closing.actual) || 0); x.closedBy = user.id; return d }); setClosing(null); toast('Shift closed')
-        }}>CLOSE SHIFT</button>}>
-          <Field label="Expected cash"><div className="tnum">{m(summarize(cur).expected)}</div></Field>
-          <Field label="Actual cash counted"><input autoFocus className="input" type="number" step="0.01" value={closing.actual} onChange={(e) => setClosing({ actual: e.target.value })} /></Field>
-          <div className="muted">Difference: <b>{m(r2((Number(closing.actual) || 0) - summarize(cur).expected))}</b></div>
-        </Modal>
-      )}
+      {closing && (() => {
+        const exp = summarize(cur).expected
+        const fromCount = countTotal(closing.counts)
+        const actual = closing.actual === '' ? fromCount : Number(closing.actual) || 0
+        return (
+          <Modal title="Close shift" onClose={() => setClosing(null)} footer={<button className="btn primary" onClick={() => closeNow()}>CLOSE SHIFT & PRINT</button>}>
+            <Field label="Count the cash in the drawer, note by note">
+              <div className="denoms">{DENOMS.map((d) => (
+                <label key={d}><span>RM{d >= 1 ? d : d.toFixed(2)}</span>
+                  <input className="input" type="number" inputMode="numeric" min="0" value={closing.counts[d] ?? ''} onChange={(e) => setClosing({ ...closing, actual: '', counts: { ...closing.counts, [d]: e.target.value } })} />
+                  <b className="tnum small">{(Number(closing.counts[d]) || 0) ? m(d * Number(closing.counts[d])) : ''}</b></label>))}</div>
+            </Field>
+            <div className="grid2">
+              <Field label="Expected cash"><div className="tnum" style={{ fontSize: 18 }}>{m(exp)}</div></Field>
+              <Field label="Actual cash counted"><input className="input" type="number" step="0.01" value={closing.actual === '' ? (fromCount ? String(fromCount) : '') : closing.actual} placeholder="0.00" onChange={(e) => setClosing({ ...closing, actual: e.target.value })} /></Field>
+            </div>
+            <div className="muted">Difference: <b style={{ color: Math.abs(actual - exp) > 0.009 ? 'var(--danger)' : 'var(--ok)' }}>{m(r2(actual - exp))}</b></div>
+          </Modal>
+        )
+      })()}
       {view && <Modal title="Shift report" onClose={() => setView(null)}><ShiftReport sh={view} /></Modal>}
     </>
   )

@@ -64,6 +64,9 @@ export const POS_PERMS = [
   ['noSale', 'Open cash drawer without a sale'],
   ['labels', 'Print price tags'],
   ['viewCost', 'See item cost'],
+  ['vouchers', 'Sell gift vouchers'],
+  ['priceLevels', 'Choose a price level (e.g. wholesale) on a ticket'],
+  ['training', 'Turn on training mode'],
 ]
 export const BO_PERMS = [
   ['reports', 'View sales reports'],
@@ -80,7 +83,7 @@ const allOn = (list) => Object.fromEntries(list.map(([k]) => [k, true]))
 export const DEFAULT_ROLES = [
   { id: 'r_owner', name: 'Owner', fixed: true, pos: true, backOffice: true, posPerms: allOn(POS_PERMS), boPerms: allOn(BO_PERMS) },
   { id: 'r_manager', name: 'Manager', pos: true, backOffice: true, posPerms: allOn(POS_PERMS), boPerms: { ...allOn(BO_PERMS), employees: false, settings: false } },
-  { id: 'r_cashier', name: 'Cashier', pos: true, backOffice: false, posPerms: { acceptPayments: true, reprint: true, shift: true, receiveStock: true, credit: true, labels: true }, boPerms: {} },
+  { id: 'r_cashier', name: 'Cashier', pos: true, backOffice: false, posPerms: { acceptPayments: true, reprint: true, shift: true, receiveStock: true, credit: true, labels: true, vouchers: true }, boPerms: {} },
 ]
 export function roleOf(db, user) {
   return db.roles?.find((r) => r.id === user?.roleId) || DEFAULT_ROLES.find((r) => r.id === user?.roleId) || DEFAULT_ROLES[2]
@@ -130,7 +133,16 @@ export function migrateMulti(db) {
     delete e.role
     e.storeIds = e.storeIds || []
   }
-  for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts']) db[k] = db[k] || []
+  for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices']) db[k] = db[k] || []
+  // permissions added later: managers get them, cashiers can sell vouchers
+  if (db.settings && !db.settings.permsV2) {
+    for (const r of db.roles) {
+      r.posPerms = r.posPerms || {}
+      if (r.id === 'r_manager') for (const k of ['vouchers', 'priceLevels', 'training']) r.posPerms[k] ??= true
+      if (r.id === 'r_cashier') r.posPerms.vouchers ??= true
+    }
+    db.settings.permsV2 = true
+  }
   for (const sp of db.suppliers || []) { sp.contact = sp.contact || ''; sp.email = sp.email || ''; sp.address = sp.address || ''; sp.terms = sp.terms || '' }
   for (const c of db.customers) if (c.creditLimit === undefined) c.creditLimit = 0
   if (db.settings) {
@@ -138,6 +150,12 @@ export function migrateMulti(db) {
     if (st.targetMargin === undefined) st.targetMargin = 20
     if (!st.priceRounding) st.priceRounding = '0.10'
     if (st.expiryWarnDays === undefined) st.expiryWarnDays = 30
+    if (st.autoLockMin === undefined) st.autoLockMin = 0
+    if (!st.receiptLang) st.receiptLang = 'en'
+    if (!st.priceLevels) st.priceLevels = []
+    if (st.voucherMonths === undefined) st.voucherMonths = 12
+    // demo data still in use? (decides whether demo PINs are shown on the login screen)
+    if (st.demo === undefined) st.demo = db.employees.some((e) => e.id === 'e_cashier' && e.pin === '1111')
     if (!st.paymentTypes.some((t) => /credit|hutang/i.test(t))) st.creditEnabled = st.creditEnabled ?? true
   }
   db.purchaseOrders = db.purchaseOrders || []

@@ -252,6 +252,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean isNative() { return true; }
         @JavascriptInterface public String version() { return MainActivity.this.version(); }
         @JavascriptInterface public String homeUrl() { return appUrl(); }
+        // WhatsApp, email, maps: open in their own apps
+        @JavascriptInterface public void openUrl(String url) {
+            ui.post(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { Toast.makeText(MainActivity.this, "No app can open this", Toast.LENGTH_LONG).show(); } });
+        }
         @JavascriptInterface public boolean hasSecondScreen() { return secondScreen() != null; }
         @JavascriptInterface public void sendToDisplay(String json) { ui.post(() -> { if (cds != null && cds.isShowing()) cds.send(json); }); }
         @JavascriptInterface public boolean print(String base64) {

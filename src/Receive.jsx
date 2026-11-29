@@ -49,7 +49,8 @@ export function applyReceiving(d, rec, user, updateCost) {
       d.ocrAliases['*|' + normText(row.desc)] = { itemId: it.id, packSize: row.packSize }
     }
     if (row.code) { it.supplierCodes = [...new Set([...(it.supplierCodes || []), row.code])] }
-    if (row.barcode && !it.barcode && !d.items.some((x) => x.barcode === row.barcode)) it.barcode = row.barcode
+    // learn the barcode: first one becomes the main barcode, others are kept as extra barcodes
+    if (row.barcode && !d.items.some((x) => x.barcode === row.barcode || x.barcodes?.includes(row.barcode))) { if (!it.barcode) it.barcode = row.barcode; else it.barcodes = [...(it.barcodes || []), row.barcode] }
   }
   if (sup && !d.suppliers.some((s) => normText(s.name) === normText(sup))) d.suppliers.push({ id: uid('sp_'), name: sup, phone: '', note: '' })
   const r = d.receivings.find((x) => x.id === rec.id)

@@ -104,6 +104,62 @@ begin
   return true;
 end $$;
 
+-- ---------- reports over the full history (devices only keep recent sales) ----------
+-- Daily totals per shop. Times are turned into dates in the shop's time zone.
+create or replace function public.sales_daily(p_org uuid, p_from bigint, p_to bigint, p_store text default null, p_tz text default 'Asia/Kuala_Lumpur')
+returns table (day date, store_id text, receipts bigint, gross numeric, returns numeric, discounts numeric, net numeric, rounding numeric, total numeric, cost numeric)
+language sql stable security invoker set search_path = public as $$
+  with r as (
+    select d.store_id, (to_timestamp(d.ts / 1000.0) at time zone p_tz)::date as day, d.data
+    from public.docs d
+    where d.org_id = p_org and d.coll = 'receipts' and not d.deleted and d.ts >= p_from and d.ts < p_to
+      and (p_store is null or d.store_id = p_store)
+  ), l as (
+    select r.day, r.store_id,
+      sum(case when r.data->>'type' = 'sale' and (x->>'qty')::numeric > 0 then (x->>'gross')::numeric else 0 end) as gross,
+      sum(case when r.data->>'type' = 'refund' or (x->>'qty')::numeric < 0 then -(x->>'gross')::numeric else 0 end) as returns
+    from r, jsonb_array_elements(r.data->'lines') x group by 1, 2
+  ), t as (
+    select day, store_id, count(*) filter (where data->>'type' = 'sale') as receipts,
+      sum((data->>'discountTotal')::numeric) as discounts,
+      sum((data->>'subtotal')::numeric - (data->>'discountTotal')::numeric) as net,
+      sum(coalesce((data->>'rounding')::numeric, 0)) as rounding,
+      sum((data->>'total')::numeric) as total,
+      sum(coalesce((data->>'costTotal')::numeric, 0)) as cost
+    from r group by 1, 2
+  )
+  select t.day, t.store_id, t.receipts, coalesce(l.gross, 0), coalesce(l.returns, 0), t.discounts, t.net, t.rounding, t.total, t.cost
+  from t left join l on l.day = t.day and l.store_id is not distinct from t.store_id
+  order by 1, 2
+$$;
+
+-- Daily totals per payment type.
+create or replace function public.sales_payments(p_org uuid, p_from bigint, p_to bigint, p_store text default null, p_tz text default 'Asia/Kuala_Lumpur')
+returns table (day date, store_id text, type text, amount numeric)
+language sql stable security invoker set search_path = public as $$
+  select (to_timestamp(d.ts / 1000.0) at time zone p_tz)::date, d.store_id, p->>'type', sum((p->>'amount')::numeric)
+  from public.docs d, jsonb_array_elements(d.data->'payments') p
+  where d.org_id = p_org and d.coll = 'receipts' and not d.deleted and d.ts >= p_from and d.ts < p_to
+    and (p_store is null or d.store_id = p_store)
+  group by 1, 2, 3 order by 1, 2, 3
+$$;
+
+-- Totals per item (refund and return lines are negative, so plain sums are right).
+create or replace function public.sales_items(p_org uuid, p_from bigint, p_to bigint, p_store text default null)
+returns table (item_id text, name text, qty numeric, gross numeric, discounts numeric, net numeric, cost numeric)
+language sql stable security invoker set search_path = public as $$
+  select x->>'itemId', max(x->>'name'), sum((x->>'qty')::numeric), sum((x->>'gross')::numeric),
+    sum(coalesce((x->>'discountTotal')::numeric, 0)), sum(coalesce((x->>'net')::numeric, (x->>'gross')::numeric)),
+    sum(coalesce((x->>'cost')::numeric, 0) * (x->>'qty')::numeric)
+  from public.docs d, jsonb_array_elements(d.data->'lines') x
+  where d.org_id = p_org and d.coll = 'receipts' and not d.deleted and d.ts >= p_from and d.ts < p_to
+    and (p_store is null or d.store_id = p_store)
+  group by 1 order by 6 desc
+$$;
+
+grant execute on function public.sales_daily(uuid, bigint, bigint, text, text) to authenticated;
+grant execute on function public.sales_payments(uuid, bigint, bigint, text, text) to authenticated;
+grant execute on function public.sales_items(uuid, bigint, bigint, text) to authenticated;
 grant execute on function public.my_org() to authenticated;
 grant execute on function public.create_org(text) to authenticated;
 grant execute on function public.add_member(text) to authenticated;

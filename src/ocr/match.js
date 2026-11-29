@@ -51,7 +51,7 @@ export function nameScore(a, b) {
 export function matchRow(row, db, supplierName = '') {
   const items = db.items
   if (row.barcode) {
-    const it = items.find((i) => i.barcode && i.barcode === row.barcode)
+    const it = items.find((i) => (i.barcode && i.barcode === row.barcode) || i.barcodes?.includes(row.barcode))
     if (it) return { itemId: it.id, score: 1, how: 'barcode', candidates: [{ itemId: it.id, score: 1 }] }
     // carton / pack barcode → that item, with the carton size as pack size
     for (const i of items) { const u = (i.units || []).find((x) => x.barcode && x.barcode === row.barcode); if (u) return { itemId: i.id, score: 1, how: 'barcode', packSize: u.qty, candidates: [{ itemId: i.id, score: 1 }] } }

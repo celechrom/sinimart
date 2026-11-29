@@ -8,6 +8,7 @@ import BackOffice, { BO_SECTION_KEYS } from './BackOffice'
 import { ALL, canBackOffice, roleOf, userStores } from './model'
 import { StoreCtx, StoreSwitch, loadDeviceStore, saveDeviceStore } from './store'
 import { SyncDot } from './Cloud'
+import { useDeviceHeartbeat, wasRemoved, RemovedScreen } from './Setup'
 
 const fromHash = () => { const h = location.hash.slice(1); return BO_SECTION_KEYS.includes(h) ? h : 'dashboard' }
 
@@ -19,10 +20,23 @@ export default function BoApp() {
   const setStoreId = (id) => { setStoreIdRaw(id); saveDeviceStore('bo', id) }
   const setSection = (s) => { setSectionRaw(s); try { history.replaceState(null, '', '#' + s) } catch { /* sandboxed */ } }
   useEffect(() => { const h = () => setSectionRaw(fromHash()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
+  useDeviceHeartbeat(db, setDb, cloud, 'bo', null)
+  // auto-lock (same setting as the POS)
+  useEffect(() => {
+    const min = Number(db?.settings.autoLockMin) || 0
+    if (!user || !min) return
+    let last = Date.now()
+    const bump = () => { last = Date.now() }
+    const evs = ['pointerdown', 'keydown', 'touchstart', 'wheel']
+    evs.forEach((e) => window.addEventListener(e, bump, true))
+    const t = setInterval(() => { if (Date.now() - last > Math.max(min, 5) * 60000) setUser(null) }, 15000)
+    return () => { evs.forEach((e) => window.removeEventListener(e, bump, true)); clearInterval(t) }
+  }, [user, db?.settings.autoLockMin])
 
+  if (wasRemoved()) return <RemovedScreen />
   if (!db) return <div className="splash">Loading Sini Mart…</div>
   if (!user) return <><Login db={db} appName="Back Office" allow={(u) => canBackOffice(db, u)} denyMsg="Your role can't use the Back Office"
-    onLogin={setUser} footer={<div className="muted small" style={{ marginTop: 16 }}>Demo PINs: Owner 1234 · Manager 2222 · <a href="./pos.html" style={{ color: 'var(--brand-700)' }}>Go to POS</a></div>} /><ToastHost /></>
+    onLogin={setUser} footer={<div className="muted small" style={{ marginTop: 16 }}>{db.settings.demo && 'Demo PINs: Owner 1234 · Manager 2222 · '}<a href="./pos.html" style={{ color: 'var(--brand-700)' }}>Go to POS</a></div>} /><ToastHost /><ConfirmHost /></>
 
   // staff limited to some shops only see those
   const mine = userStores(db, user)

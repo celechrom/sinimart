@@ -8,7 +8,7 @@ import { money, fmtDate } from './lib'
 import { Field, toast, askConfirm, PrintBus } from './ui'
 import { priceOf, storeName, ALL } from './model'
 import { useStore } from './store'
-import { promoPriceFor, unitsOf, activePromos } from './retail'
+import { promoPriceFor, unitsOf, activePromos, findCode } from './retail'
 import { printerReady, sendBytes, rasterBytes, printerCfg } from './printer'
 
 export const SIZES = {
@@ -123,7 +123,7 @@ export function LabelsPage({ db, setDb }) {
       <div className="row" style={{ alignItems: 'flex-start', gap: 18, flexWrap: 'wrap' }}>
         <div className="card card-pad" style={{ flex: '1 1 380px' }}>
           <div className="row" style={{ position: 'relative', marginBottom: 10 }}><Search size={16} style={{ position: 'absolute', left: 10, color: 'var(--muted)' }} />
-            <input className="input" style={{ paddingLeft: 32 }} placeholder="Add item — search or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = sellable.find((i) => i.barcode === q || i.sku === q) || matches[0]; if (ex) { add(ex.id); setQ('') } } }} /></div>
+            <input className="input" style={{ paddingLeft: 32 }} placeholder="Add item — search or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(sellable, q)?.item || matches[0]; if (ex) { add(ex.id); setQ('') } } }} /></div>
           {matches.map((i) => <div key={i.id} className="list-item" onClick={() => { add(i.id); setQ('') }}><span className="grow">{i.name}</span><Plus size={16} /></div>)}
           <div className="row" style={{ flexWrap: 'wrap', gap: 8, margin: '6px 0 12px' }}>
             {queue.length > 0 && <button className="btn sm" onClick={() => queue.forEach((t) => add(t.id))}><Tags size={14} />Prices changed ({queue.length})</button>}

@@ -27,7 +27,8 @@ export function onExternalChange(cb) {
 export function migrate(db) {
   const base = seedDb(true)
   for (const k of Object.keys(base)) if (db[k] === undefined) db[k] = base[k]
-  db.settings = { ...base.settings, ...db.settings }
+  const { demo: _demo, ...baseSettings } = base.settings // eslint-disable-line no-unused-vars
+  db.settings = { ...baseSettings, ...db.settings }
   if (db.taxes.some((t) => t.id === 't_sst') && !db.items.some((i) => (i.taxIds || []).includes('t_sst'))) db.taxes = db.taxes.filter((t) => t.id !== 't_sst')
   return migrateMulti(db)
 }
@@ -73,9 +74,10 @@ export function calcTicket(ticket, db, ctx = {}) {
     const v = d.type === 'percent' ? remaining * d.value / 100 : Math.min(remaining, d.value)
     ticketDisc += v; remaining -= v
   }
-  const pts = Math.min(remaining, ticket.pointsRedeemed || 0)
+  const pts = Math.max(0, Math.min(remaining, ticket.pointsRedeemed || 0))
   ticketDisc += pts; remaining -= pts
-  const ratio = afterLine > 0 ? remaining / afterLine : 0
+  // exchanges can make the ticket negative (customer gets money back)
+  const ratio = afterLine !== 0 ? remaining / afterLine : 1
   let taxIncluded = 0, taxAdded = 0
   const taxBreak = {}
   const out = lines.map((l) => {
@@ -117,11 +119,28 @@ export function downloadFile(name, text, type = 'text/csv') {
   document.body.appendChild(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
+// WhatsApp link (Malaysian numbers: 012-345 6789 → 60123456789)
+export const waNumber = (phone) => String(phone || '').replace(/\D/g, '').replace(/^0/, '60')
+export const waLink = (phone, text) => `https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`
+// open WhatsApp / email / maps outside the app (Android app: in their own apps)
+export function openExternal(url) {
+  try { if (window.SiniMartNative?.openUrl) { window.SiniMartNative.openUrl(url); return } } catch { /* fall back */ }
+  const w = window.open(url, '_blank', 'noopener')
+  if (!w) location.href = url
+}
 export function toCsv(rows) {
   return rows.map((r) => r.map((c) => {
     const s = String(c ?? '')
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
   }).join(',')).join('\n')
+}
+// CSV or tab-separated (pasted from Excel / Google Sheets)
+export function parseTable(text) {
+  const t = String(text || '').replace(/^\ufeff/, '')
+  const first = t.split(/\r?\n/)[0] || ''
+  if (first.includes('\t')) return t.split(/\r?\n/).map((l) => l.split('\t').map((c) => c.replace(/^"(.*)"$/, '$1'))).filter((r) => r.some((c) => c.trim() !== ''))
+  if (!first.includes(',') && first.includes(';')) return parseCsv(t.replace(/;/g, ','))
+  return parseCsv(t)
 }
 export function parseCsv(text) {
   const rows = []; let row = []; let cur = ''; let q = false
@@ -218,7 +237,7 @@ export function seedDb(empty = false) {
       cashRounding: 0.05, loyaltyEnabled: true, loyaltyPercent: 1, pointValue: 0.01,
       paymentTypes: ['Cash', 'Card', 'DuitNow QR', 'E-wallet'], openTicketsEnabled: true,
       predefinedTickets: ['Counter 1', 'Counter 2', 'Delivery', 'Phone order'],
-      requireShift: false, nextReceiptNo: 1, darkMode: false,
+      requireShift: false, nextReceiptNo: 1, darkMode: false, demo: !empty,
     },
     categories: cats, items, taxes, discounts, employees, customers, suppliers,
     receipts: [], openTickets: [], shifts: [], stockMoves: [],
@@ -272,15 +291,15 @@ function seedSales(db) {
   db.settings.nextReceiptNo = no
 }
 
-export function buildReceipt({ no, date, lines, calc, discountIds, customerId, employeeId, payments, rounding, change, pointsEarned, pointsRedeemed, ticketName, shiftId, storeId, type = 'sale', refundOf = null, note = '' }) {
+export function buildReceipt({ no, date, lines, calc, discountIds, customerId, employeeId, payments, rounding, change, pointsEarned, pointsRedeemed, ticketName, shiftId, storeId, type = 'sale', refundOf = null, note = '', extra = {} }) {
   const costTotal = r2(lines.reduce((s, l) => s + (l.cost || 0) * l.qty, 0))
   return {
     id: uid('r_'), no: String(no).padStart(5, '0'), date, type, refundOf,
-    lines: lines.map((l) => ({ itemId: l.itemId, name: l.name, price: l.price, qty: l.qty, cost: l.cost || 0, gross: l.gross, net: l.net, discountTotal: l.discountTotal || 0, ...(l.comment ? { comment: l.comment } : {}), ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}), ...(l.promo ? { promo: l.promo.name } : {}) })),
+    lines: lines.map((l) => ({ itemId: l.itemId, name: l.name, price: l.price, qty: l.qty, cost: l.cost || 0, gross: l.gross, net: l.net, discountTotal: l.discountTotal || 0, ...(l.comment ? { comment: l.comment } : {}), ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}), ...(l.promo ? { promo: l.promo.name } : {}), ...(l.returnOf ? { returnOf: l.returnOf } : {}), ...(l.levelName ? { level: l.levelName } : {}) })),
     subtotal: calc.subtotal, discountTotal: calc.discountTotal, promos: calc.promos || [], taxIncluded: calc.taxIncluded, taxAdded: calc.taxAdded, taxBreak: calc.taxBreak,
     total: r2(calc.total + (rounding || 0)), rounding: rounding || 0, costTotal,
     discountIds: discountIds || [], customerId, employeeId, payments, change: change || 0,
     pointsEarned: pointsEarned || 0, pointsRedeemed: pointsRedeemed || 0, ticketName: ticketName || '', shiftId: shiftId || null,
-    refunded: false, note, storeId: storeId || null,
+    refunded: false, note, storeId: storeId || null, ...extra,
   }
 }

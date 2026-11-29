@@ -1,8 +1,10 @@
 // Direct receipt printing (ESC/POS) and cash drawer.
 // Transports: Sini Mart Android app (built-in Sunmi/iMin printers), WebUSB, Web Serial
 // (USB/Bluetooth COM printers on PC), or the normal browser print dialog.
-import { money, fmtDT } from './lib'
+import { money, fmtDT, r2 } from './lib'
 import { printReceipt as browserPrint, toast } from './ui'
+import { summarizeShift, DENOMS } from './extras'
+import { tr } from './i18n'
 
 const KEY = 'sinimart-printer'
 export function printerCfg() { try { return { mode: 'auto', width: 48, autoPrint: false, drawerOnCash: true, copies: 1, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return { mode: 'auto', width: 48, autoPrint: false, drawerOnCash: true, copies: 1 } } }
@@ -27,6 +29,8 @@ class Esc {
   feed(n = 3) { return this.raw(ESC, 0x64, n) }
   cut() { return this.raw(GS, 0x56, 0x42, 0x00) }
   drawer() { return this.raw(ESC, 0x70, 0x00, 0x19, 0xfa) }
+  // CODE128 barcode with the text printed under it
+  barcode(code) { const d = [0x7b, 0x42, ...[...String(code)].map((c) => c.charCodeAt(0) & 127)]; return this.raw(GS, 0x68, 80, GS, 0x77, 2, GS, 0x48, 2, GS, 0x6b, 73, d.length, ...d).raw(0x0a) }
   // monochrome raster image (GS v 0)
   image(bits, wBytes, h) { this.raw(GS, 0x76, 0x30, 0x00, wBytes & 255, wBytes >> 8, h & 255, h >> 8); for (const v of bits) this.b.push(v); return this }
   bytes() { return new Uint8Array(this.b) }
@@ -34,9 +38,11 @@ class Esc {
 
 export function receiptBytes(r, db, width = printerCfg().width) {
   const s = db.settings
+  const t = (k) => tr(k, s.receiptLang || 'en')
   const shop = db.stores?.find((x) => x.id === r.storeId)
   const m = (n) => money(n, s)
   const e = new Esc(width)
+  if (r.training) e.align('center').bold(true).line('*** TRAINING ***').line('NOT A RECEIPT').bold(false)
   e.align('center').bold(true).big(true).line(s.storeName).big(false)
   if (shop && shop.name !== s.storeName) e.line(shop.name)
   e.bold(false)
@@ -44,30 +50,61 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   if (shop?.phone || s.phone) e.line('Tel: ' + (shop?.phone || s.phone))
   if (s.receiptHeader) e.line(s.receiptHeader)
   e.align('left').hr()
-  if (r.type === 'refund') e.align('center').bold(true).line('*** REFUND ***').bold(false).align('left')
-  e.lr('Receipt #' + r.no, fmtDT(r.date))
+  if (r.type === 'refund') e.align('center').bold(true).line('*** ' + t('REFUND') + ' ***').bold(false).align('left')
+  if (r.exchange) e.align('center').bold(true).line('*** ' + t('EXCHANGE') + ' ***').bold(false).align('left')
+  e.lr(t('Receipt') + ' #' + r.no, fmtDT(r.date))
   const emp = db.employees.find((x) => x.id === r.employeeId)
-  e.line('Cashier: ' + (emp?.name || '-'))
+  e.line(t('Cashier') + ': ' + (emp?.name || '-'))
   const cust = db.customers.find((c) => c.id === r.customerId)
-  if (cust && s.receiptShowCustomer !== false) e.line('Customer: ' + cust.name)
+  if (cust && s.receiptShowCustomer !== false) e.line(t('Customer') + ': ' + cust.name)
+  if (r.priceLevel) e.line(t('Price level') + ': ' + r.priceLevel)
   e.hr()
   for (const l of r.lines) {
-    e.line(l.name)
+    e.line((l.qty < 0 ? t('RETURN') + ': ' : '') + l.name)
     e.lr(`  ${l.qty} x ${Number(l.price).toFixed(2)}`, Number(l.gross).toFixed(2))
     if (l.promo) e.lr('  ' + l.promo, '')
-    if (l.discountTotal > 0.004) e.lr('  Discount', '-' + Number(l.discountTotal).toFixed(2))
+    if (Math.abs(l.discountTotal) > 0.004 && l.qty > 0) e.lr('  ' + t('Discount'), '-' + Number(l.discountTotal).toFixed(2))
   }
-  e.hr().lr('Subtotal', m(r.subtotal))
-  if (r.discountTotal) e.lr('Discounts', '-' + m(r.discountTotal))
-  for (const t of r.taxBreak || []) e.lr(`${t.name} ${t.rate}%`, m(t.amount))
-  if (r.rounding) e.lr('Rounding', m(r.rounding))
-  e.bold(true).big(true).lr('TOTAL', m(r.total)).big(false).bold(false).hr()
-  for (const p of r.payments) e.lr(p.type, m(p.amount))
-  if (r.change) e.lr('Change', m(r.change))
-  if (r.promos?.length) { const saved = r.promos.reduce((a, x) => a + x.amount, 0); e.align('center').line(`You saved ${m(saved)} with promotions!`).align('left') }
-  if (r.creditBalance != null) e.lr('Credit balance owed', m(r.creditBalance))
+  e.hr().lr(t('Subtotal'), m(r.subtotal))
+  if (r.discountTotal) e.lr(t('Discounts'), '-' + m(r.discountTotal))
+  for (const x of r.taxBreak || []) e.lr(`${x.name} ${x.rate}%`, m(x.amount))
+  if (r.rounding) e.lr(t('Rounding'), m(r.rounding))
+  e.bold(true).big(true).lr(t('TOTAL'), m(r.total)).big(false).bold(false).hr()
+  for (const p of r.payments) e.lr(p.type + (p.voucherCode ? ' ' + p.voucherCode : ''), m(p.amount))
+  if (r.change) e.lr(t('Change'), m(r.change))
+  if (r.promos?.length) { const saved = r.promos.reduce((a, x) => a + x.amount, 0); e.align('center').line(`${t('You saved')} ${m(saved)}!`).align('left') }
+  if (r.creditBalance != null) e.lr(r.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed'), m(Math.abs(r.creditBalance)))
   if (s.receiptFooter) e.hr().align('center').line(s.receiptFooter)
   e.feed(4).cut()
+  return e.bytes()
+}
+export function shiftBytes(db, sh, width = printerCfg().width) {
+  const s = db.settings, m = (n) => money(n, s), x = summarizeShift(db, sh)
+  const emp = (id) => db.employees.find((e) => e.id === id)?.name || '-'
+  const e = new Esc(width)
+  e.align('center').bold(true).line(s.storeName).bold(false).line(db.stores?.find((st) => st.id === sh.storeId)?.name || '')
+  e.bold(true).line(sh.closedAt ? 'SHIFT CLOSED (Z)' : 'SHIFT REPORT (X)').bold(false).align('left').hr()
+  e.line('Opened ' + fmtDT(sh.openedAt) + ' ' + emp(sh.openedBy))
+  if (sh.closedAt) e.line('Closed ' + fmtDT(sh.closedAt) + ' ' + emp(sh.closedBy))
+  e.hr().lr('Starting cash', m(sh.startCash)).lr('Cash payments', m(x.cashSales)).lr('Cash refunds', '-' + m(x.cashRefunds)).lr('Paid in', m(x.payIn)).lr('Paid out', '-' + m(x.payOut))
+  e.bold(true).lr('Expected cash', m(x.expected)).bold(false)
+  if (sh.closedAt) { e.lr('Counted cash', m(sh.actualCash)); e.bold(true).lr('Difference', m(r2(sh.actualCash - x.expected))).bold(false) }
+  if (sh.counts) { e.hr(); for (const d of DENOMS) if (sh.counts[d]) e.lr(`RM${d >= 1 ? d : d.toFixed(2)} x ${sh.counts[d]}`, m(d * sh.counts[d])) }
+  e.hr().lr('Gross sales', m(x.gross)).lr('Returns', '-' + m(x.returns)).lr('Discounts', '-' + m(x.disc)).bold(true).lr('Net sales', m(x.net)).bold(false).lr('Receipts', String(x.count))
+  e.hr(); for (const [k, v] of Object.entries(x.byPay)) e.lr(k, m(v))
+  if (sh.moves.length) { e.hr(); for (const mv of sh.moves) e.lr(`${mv.kind === 'in' ? 'In' : 'Out'} ${mv.note || ''}`.slice(0, width - 12), (mv.kind === 'in' ? '' : '-') + m(mv.amount)) }
+  e.hr().align('center').line('Printed ' + fmtDT(Date.now())).feed(4).cut()
+  return e.bytes()
+}
+export function voucherBytes(db, v, width = printerCfg().width) {
+  const s = db.settings, m = (n) => money(n, s)
+  const e = new Esc(width)
+  e.align('center').bold(true).big(true).line(s.storeName).big(false).line('GIFT VOUCHER').line('BAUCAR HADIAH').bold(false).hr()
+  e.bold(true).big(true).line(m(v.value)).big(false).bold(false)
+  e.line('').barcode(v.code)
+  if (v.expiry) e.line('Valid until / Sah sehingga ' + v.expiry)
+  if (v.note) e.line(v.note)
+  e.line('Use at any ' + s.storeName + ' shop').line('Not exchangeable for cash').hr().line(fmtDT(v.issuedAt)).feed(4).cut()
   return e.bytes()
 }
 export function drawerBytes() { return new Esc(32).drawer().bytes() }

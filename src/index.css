@@ -355,3 +355,16 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .cds-save { color: #2e7d32; font-weight: 700; }
 .cds-change { font-size: 1.8em; margin-top: 18px; }
 @media (max-width: 700px) { .cds { flex-direction: column; font-size: 18px } .cds-side { width: auto; flex-direction: row; gap: 14px; padding: 12px } .cds-side img { width: 50px } .cds-clock, .cds-date { display: none } }
+
+/* ---------- training mode, returns, cash count, misc ---------- */
+.training-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; font-weight: 700; font-size: 13px; color: #5a3200; letter-spacing: .02em;
+  background: repeating-linear-gradient(135deg, #ffd54f 0 14px, #ffca28 14px 28px); }
+.tline.ret { background: #fdecea; }
+.tline.ret .tnum { color: var(--danger); }
+.denoms { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.denoms label { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 6px; font-weight: 600; }
+.denoms label b { grid-column: 2; text-align: right; color: var(--muted); font-weight: 500; min-height: 14px; }
+.denoms .input { padding: 8px; }
+.grid3 { display: grid; grid-template-columns: 1.2fr 2fr 1fr; gap: 8px; }
+@media (max-width: 640px) { .grid3 { grid-template-columns: 1fr; } }
+.quick button.on { outline: 2px solid var(--brand); }

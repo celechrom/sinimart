@@ -5,7 +5,8 @@ import { Modal, Field, toast, askConfirm } from './ui'
 import { stockOf, addStock, storeName, ALL } from './model'
 import { useStore } from './store'
 import { normText } from './ocr/parse'
-import { recordPrice, costAlert, addBatch, unitsOf, fmtQty } from './retail'
+import { recordPrice, costAlert, addBatch, unitsOf, fmtQty, findCode, lowLevel } from './retail'
+import { soldQty } from './extras'
 
 const PO_STATUS = { draft: ['Draft', 'badge gray'], ordered: ['Ordered', 'badge'], partial: ['Partly received', 'badge amber'], received: ['Received', 'badge green'], closed: ['Closed', 'badge gray'] }
 const pad = (n) => String(n).padStart(4, '0')
@@ -109,15 +110,22 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
   const add = (i, qty = 1) => { const big = [...(i.units || [])].sort((a, b) => b.qty - a.qty)[0]; const u = big || null; setP((x) => ({ ...x, lines: [...x.lines, { itemId: i.id, qty, unitId: u?.id || 'base', unitQty: u?.qty || 1, cost: u ? (u.cost ?? r2(i.cost * u.qty)) : i.cost, received: 0 }] })); setQ('') }
   const setUnit = (k, unitId) => { const l = p.lines[k]; const it = db.items.find((i) => i.id === l.itemId); const u = unitsOf(it).find((x) => x.id === unitId); upd(k, { unitId, unitQty: u.qty, cost: u.id === 'base' ? it.cost : (u.cost ?? r2(it.cost * u.qty)) }) }
   const upd = (k, patch) => setP({ ...p, lines: p.lines.map((l, j) => (j === k ? { ...l, ...patch } : l)) })
-  // auto-fill: low-stock items in this shop, preferring items bought from this supplier before
+  // auto-fill: low-stock items, or enough to cover N days at the current selling speed;
+  // prefers items bought from this supplier before
+  const [cover, setCover] = useState('low')
   const autofill = () => {
     const fromSupplier = new Set(db.purchaseOrders.filter((x) => normText(x.supplier) === normText(p.supplier)).flatMap((x) => x.lines.map((l) => l.itemId)))
     for (const r of db.receivings.filter((x) => x.status === 'accepted' && normText(x.supplier) === normText(p.supplier))) for (const row of r.rows) if (row.itemId) fromSupplier.add(row.itemId)
-    const low = items.filter((i) => i.trackStock && stockOf(i, p.storeId) + incomingOf(db, i.id, p.storeId) <= i.lowStock && !p.lines.some((l) => l.itemId === i.id))
-    const pick = fromSupplier.size ? low.filter((i) => fromSupplier.has(i.id)) : low
-    if (!pick.length) return toast(fromSupplier.size ? 'Nothing from this supplier is low in stock' : 'Nothing is low in stock')
-    setP((x) => ({ ...x, lines: [...x.lines, ...pick.map((i) => { const need = Math.max(1, Math.ceil(i.lowStock * 2 - stockOf(i, p.storeId))); const u = [...(i.units || [])].sort((a, b) => b.qty - a.qty)[0]; return u ? { itemId: i.id, qty: Math.max(1, Math.ceil(need / u.qty)), unitId: u.id, unitQty: u.qty, cost: u.cost ?? r2(i.cost * u.qty), received: 0 } : { itemId: i.id, qty: need, unitId: 'base', unitQty: 1, cost: i.cost, received: 0 } })] }))
-    toast(`Added ${pick.length} low-stock item${pick.length > 1 ? 's' : ''}`)
+    const need = items.filter((i) => i.trackStock && !i.bundle?.length && !p.lines.some((l) => l.itemId === i.id)).map((i) => {
+      const st = stockOf(i, p.storeId), have = st + incomingOf(db, i.id, p.storeId), low = lowLevel(i, p.storeId)
+      if (cover === 'low') return { i, n: have <= low ? Math.max(1, Math.ceil(low * 2 - st)) : 0 }
+      const perDay = soldQty(db, i.id, p.storeId, 30) / 30
+      return { i, n: perDay > 0 ? Math.ceil(perDay * Number(cover) + low - have) : 0 }
+    }).filter((x) => x.n > 0)
+    const pick = fromSupplier.size ? need.filter((x) => fromSupplier.has(x.i.id)) : need
+    if (!pick.length) return toast(fromSupplier.size ? 'Nothing from this supplier needs ordering' : 'Nothing needs ordering')
+    setP((x) => ({ ...x, lines: [...x.lines, ...pick.map(({ i, n }) => { const u = [...(i.units || [])].sort((a, b) => b.qty - a.qty)[0]; return u ? { itemId: i.id, qty: Math.max(1, Math.ceil(n / u.qty)), unitId: u.id, unitQty: u.qty, cost: u.cost ?? r2(i.cost * u.qty), received: 0 } : { itemId: i.id, qty: n, unitId: 'base', unitQty: 1, cost: i.cost, received: 0 } })] }))
+    toast(`Added ${pick.length} item${pick.length > 1 ? 's' : ''}`)
   }
   const sub = poSubtotal(p), extra = poExtra(p)
   const share = async () => { const t = poText(db, p); try { await navigator.clipboard.writeText(t); toast('Order copied — paste it into WhatsApp or email') } catch { toast('Copy not allowed here') } }
@@ -141,10 +149,13 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
         <div className="card">
           {!locked && <div className="card-pad row" style={{ paddingBottom: 0, flexWrap: 'wrap' }}>
             <div className="grow" style={{ position: 'relative', minWidth: 220 }}>
-              <input className="input" placeholder="Add item — search or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = items.find((i) => i.barcode === q || i.sku === q) || matches[0]; if (ex) add(ex) } }} />
+              <input className="input" placeholder="Add item — search or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(items, q)?.item || matches[0]; if (ex) add(ex) } }} />
               {matches.length > 0 && <div className="card" style={{ position: 'absolute', left: 0, right: 0, top: 46, zIndex: 5, padding: '4px 0' }}>{matches.map((i) => <div key={i.id} className="list-item" style={{ padding: '10px 12px' }} onClick={() => add(i)}><span className="grow">{i.name}</span><span className="muted small">stock {stockOf(i, p.storeId)}</span></div>)}</div>}
             </div>
-            <button className="btn" onClick={autofill}><Wand2 size={16} />Auto-fill low stock</button>
+            <select className="input" style={{ width: 'auto' }} value={cover} onChange={(e) => setCover(e.target.value)} title="How much to order">
+              <option value="low">Low-stock items</option><option value="7">Enough for 7 days of sales</option><option value="14">Enough for 14 days of sales</option><option value="30">Enough for 30 days of sales</option>
+            </select>
+            <button className="btn" onClick={autofill}><Wand2 size={16} />Auto-fill</button>
           </div>}
           <div className="tbl-wrap"><table className="tbl">
             <thead><tr><th>Item</th><th className="num">In stock</th><th className="num">Incoming</th><th className="num">Qty</th>{p.status !== 'draft' && <th className="num">Received</th>}<th className="num">Purchase cost</th><th className="num">Amount</th><th /></tr></thead>
@@ -263,7 +274,7 @@ function TransferEditor({ db, t: init, onClose, onSend }) {
         <Field label="From shop"><select className="input" value={t.from} onChange={(e) => setT({ ...t, from: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
         <Field label="To shop"><select className="input" value={t.to} onChange={(e) => setT({ ...t, to: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
       </div>
-      <Field label="Add item (search or scan)"><input className="input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = items.find((i) => i.barcode === q || i.sku === q) || matches[0]; if (ex) add(ex) } }} />
+      <Field label="Add item (search or scan)"><input className="input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(items, q)?.item || matches[0]; if (ex) add(ex) } }} />
         {matches.map((i) => <div key={i.id} className="list-item" onClick={() => add(i)}><span className="grow">{i.name}</span><span className="muted small">{stockOf(i, t.from)} at source</span></div>)}</Field>
       <table className="tbl"><thead><tr><th>Item</th><th className="num">At source</th><th className="num">At destination</th><th className="num">Send</th><th /></tr></thead>
         <tbody>{t.lines.map((l, k) => { const it = db.items.find((i) => i.id === l.itemId); const src = stockOf(it, t.from); return (

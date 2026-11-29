@@ -1,17 +1,22 @@
 // Per-device hardware settings: receipt printer, cash drawer, customer display
 import { useState } from 'react'
-import { Printer, MonitorSmartphone, Usb, Cable, Smartphone, Wallet } from 'lucide-react'
+import { Printer, MonitorSmartphone, Usb, Cable, Smartphone, Wallet, Languages } from 'lucide-react'
 import { Field, SwitchRow, toast } from './ui'
 import { printerCfg, savePrinterCfg, connectPrinter, sendBytes, testBytes, openDrawer, isNativeApp } from './printer'
 import { openCdsWindow, cdsSend, hasNativeDisplay } from './cds'
+import { getLang, setLang } from './i18n'
 
-export function DeviceSettings({ db }) {
+export function DeviceSettings({ db, pos }) {
   const [c, setC] = useState(printerCfg())
   const set = (p) => { const n = { ...c, ...p }; setC(n); savePrinterCfg(n) }
   const native = isNativeApp()
   const test = async () => { try { await sendBytes(testBytes(c.width)); toast('Test page sent') } catch (e) { toast('Printer: ' + (e.message || e)) } }
   return (
     <div>
+      {pos && <>
+        <h4><Languages size={16} /> Language on this POS</h4>
+        <div className="seg" style={{ marginBottom: 18 }}>{[['en', 'English'], ['ms', 'Bahasa Melayu']].map(([k, l]) => <button key={k} className={getLang() === k ? 'on' : ''} onClick={() => { if (getLang() !== k) { setLang(k); location.reload() } }}>{l}</button>)}</div>
+      </>}
       <h4><Printer size={16} /> Receipt printer & cash drawer <span className="muted small">(this device)</span></h4>
       {native && <div className="rv-warn" style={{ background: 'var(--brand-50)', color: 'var(--brand-700)' }}><Smartphone size={16} />Running in the Sini Mart Android app — the built-in Sunmi / iMin printer is used automatically.</div>}
       <Field label="Print with">
