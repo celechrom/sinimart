@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History, Pencil, Check, ChevronLeft, ChevronRight, Layers, MessageSquare } from 'lucide-react'
+import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History, Pencil, Check, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Layers, MessageSquare, Rows3, Columns3, Settings2 } from 'lucide-react'
 import { calcTicket, money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, emailOk } from './lib'
 import { Modal, Field, initials, toast, askConfirm, rowButton } from './ui'
 import Payment from './Payment'
@@ -11,7 +11,7 @@ import { cdsSend } from './cds'
 import { openDrawer as kickDrawer } from './printer'
 import { codesOf, isBundle, bundleAvail, levelsOf, levelPrice, notify } from './extras'
 import { withLog, withLogs, TicketHistory, CreditHistory } from './TicketLog'
-import { SLOTS, pagesFor, TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
+import { pagesFor, shelfSize, sizeFor, resizeTiles, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS, TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
 import { printBill } from './printer'
 
 export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
@@ -32,19 +32,25 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const drag = useRef(null), dragged = useRef(false)
   const levels = levelsOf(db)
   const level = levels.find((x) => x.id === ticket.priceLevelId) || null
-  const [cat, setCatRaw] = useState(getLastTab)
-  const setCat = (c) => { setCatRaw(c); setLastTab(c) }
-  const [editPg, setEditPg] = useState(false)
+  // front page = the chosen shelf; everything else (all items, categories, discounts) lives behind search
+  const [shelfId, setShelfIdRaw] = useState(() => getLastTab().replace(/^pg:/, ''))
+  const setShelfId = (id) => { setShelfIdRaw(id); setLastTab(id) }
+  const [cat, setCat] = useState('all') // category chip while searching
+  const [editing, setEditing] = useState(false)
   const [selSlot, setSelSlot] = useState(null)
+  const [shelfMenu, setShelfMenu] = useState(false)
+  const shelfBox = useRef(null)
   const itemLayout = getItemLayout()
   const [q, setQ] = useState('')
-  const [searching, setSearching] = useState(false)
+  const [searching, setSearching] = useState(false) // false | 'type' (keyboard up) | 'browse' (opened from a category tile)
+  const openSearch = (c = 'all', type = true) => { setCat(c); setQ(''); setSearching(type ? 'type' : 'browse'); setEditing(false); setSelSlot(null); setShelfMenu(false) }
+  const closeSearch = () => { setSearching(false); setQ(''); setCat('all') }
   const [modal, setModal] = useState(null) // {type, ...}
   const [paying, setPaying] = useState(false)
   const [mobileTicket, setMobileTicket] = useState(false)
   const [menu, setMenu] = useState(false)
-  useEffect(() => { if (!menu) return; const k = (e) => { if (e.key === 'Escape') setMenu(false) }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [menu])
-  useEffect(() => { if (modal) setMenu(false) }, [modal])
+  useEffect(() => { if (!menu && !shelfMenu) return; const k = (e) => { if (e.key === 'Escape') { setMenu(false); setShelfMenu(false) } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [menu, shelfMenu])
+  useEffect(() => { if (modal) { setMenu(false); setShelfMenu(false) } }, [modal])
 
   const calcIn = { ...ticket, pointsRedeemed: r2((ticket.pointsRedeemedPts || 0) * s.pointValue) }
   const calc = useMemo(() => calcTicket(calcIn, db, { storeId }), [ticket, db, storeId]) // eslint-disable-line
@@ -60,7 +66,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
 
   const items = useMemo(() => {
     let list = shopItems.filter((i) => i.available !== false && !i.parentId)
-    if (cat !== 'all' && cat !== 'discounts' && !cat.startsWith('pg:') && db.categories.some((c) => c.id === cat)) list = list.filter((i) => i.categoryId === cat)
+    if (cat !== 'all' && cat !== 'discounts' && db.categories.some((c) => c.id === cat)) list = list.filter((i) => i.categoryId === cat)
     if (q.trim()) {
       const t = q.toLowerCase()
       list = shopItems.filter((i) => !i.hasVariants && i.available !== false && (i.name.toLowerCase().includes(t) || (i.sku || '').toLowerCase().includes(t) || codesOf(i).some((c) => c.includes(t))))
@@ -209,41 +215,54 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       onNewSale={() => { setPaying(false); setTicket(emptyTicket()); setMobileTicket(false) }} />
   }
 
-  // ----- sales screen pages (favourites) -----
-  const pages = pagesFor(db, storeId)
-  const page = cat.startsWith('pg:') ? pages.find((p) => 'pg:' + p.id === cat) : null
+  // ----- shelves (the front page) -----
+  // Each shelf is a grid of cols × rows squares that always fills the screen.
+  // Squares hold an item, a category (opens search on it) or a discount.
+  const shelves = pagesFor(db, storeId)
+  const shelf = shelves.find((p) => p.id === shelfId) || shelves[0] || null
+  const { cols, rows } = shelf ? shelfSize(shelf) : { cols: 4, rows: 5 }
   const canLayout = can(db, user, 'pos.layout')
-  const editPage = (id, fn) => setDb((d) => { const p = (d.salePages || []).find((x) => x.id === id); if (p) { fn(p, d); p.updatedAt = Date.now() } return d })
-  const newPage = (name) => {
+  const editShelf = (id, fn) => setDb((d) => { const p = (d.salePages || []).find((x) => x.id === id); if (p) { if (!p.cols || !p.rows) Object.assign(p, shelfSize(p)); fn(p, d); p.updatedAt = Date.now() } return d })
+  const newShelf = (name) => {
     const id = uid('pg_')
-    setDb((d) => { d.salePages = d.salePages || []; d.salePages.push({ id, name: name.trim().toUpperCase(), storeId: null, order: (Math.max(0, ...d.salePages.map((x) => x.order || 0)) + 1), tiles: {} }); return d })
-    setCat('pg:' + id); setEditPg(true); setSelSlot(null)
+    const size = sizeFor(shelfBox.current?.getBoundingClientRect())
+    setDb((d) => { d.salePages = d.salePages || []; d.salePages.push({ id, name: name.trim().toUpperCase(), storeId: null, order: (Math.max(0, ...d.salePages.map((x) => x.order || 0)) + 1), ...size, tiles: {} }); return d })
+    setShelfId(id); setEditing(true); setSelSlot(null)
   }
-  const doneEditing = () => { if (page && !page.name.trim()) editPage(page.id, (p) => { p.name = 'FAVOURITES' }); setEditPg(false); setSelSlot(null) }
+  const doneEditing = () => { if (shelf && !shelf.name.trim()) editShelf(shelf.id, (p) => { p.name = 'FAVOURITES' }); setEditing(false); setSelSlot(null) }
+  const resize = (dc, dr) => {
+    const to = { cols: Math.min(MAX_COLS, Math.max(MIN_COLS, cols + dc)), rows: Math.min(MAX_ROWS, Math.max(MIN_ROWS, rows + dr)) }
+    if (to.cols === cols && to.rows === rows) return
+    const tiles = resizeTiles(shelf.tiles, { cols, rows }, to)
+    if (!tiles) { toast('Not enough squares — remove some tiles first'); return }
+    editShelf(shelf.id, (p) => { p.cols = to.cols; p.rows = to.rows; p.tiles = tiles }); setSelSlot(null)
+  }
+  const moveShelf = (dir) => setDb((d) => { const list = pagesFor(d, storeId); const k = list.findIndex((x) => x.id === shelf.id), j = k + dir; if (k >= 0 && j >= 0 && j < list.length) { const a = d.salePages.find((x) => x.id === list[k].id), b = d.salePages.find((x) => x.id === list[j].id); const o = a.order || 0; a.order = b.order || 0; b.order = o; if (a.order === b.order) a.order += dir } return d })
   const slotTap = (i) => {
-    const t = page.tiles?.[i]
-    if (selSlot != null && selSlot !== i) { editPage(page.id, (p) => { const a = p.tiles[selSlot], b = p.tiles[i]; p.tiles = { ...p.tiles }; if (b) p.tiles[selSlot] = b; else delete p.tiles[selSlot]; p.tiles[i] = a }); setSelSlot(null); return }
+    const t = shelf.tiles?.[i]
+    if (selSlot != null && selSlot !== i) { editShelf(shelf.id, (p) => { const a = p.tiles[selSlot], b = p.tiles[i]; p.tiles = { ...p.tiles }; if (b) p.tiles[selSlot] = b; else delete p.tiles[selSlot]; p.tiles[i] = a }); setSelSlot(null); return }
     if (selSlot === i) { setSelSlot(null); return }
     if (t) setSelSlot(i); else setModal({ type: 'tilepick', slot: i })
   }
-  const pageTile = (t, i) => {
-    if (t.kind === 'item') { const it = shopItems.find((x) => x.id === t.id); return it ? itemTile(it, i, editPg ? () => slotTap(i) : null) : <button key={i} className="tile slot-empty" onClick={() => editPg && slotTap(i)}><span className="muted small">deleted item</span></button> }
-    if (t.kind === 'category') { const c = db.categories.find((x) => x.id === t.id); if (!c) return <div key={i} className="tile slot-blank" />; return <button key={i} className="tile" onClick={() => (editPg ? slotTap(i) : setCat(c.id))}><div className="swatch" style={{ background: c.color || '#757575' }}><Layers size={30} /></div><div className="meta"><div className="n">{c.name}</div><div className="p">Category</div></div></button> }
-    const d = db.discounts.find((x) => x.id === t.id); if (!d) return <div key={i} className="tile slot-blank" />
+  const shelfTile = (t, i) => {
+    if (t.kind === 'item') { const it = shopItems.find((x) => x.id === t.id); return it ? itemTile(it, i, editing ? () => slotTap(i) : null) : <button key={i} className="tile slot-empty" onClick={() => editing && slotTap(i)}><span className="muted small">deleted item</span></button> }
+    if (t.kind === 'category') { const c = db.categories.find((x) => x.id === t.id); if (!c) return editing ? <button key={i} className="tile slot-empty" onClick={() => slotTap(i)}><span className="muted small">deleted category</span></button> : <div key={i} className="tile slot-blank" />; return <button key={i} className="tile" style={{ '--c': c.color || '#757575' }} onClick={() => (editing ? slotTap(i) : openSearch(c.id, false))}><div className="swatch" style={{ background: c.color || '#757575' }}><Layers size={30} /></div><div className="meta"><div className="n">{c.name}</div><div className="p">Category</div></div></button> }
+    const d = db.discounts.find((x) => x.id === t.id); if (!d) return editing ? <button key={i} className="tile slot-empty" onClick={() => slotTap(i)}><span className="muted small">deleted discount</span></button> : <div key={i} className="tile slot-blank" />
     const on = ticket.discountIds.includes(d.id)
-    return <button key={i} className="tile" onClick={() => (editPg ? slotTap(i) : toggleTicketDiscount(d.id))} style={on ? { outline: '3px solid var(--brand)' } : null}><div className="swatch" style={{ background: '#5d6b79' }}><Tag size={30} /></div><div className="meta"><div className="n">{d.name}</div><div className="p">{d.type === 'percent' ? d.value + '%' : m(d.value)}{on ? ' · applied' : ''}</div></div></button>
+    return <button key={i} className="tile" aria-pressed={on} onClick={() => (editing ? slotTap(i) : discountTap(d))} style={{ '--c': '#5d6b79', ...(on ? { outline: '3px solid var(--brand)' } : null) }}><div className="swatch" style={{ background: '#5d6b79' }}><Tag size={30} /></div><div className="meta"><div className="n">{d.name}</div><div className="p">{d.type === 'percent' ? d.value + '%' : m(d.value)}{on ? ' · applied' : ''}</div></div></button>
   }
-  const ticketCats = [{ id: 'all', name: 'All items' }, ...pages.map((p) => ({ id: 'pg:' + p.id, name: p.name, page: true })), ...db.categories, { id: 'discounts', name: 'Discounts' }]
+  const discountTap = (d) => { const on = ticket.discountIds.includes(d.id); if (!on && !ticket.lines.some((l) => l.qty > 0)) { toast('Add the items first, then the discount'); return } toggleTicketDiscount(d.id) }
+  const browseCats = [{ id: 'all', name: 'All items' }, ...db.categories, { id: 'discounts', name: 'Discounts' }]
   const lowCount = (it) => it.trackStock && it.stock <= lowLevel(it, storeId)
   const priceText = (it) => (it.hasVariants ? (() => { const ps = kidsOf(it.id).map((v) => v.price).filter((x) => x != null); return ps.length ? (Math.min(...ps) === Math.max(...ps) ? m(ps[0]) : 'from ' + m(Math.min(...ps))) : '' })() : it.price == null ? 'Variable' : m(it.price)) + (it.soldBy === 'weight' ? '/kg' : '')
   const itemTile = (it, key, onTap) => (
-    <button key={key} className="tile" aria-label={`${it.name}, ${priceText(it)}`} onClick={onTap || (() => tapItem(it))}>
+    <button key={key} className="tile" style={{ '--c': it.color || catMap[it.categoryId]?.color || '#9e9e9e' }} aria-label={`${it.name}, ${priceText(it)}`} onClick={onTap || (() => tapItem(it))}>
       <TileArt item={it} color={it.color || catMap[it.categoryId]?.color || '#9e9e9e'} />
       {it.trackStock && !it.hasVariants && <span className={'stockpill' + (lowCount(it) ? ' low' : '')}>{it.stock}</span>}
       {isBundle(it) && <span className="stockpill">{bundleAvail(db, it, storeId) ?? '∞'} sets</span>}
       {it.hasVariants && <span className="stockpill">{kidsOf(it.id).length} options</span>}
       {promoOf(it) && <span className="promopill">{promoOf(it).multi ? promoOf(it).label : 'PROMO ' + m(promoOf(it).price)}</span>}
-      {(it.units || []).some((u) => u.price != null && u.price !== '') && <span className="unitpill">CTN</span>}
+      {(it.units || []).some((u) => u.price != null && u.price !== '') && <span className="unitpill">PACKS</span>}
       <div className="meta"><div className="n">{it.name}</div><div className="p">{priceText(it)}</div></div>
     </button>
   )
@@ -263,63 +282,86 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
         <button className="iconbtn" onClick={openDrawer} aria-label="Menu"><Menu size={24} /></button>
         {searching ? (
           <>
-            <input autoFocus className="search" placeholder="Search name, SKU or scan barcode…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onSearchKey} />
-            <button className="iconbtn" aria-label="Close search" onClick={() => { setSearching(false); setQ('') }}><X size={22} /></button>
+            <input autoFocus={searching === 'type'} className="search" placeholder="Search name, SKU or scan barcode…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onSearchKey} onFocus={() => setSearching('type')} />
+            <button className="iconbtn" aria-label="Close search" title="Back to the shelves" onClick={closeSearch}><X size={22} /></button>
           </>
-        ) : (
-          <>
-            <div className="title">Sales</div>
-            <button className="iconbtn" onClick={() => setSearching(true)} aria-label="Search"><Search size={22} /></button>
-            <button className="iconbtn" onClick={() => setModal({ type: 'scan' })} aria-label="Scan"><ScanBarcode size={22} /></button>
-          </>
-        )}
+        ) : <div className="title">Sales</div>}
         <div className="hide-sm" style={{ width: 380 - 120 }} />
       </div>
       <div className="pos">
         <div className="pos-left">
-          {!q && (
-            <div className="cattabs">
-              {ticketCats.map((c) => (
-                <button key={c.id} className={(cat === c.id ? 'on' : '') + (c.page ? ' pagetab' : '')} onClick={() => { setCat(c.id); setSelSlot(null); if (!c.page) setEditPg(false) }}>{c.page && '★ '}{c.name}</button>
-              ))}
-              {canLayout && (page ? !editPg && <button className="pagetab" aria-label="Arrange this page" onClick={() => { setEditPg(true); setSelSlot(null) }} title="Arrange this page"><Pencil size={14} /></button>
-                : <button className="pagetab" onClick={() => setModal({ type: 'newpage' })} title="Make a page of favourite items"><Plus size={14} /> Page</button>)}
-            </div>
-          )}
-          {page && editPg && !q && (
-            <div className="page-edit">
-              <input className="input caps" style={{ width: 170, borderColor: page.name.trim() ? undefined : 'var(--danger)' }} aria-label="Page name" placeholder="Page name" value={page.name} onChange={(e) => editPage(page.id, (p) => { p.name = e.target.value.toUpperCase() })} />
-              <select className="input" style={{ width: 'auto' }} value={page.storeId || ''} onChange={(e) => editPage(page.id, (p) => { p.storeId = e.target.value || null })}><option value="">All shops</option>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name} only</option>)}</select>
-              <button className="btn sm" title="Move left" aria-label="Move page left" onClick={() => setDb((d) => { const list = pagesFor(d, storeId); const k = list.findIndex((x) => x.id === page.id); if (k > 0) { const a = d.salePages.find((x) => x.id === list[k].id), b = d.salePages.find((x) => x.id === list[k - 1].id); const o = a.order || 0; a.order = b.order || 0; b.order = o; if (a.order === b.order) a.order -= 1 } return d })}><ChevronLeft size={14} /></button>
-              <button className="btn sm" title="Move right" aria-label="Move page right" onClick={() => setDb((d) => { const list = pagesFor(d, storeId); const k = list.findIndex((x) => x.id === page.id); if (k < list.length - 1) { const a = d.salePages.find((x) => x.id === list[k].id), b = d.salePages.find((x) => x.id === list[k + 1].id); const o = a.order || 0; a.order = b.order || 0; b.order = o; if (a.order === b.order) a.order += 1 } return d })}><ChevronRight size={14} /></button>
-              <button className="btn sm danger" onClick={async () => { if (await askConfirm(`Delete page ${page.name}? Items themselves are not deleted.`)) { setDb((d) => { d.salePages = d.salePages.filter((x) => x.id !== page.id); return d }); setCat('all'); setEditPg(false) } }}><Trash2 size={14} />Page</button>
-              <span className="grow small muted">{selSlot != null ? 'Tap another square to move it there' : 'Tap + to add · tap a tile, then another square, to move it'}</span>
-              {selSlot != null && <button className="btn sm" onClick={() => { editPage(page.id, (p) => { p.tiles = { ...p.tiles }; delete p.tiles[selSlot] }); setSelSlot(null) }}><X size={14} />Remove tile</button>}
-              <button className="btn sm primary" onClick={doneEditing}><Check size={14} />Done</button>
-            </div>
-          )}
-          <div className={'pos-grid' + (itemLayout === 'list' && !page && cat !== 'discounts' ? ' as-list' : '')}>
-            {page && !q ? (() => {
-              const filled = Object.keys(page.tiles || {}).map(Number)
-              const n = editPg ? SLOTS : (filled.length ? Math.max(...filled) + 1 : 0)
-              if (!n) return <div className="empty" style={{ gridColumn: '1/-1' }}><Layers size={36} />This page is empty{canLayout ? ' — tap the pencil to add items' : ''}</div>
-              return Array.from({ length: n }, (_, i) => {
-                const t = page.tiles?.[i]
-                const el = t ? pageTile(t, i) : editPg ? <button key={i} className="tile slot-empty" onClick={() => slotTap(i)}><Plus size={26} /></button> : <div key={i} className="tile slot-blank" />
-                return editPg && selSlot === i ? <div key={i} className="slot-sel">{el}</div> : el
-              })
-            })() : cat === 'discounts' && !q ? (
-              !discounts.length ? <div className="empty" style={{ gridColumn: '1/-1' }}><Tag size={36} />No discounts yet{can(db, user, 'bo.items') ? ' — add them in Back Office → Discounts' : ''}</div> : discounts.map((d) => {
-                const on = ticket.discountIds.includes(d.id)
-                return (
-                  <button key={d.id} className="tile" aria-pressed={on} onClick={() => { if (!on && !ticket.lines.some((l) => l.qty > 0)) { toast('Add the items first, then the discount'); return } toggleTicketDiscount(d.id) }} style={on ? { outline: '3px solid var(--brand)' } : null}>
-                    <div className="swatch" style={{ background: '#5d6b79' }}><Tag size={34} /></div>
-                    <div className="meta"><div className="n">{d.name}</div><div className="p">{d.type === 'percent' ? d.value + '%' : m(d.value)}{on ? ' · applied' : ''}</div></div>
+          {searching ? (
+            <>
+              {!q && (
+                <div className="cattabs">
+                  {browseCats.map((c) => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{c.name}</button>)}
+                </div>
+              )}
+              <div className={'pos-grid' + (itemLayout === 'list' && (q || cat !== 'discounts') ? ' as-list' : '')}>
+                {cat === 'discounts' && !q ? (
+                  !discounts.length ? <div className="empty" style={{ gridColumn: '1/-1' }}><Tag size={36} />No discounts yet{can(db, user, 'bo.items') ? ' — add them in Back Office → Discounts' : ''}</div> : discounts.map((d) => {
+                    const on = ticket.discountIds.includes(d.id)
+                    return (
+                      <button key={d.id} className="tile" aria-pressed={on} onClick={() => discountTap(d)} style={on ? { outline: '3px solid var(--brand)' } : null}>
+                        <div className="swatch" style={{ background: '#5d6b79' }}><Tag size={34} /></div>
+                        <div className="meta"><div className="n">{d.name}</div><div className="p">{d.type === 'percent' ? d.value + '%' : m(d.value)}{on ? ' · applied' : ''}</div></div>
+                      </button>
+                    )
+                  })
+                ) : items.length ? items.map((it) => (itemLayout === 'list' ? itemRow(it) : itemTile(it, it.id))) : <div className="empty" style={{ gridColumn: '1/-1' }}><Search size={36} />{!db.items.length ? `No items yet${can(db, user, 'bo.items') ? ' — add them in Back Office → Item list' : ''}` : q ? `No items match "${q}"` : 'No items in this category'}</div>}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="shelfbar">
+                <div className="shelfpick">
+                  <button className="shelfname" aria-haspopup="menu" aria-expanded={shelfMenu} aria-label={'Shelf: ' + (shelf ? shelf.name : 'none')} disabled={!shelves.length && !canLayout} onClick={() => setShelfMenu(!shelfMenu)}>
+                    <span className="nm">{shelf ? shelf.name : 'Shelves'}</span><ChevronDown size={18} />
                   </button>
-                )
-              })
-            ) : items.length ? items.map((it) => (itemLayout === 'list' ? itemRow(it) : itemTile(it, it.id))) : <div className="empty" style={{ gridColumn: '1/-1' }}><Search size={36} />{!db.items.length ? `No items yet${can(db, user, 'bo.items') ? ' — add them in Back Office → Item list' : ''}` : q ? `No items match "${q}"` : 'No items in this category'}</div>}
-          </div>
+                  {shelfMenu && (
+                    <>
+                      <div className="shelfmenu-back" onClick={() => setShelfMenu(false)} />
+                      <div className="shelfmenu card" role="menu">
+                        {shelves.map((p) => <button key={p.id} role="menuitem" className={p.id === shelf?.id ? 'on' : ''} onClick={() => { setShelfId(p.id); setShelfMenu(false); setEditing(false); setSelSlot(null) }}><span className="grow">{p.name}</span>{p.storeId && <span className="muted small">this shop only</span>}</button>)}
+                        {canLayout && <button role="menuitem" className="add" onClick={() => { setShelfMenu(false); setModal({ type: 'newpage' }) }}><Plus size={16} /> New shelf</button>}
+                      </div>
+                    </>
+                  )}
+                </div>
+                {canLayout && shelf && !editing && <button className="iconbtn" aria-label="Edit shelf" title="Edit shelf" onClick={() => { setEditing(true); setSelSlot(null) }}><Pencil size={18} /></button>}
+                <span className="sep" />
+                <button className="iconbtn" onClick={() => setModal({ type: 'scan' })} aria-label="Scan" title="Scan a barcode with the camera"><ScanBarcode size={22} /></button>
+                <button className="iconbtn search-btn" onClick={() => openSearch('all', true)} aria-label="Search" title="Find any item, category or discount"><Search size={22} /></button>
+              </div>
+              {shelf && editing && (
+                <div className="page-edit">
+                  <button className="btn sm" onClick={() => setModal({ type: 'shelfset' })}><Settings2 size={14} />Shelf settings</button>
+                  {selSlot != null && <button className="btn sm" onClick={() => { editShelf(shelf.id, (p) => { p.tiles = { ...p.tiles }; delete p.tiles[selSlot] }); setSelSlot(null) }}><X size={14} />Remove tile</button>}
+                  <span className="grow" />
+                  <button className="btn sm primary" onClick={doneEditing}><Check size={14} />Done</button>
+                  <span className="small muted hint">{selSlot != null ? 'Tap another square to move the tile there' : 'Tap + to add · tap a tile, then another square, to move it'}</span>
+                </div>
+              )}
+              <div className="shelf-area" ref={shelfBox}>
+                {shelf && (editing || Object.keys(shelf.tiles || {}).length) ? (
+                  <div className={'shelf' + (editing ? ' editing' : '')} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
+                    {Array.from({ length: cols * rows }, (_, i) => {
+                      const t = shelf.tiles?.[i]
+                      const el = t ? shelfTile(t, i) : editing ? <button key={i} className="tile slot-empty" aria-label="Empty square" onClick={() => slotTap(i)}><Plus size={22} /></button> : <div key={i} className="tile slot-blank" />
+                      return editing && selSlot === i ? <div key={i} className="slot-sel">{el}</div> : el
+                    })}
+                  </div>
+                ) : (
+                  <div className="shelf-empty">
+                    {shelf ? <p>{canLayout ? 'Put your most sold items on this shelf for fast access.' : 'This shelf is empty.'}</p>
+                      : <p>{canLayout ? 'Add a shelf with your most sold items for fast access.' : 'No shelves yet.'}</p>}
+                    {canLayout ? (shelf ? <button className="btn primary big" onClick={() => { setEditing(true); setSelSlot(null) }}>EDIT SHELF</button> : <button className="btn primary big" onClick={() => setModal({ type: 'newpage' })}>ADD A SHELF</button>) : null}
+                    <p className="small muted">Use search to find any item, or scan a barcode.</p>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         <aside className={'ticket' + (mobileTicket ? ' open' : '')}>
@@ -450,7 +492,22 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
         </Modal>
       )}
       {modal?.type === 'customer' && <CustomerModal db={db} setDb={setDb} ticket={ticket} setTicket={setTicket} user={user} storeId={storeId} applyLevel={applyLevel} onClose={() => setModal(null)} />}
-      {modal?.type === 'tilepick' && page && <TilePicker db={db} items={shopItems} onClose={() => setModal(null)} onPick={(t) => { editPage(page.id, (p) => { p.tiles = { ...(p.tiles || {}), [modal.slot]: t } }); setModal(null) }} />}
+      {modal?.type === 'shelfset' && shelf && (
+        <Modal title="Shelf settings" onClose={() => { if (!shelf.name.trim()) editShelf(shelf.id, (p) => { p.name = 'FAVOURITES' }); setModal(null) }} footer={<button className="btn primary" onClick={() => { if (!shelf.name.trim()) editShelf(shelf.id, (p) => { p.name = 'FAVOURITES' }); setModal(null) }}>DONE</button>}>
+          <Field label="Shelf name"><input className="input caps" style={{ borderColor: shelf.name.trim() ? undefined : 'var(--danger)' }} placeholder="Shelf name" value={shelf.name} onChange={(e) => editShelf(shelf.id, (p) => { p.name = e.target.value.toUpperCase() })} /></Field>
+          <Field label="Show at"><select className="input" value={shelf.storeId || ''} onChange={(e) => editShelf(shelf.id, (p) => { p.storeId = e.target.value || null })}><option value="">All shops</option>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name} only</option>)}</select></Field>
+          <div className="field"><label>Size — the shelf always fills the screen</label>
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+              <span className="stepper"><Columns3 size={15} /> Across<button className="btn sm" aria-label="Fewer columns" disabled={cols <= MIN_COLS} onClick={() => resize(-1, 0)}><Minus size={14} /></button><b className="tnum">{cols}</b><button className="btn sm" aria-label="More columns" disabled={cols >= MAX_COLS} onClick={() => resize(1, 0)}><Plus size={14} /></button></span>
+              <span className="stepper"><Rows3 size={15} /> Down<button className="btn sm" aria-label="Fewer rows" disabled={rows <= MIN_ROWS} onClick={() => resize(0, -1)}><Minus size={14} /></button><b className="tnum">{rows}</b><button className="btn sm" aria-label="More rows" disabled={rows >= MAX_ROWS} onClick={() => resize(0, 1)}><Plus size={14} /></button></span>
+            </div>
+            <div className="small muted" style={{ marginTop: 4 }}>{cols * rows} squares. Every till shows the same {cols} × {rows} grid, stretched to its screen.</div>
+          </div>
+          {shelves.length > 1 && <div className="field"><label>Place in the shelf list</label><div className="row" style={{ gap: 8 }}><button className="btn sm" aria-label="Move shelf up the list" disabled={shelves[0]?.id === shelf.id} onClick={() => moveShelf(-1)}><ChevronUp size={14} />Up</button><button className="btn sm" aria-label="Move shelf down the list" disabled={shelves[shelves.length - 1]?.id === shelf.id} onClick={() => moveShelf(1)}><ChevronDown size={14} />Down</button><span className="small muted">{shelves.findIndex((x) => x.id === shelf.id) + 1} of {shelves.length}</span></div></div>}
+          <button className="btn danger" style={{ marginTop: 6 }} onClick={async () => { if (await askConfirm(`Delete shelf ${shelf.name}? Items themselves are not deleted.`, { ok: 'Delete shelf' })) { setDb((d) => { d.salePages = d.salePages.filter((x) => x.id !== shelf.id); return d }); setModal(null); setEditing(false); setSelSlot(null) } }}><Trash2 size={14} />Delete this shelf</button>
+        </Modal>
+      )}
+      {modal?.type === 'tilepick' && shelf && <TilePicker db={db} items={shopItems} onClose={() => setModal(null)} onPick={(t) => { editShelf(shelf.id, (p) => { p.tiles = { ...(p.tiles || {}), [modal.slot]: t } }); setModal(null) }} />}
       {modal?.type === 'history' && <Modal wide title={`Ticket history${ticket.name ? ' — ' + ticket.name : ''}`} onClose={() => setModal(null)}><TicketHistory db={db} log={ticket.log} /></Modal>}
       {modal?.type === 'level' && (
         <Modal title="Price level for this ticket" onClose={() => setModal(null)}>
@@ -458,7 +515,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
           <div className="muted small" style={{ marginTop: 8 }}>Items without a price for the level keep their normal price.</div>
         </Modal>
       )}
-      {modal?.type === 'newpage' && <NamePrompt title="New favourites page" label="Page name" placeholder="e.g. DRINKS, CIGARETTES" onClose={() => setModal(null)} onOk={(n) => { setModal(null); newPage(n) }} />}
+      {modal?.type === 'newpage' && <NamePrompt title="New shelf" label="Shelf name" placeholder="e.g. FAVOURITES, DRINKS, CIGARETTES" onClose={() => setModal(null)} onOk={(n) => { setModal(null); newShelf(n) }} />}
       {modal?.type === 'save' && <SaveTicketModal s={s} initial={ticket.name} initialComment={ticket.comment} onClose={() => setModal(null)} onSave={saveTicket} />}
       {modal?.type === 'open' && <OpenTicketsModal db={db} setDb={setDb} user={user} storeId={storeId} tickets={myTickets} currentId={ticket.openId} onOpen={openTicket} onClose={() => setModal(null)} />}
       {modal?.type === 'edit' && <SaveTicketModal s={s} title="Edit ticket" initial={ticket.name} initialComment={ticket.comment} hidePredefined onClose={() => setModal(null)} onSave={(name, comment) => { setTicket((t) => withLog({ ...t, name, comment }, user, { type: 'edit', name, comment })); setModal(null) }} />}

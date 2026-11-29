@@ -69,7 +69,7 @@ export const POS_PERMS = [
   ['vouchers', 'Sell gift vouchers'],
   ['priceLevels', 'Choose a price level (e.g. wholesale) on a ticket'],
   ['training', 'Turn on training mode'],
-  ['layout', 'Arrange the sales screen pages'],
+  ['layout', 'Arrange the shelves on the sales screen'],
 ]
 export const BO_PERMS = [
   ['reports', 'View sales reports'],

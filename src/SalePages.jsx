@@ -1,12 +1,41 @@
-// Sales screen pages: the owner arranges favourite tiles (items, categories,
-// discounts) on named pages. Pages sync to every POS (all shops or one shop).
+// Sales screen shelves: the owner arranges favourite tiles (items, categories,
+// discounts) on named shelves. Shelves sync to every POS (all shops or one shop).
 import { useState } from 'react'
 import { Search, Tag, Layers, Package } from 'lucide-react'
 import { Modal } from './ui'
 import { money } from './lib'
 import { codesOf } from './extras'
 
-export const SLOTS = 30
+// Shelves: the sales screen's front page. Each shelf is a cols × rows grid
+// that is stretched to fill the screen; tiles are keyed by square number
+// (row * cols + column).
+export const MIN_COLS = 2, MAX_COLS = 8, MIN_ROWS = 2, MAX_ROWS = 10
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
+// shelves made before shelves had a size: 4 across, enough rows for their tiles
+export function shelfSize(p) {
+  if (p?.cols && p?.rows) return { cols: p.cols, rows: p.rows }
+  const used = Object.keys(p?.tiles || {}).map(Number).filter((n) => n >= 0)
+  const cols = 4
+  return { cols, rows: clamp(used.length ? Math.ceil((Math.max(...used) + 1) / cols) : 5, 5, MAX_ROWS) }
+}
+// a good size for a new shelf on this screen (squares of about 120 × 130 px)
+export function sizeFor(box) {
+  const w = box?.width || 360, h = box?.height || 560
+  return { cols: clamp(Math.round(w / 120), 3, MAX_COLS), rows: clamp(Math.round(h / 130), 3, MAX_ROWS) }
+}
+// change a shelf's size: tiles keep their row and column; tiles that fall off
+// move to the first free squares. null = not enough squares for every tile.
+export function resizeTiles(tiles = {}, from, to) {
+  const out = {}, homeless = []
+  for (const [k, t] of Object.entries(tiles)) {
+    const i = Number(k), r = Math.floor(i / from.cols), c = i % from.cols
+    if (r < to.rows && c < to.cols) out[r * to.cols + c] = t
+    else homeless.push([i, t])
+  }
+  homeless.sort((a, b) => a[0] - b[0])
+  for (let i = 0; homeless.length && i < to.cols * to.rows; i++) if (!out[i]) out[i] = homeless.shift()[1]
+  return homeless.length ? null : out
+}
 export const pagesFor = (db, storeId) => (db.salePages || []).filter((p) => !p.storeId || p.storeId === storeId).sort((a, b) => (a.order || 0) - (b.order || 0))
 
 const LAYOUT = 'sinimart-item-layout', TAB = 'sinimart-pos-tab'
