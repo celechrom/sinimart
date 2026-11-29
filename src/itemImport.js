@@ -4,8 +4,9 @@
 //   rows imported with something worth knowing are listed too (notes).
 // - Stock is taken as it is in the file, negative included (Loyverse shops often sell before receiving).
 // - Loyverse "options" that are pack sizes of one product (e.g. CHOKI CHOKI: 1 PCS / 1 BUNGKUS / 1 PKT)
-//   become ONE item counted in its smallest unit, with the packs as sellable units: selling 1 PKT takes
-//   72 PCS off the same stock. The owner confirms how many pieces are in each pack in the import check.
+//   become ONE item with the packs as sellable units, all sold from the same stock. The owner chooses
+//   which size the stock is counted in (any size — the app doesn't assume which is smallest or biggest)
+//   and how much every other size holds, in the import check.
 import { r2, uid, TILE_COLORS } from './lib'
 import { nameCase, stockOf, setStock } from './model'
 import { parseCodes, levelsOf } from './extras'
@@ -65,12 +66,11 @@ const yes = (v, def) => (v === undefined || v === '' ? def : /^(y|yes|true|1|ya)
 const isVar = (v) => /^(variable|var|open|ubah)$/i.test(String(v || '').trim())
 const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 // "1 PCS" → { n: 1, word: 'PCS' }; "3 BIJI" → 3 BIJI; "1 PKT 5S" / "1 PKT 5PCS" → inner 5; "1" → n 1
-const SMALL = /^(PCS|PC|PCE|BIJI|KT|UNIT|UNITS|EACH|BATANG|KEPING|PIECE|PIECES|SACHET|PACKET\s*KECIL)$/i
 export function parseOption(v) {
   const s = String(v || '').trim().toUpperCase()
-  const m = s.match(/^(\d+(?:\.\d+)?)\s*([A-Z][A-Z.]*)?(?:\s+(\d+)\s*(?:S|PCS|PC|BIJI)?)?$/)
-  if (!m) return { label: s, n: null, word: null, inner: null }
-  return { label: s, n: Number(m[1]), word: m[2] || null, inner: m[3] ? Number(m[3]) : null }
+  const m = s.match(/^(\d+(?:\.\d+)?)\s*([A-Z][A-Z.]*)?(?:\s+(\d+)\s*([A-Z]+)?)?$/)
+  if (!m) return { label: s, n: null, word: null, inner: null, innerWord: null }
+  return { label: s, n: Number(m[1]), word: m[2] || null, inner: m[3] ? Number(m[3]) : null, innerWord: m[4] || null }
 }
 // name shown for a pack: "1 BUNGKUS" → "BUNGKUS", "3 PCS" stays "3 PCS"
 const packName = (o) => (o.n === 1 && o.word ? o.word : o.label)
@@ -82,8 +82,8 @@ function reader(rows) {
   return { h, data, map, shopCol }
 }
 
-// Groups of rows that are options of one Loyverse item (same Handle), with a first guess of
-// how many of the smallest unit each option holds. Used by the import check to ask the owner.
+// Groups of rows that are options of one Loyverse item (same Handle). The owner picks the size the stock
+// is counted in; nothing is guessed about which size is smallest or biggest.
 export function packGroups(db, rows) {
   const { data, map } = reader(rows)
   if (map.handle === undefined || map.variant === undefined) return []
@@ -101,34 +101,45 @@ export function packGroups(db, rows) {
   const out = []
   for (const x of groups.values()) {
     if (x.options.length < 2) continue
-    // the smallest unit: a word like PCS/BIJI from the options, else the cheapest option
-    const words = x.options.map((o) => o.word).filter(Boolean)
-    const base = words.find((w) => SMALL.test(w)) || x.options.slice().sort((a, b) => (parseNum(a.price) ?? 1e9) - (parseNum(b.price) ?? 1e9))[0].word || x.options[0].label
+    // re-import: what the owner set up before (stock unit and pack sizes on the item)
     const existing = db.items.find((i) => i.id === x.handle && i.units?.length)
-    const guess = {}
-    for (const o of x.options) {
-      const known = existing && (o.word === existing.unitName && o.n === 1 ? 1 : existing.units.find((u) => u.name === packName(o))?.qty)
-      if (known) guess[o.value] = { n: known, of: '' }
-      else if (o.word === base && o.n) guess[o.value] = { n: o.n, of: '' }
-      else if (!o.word && o.n && x.options.some((p) => p.word === base)) guess[o.value] = { n: o.n, of: '' }
-      else if (o.inner) guess[o.value] = { n: o.inner, of: '' }
-      else guess[o.value] = { n: '', of: '' }
+    const answers = { base: '' }
+    if (existing) {
+      const b = x.options.find((o) => packName(o) === existing.unitName)
+      if (b) {
+        answers.base = b.value
+        for (const o of x.options) { const u = existing.units.find((u0) => u0.name === packName(o)); if (u) answers[o.value] = { n: u.qty, of: '' } }
+      }
     }
-    out.push({ ...x, base, guess })
+    out.push({ ...x, answers })
   }
   return out
 }
-// pieces in each option from the owner's answers ("1 PKT = 12 × 1 BUNGKUS"); null when something is missing
-export function packFactors(group, answers) {
-  const a = answers || group.guess
-  const res = {}
+// When the owner has chosen the stock unit, sizes that are plain arithmetic on it are filled in:
+// counting in "1 PCS" → "3 PCS" holds 3, "1 PKT 5PCS" holds 5. Nothing else is assumed.
+export function sureSizes(group, base) {
+  const b = group.options.find((o) => o.value === base)
+  const out = {}
+  if (!b || b.n == null) return out
+  for (const o of group.options) {
+    if (o.value === base) continue
+    if (b.word && o.word === b.word && o.n) out[o.value] = r2(o.n / b.n)
+    else if (b.word && o.inner && (o.innerWord === b.word || (o.innerWord === 'S' && b.n === 1))) out[o.value] = r2(o.inner / b.n)
+    else if (!o.word && !b.word && o.n) out[o.value] = r2(o.n / b.n)
+  }
+  return out
+}
+// how many stock units each size holds, from the owner's answers; null while something is missing
+export function packFactors(group, a) {
+  if (!a?.base || !group.options.some((o) => o.value === a.base)) return null
+  const res = { [a.base]: 1 }
   const f = (v, seen = new Set()) => {
     if (res[v] !== undefined) return res[v]
     const x = a[v]; const n = Number(x?.n)
     if (!x || !(n > 0) || seen.has(v)) return null
     seen.add(v)
-    const r = x.of ? (f(x.of, seen) == null ? null : n * f(x.of, seen)) : n
-    res[v] = r == null ? null : r2(r)
+    const ref = x.of && x.of !== v ? f(x.of, seen) : 1
+    res[v] = ref == null ? null : r2(n * ref * 10000) / 10000
     return res[v]
   }
   for (const o of group.options) if (f(o.value) == null) return null
@@ -223,12 +234,12 @@ export function runItemImport(d, rows, target, packs = {}) {
   // one item per pack group: stock in the smallest unit, every pack sold from it
   for (const [handle, recs] of Object.entries(groupRows)) {
     const cfg = packs[handle], f = (rec) => cfg.factors[rec.vals[0]]
-    const one = recs.find((x) => f(x) === 1)
+    const one = recs.find((x) => x.vals[0] === cfg.base)
     const first = recs[0]
     let it = byId.get(handle)
     const baseCost = one?.cost ?? (first.cost != null ? first.cost / f(first) : undefined)
     const patch = { name: nameCase(d, first.baseName), categoryId: category(first.cn) ?? it?.categoryId ?? null, sku: one?.sku || first.sku || it?.sku || '', barcode: one?.bc || '',
-      price: one ? (one.price == null ? null : r2(one.price)) : null, cost: baseCost !== undefined ? r2(baseCost * 10000) / 10000 : it?.cost ?? 0, unitName: cfg.base,
+      price: one ? (one.price == null ? null : r2(one.price)) : null, cost: baseCost !== undefined ? r2(baseCost * 10000) / 10000 : it?.cost ?? 0, unitName: packName(parseOption(cfg.base)),
       soldBy: 'each', trackStock: yes(first.gt, true), lowStock: parseNum(first.low) ?? it?.lowStock ?? 5, available: recs.some((x) => x.available), ageCheck: yes(first.age, it?.ageCheck ?? false),
       units: recs.filter((x) => x !== one).map((x) => ({ id: `${handle}~${slug(x.vals.join('-'))}`, name: packName(parseOption(x.vals[0])), qty: f(x), price: x.price == null ? '' : r2(x.price), cost: x.cost != null ? r2(x.cost) : '', barcode: x.bc || '',
         ...(Object.keys(x.shopPrice).some((s) => x.shopPrice[s] !== x.price) ? { priceBy: Object.fromEntries(Object.entries(x.shopPrice).filter(([, v]) => v !== x.price)) } : {}) })) }

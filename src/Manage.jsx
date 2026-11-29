@@ -11,7 +11,7 @@ import { CloudSync } from './Cloud'
 import { hashPin, hasPin, pinInUse, WEAK_PINS } from './pins'
 import { DeviceSettings } from './Devices'
 import { DuitNowCard, PriceLevelsCard, AlertsCard, PosOptionsCard } from './Setup'
-import { mapHeaders, previewItemImport, importItemRows, warningGroups, packGroups, packFactors } from './itemImport'
+import { mapHeaders, previewItemImport, importItemRows, warningGroups, packGroups, packFactors, sureSizes } from './itemImport'
 
 const Toolbar = ({ children }) => <div className="toolbar">{children}</div>
 const SearchBox = ({ value, onChange, ph = 'Search' }) => (
@@ -34,38 +34,50 @@ export function ItemThumb({ db, item, size = 32 }) {
 
 export { mapHeaders, parseNum, runItemImport, previewItemImport, importItemRows } from './itemImport'
 
-// Pack sizes of one product (Loyverse options like 1 PCS / 1 BUNGKUS / 1 PKT): asked once in the import check.
-// "1 PKT = 12 × 1 BUNGKUS" and "1 BUNGKUS = 6 PCS" → selling 1 PKT takes 72 PCS off the same stock.
+// Pack sizes of one product (Loyverse options like 1 PCS / 1 BUNGKUS / 1 PKT), asked once in the import check.
+// The owner chooses the size the stock is counted in — any size — and what each other size holds,
+// counted in any other size: e.g. stock in 1 PCS, 1 BUNGKUS = 6 × 1 PCS, 1 PKT = 12 × 1 BUNGKUS.
 function PackSizes({ preview, onChange }) {
   const { groups, answers: draft } = preview
   const setDraft = onChange
   const set = (h, v, patch) => setDraft({ ...draft, [h]: { ...draft[h], [v]: { ...(draft[h]?.[v] || {}), ...patch } } })
-  const setG = (h, patch) => setDraft({ ...draft, [h]: { ...draft[h], ...patch } })
+  const setBase = (g, base) => {
+    const a = { ...draft[g.handle], base }
+    const sure = sureSizes(g, base)
+    for (const o of g.options) if (o.value !== base && !(Number(a[o.value]?.n) > 0) && sure[o.value]) a[o.value] = { n: sure[o.value], of: '' }
+    setDraft({ ...draft, [g.handle]: a })
+  }
   const done = groups.filter((g) => draft[g.handle]?.on !== false && packFactors(g, draft[g.handle])).length
   return (
     <div className="pay-card packs">
       <div className="row"><b className="grow">Pack sizes — {groups.length} items sold in more than one size</b><span className="small muted">{done} ready</span></div>
-      <div className="small muted" style={{ margin: '4px 0 8px' }}>Each becomes ONE item counted in its smallest unit; selling a pack takes all its pieces off the same stock. Fill in what each size holds (e.g. 1 PKT = 12 × 1 BUNGKUS). Items you leave unfinished are imported as separate items.</div>
+      <div className="small muted" style={{ margin: '4px 0 8px' }}>Each becomes ONE item: every size is sold from the same stock. Choose the size the stock is counted in, then what each other size holds. Items you leave unfinished are imported as separate items, each with its own stock.</div>
       {groups.map((g) => {
         const a = draft[g.handle] || {}
         const f = packFactors(g, a)
+        const unitOf = (v) => g.options.find((o) => o.value === v)?.label || ''
         return (
           <div key={g.handle} className="pack-group">
-            <div className="row"><label className="check grow" style={{ margin: 0 }}><input type="checkbox" checked={a.on !== false} onChange={(e) => setG(g.handle, { on: e.target.checked })} /><b>{g.name}</b></label>
-              <span className="small muted">count in</span><input className="input" aria-label={'Smallest unit of ' + g.name} style={{ width: 80, padding: 6 }} value={a.base ?? g.base} onChange={(e) => setG(g.handle, { base: e.target.value.toUpperCase() })} />
-              {a.on !== false && <span className={'badge ' + (f ? 'green' : 'amber')}>{f ? 'ready' : 'fill in'}</span>}</div>
-            {a.on !== false && g.options.map((o) => (
-              <div key={o.value} className="row small pack-row">
-                <span style={{ minWidth: 92 }}><b>{o.label}</b> <span className="muted">{o.price ? 'RM ' + o.price : ''}</span></span>
-                <span>=</span>
-                <input className="input" type="number" min="1" step="any" inputMode="decimal" aria-label={`${g.name} ${o.label} holds`} style={{ width: 74, padding: 6 }} value={a[o.value]?.n ?? ''} onChange={(e) => set(g.handle, o.value, { n: e.target.value })} />
-                <select className="input" style={{ width: 'auto', padding: 6 }} aria-label="counted in" value={a[o.value]?.of || ''} onChange={(e) => set(g.handle, o.value, { of: e.target.value })}>
-                  <option value="">{a.base ?? g.base}</option>
-                  {g.options.filter((p) => p.value !== o.value).map((p) => <option key={p.value} value={p.value}>× {p.label}</option>)}
-                </select>
-                {f && <span className="muted">= {f[o.value]} {a.base ?? g.base}</span>}
-              </div>
-            ))}
+            <div className="row" style={{ flexWrap: 'wrap' }}><label className="check grow" style={{ margin: 0 }}><input type="checkbox" checked={a.on !== false} onChange={(e) => setDraft({ ...draft, [g.handle]: { ...a, on: e.target.checked } })} /><b>{g.name}</b></label>
+              {a.on !== false && <span className={'badge ' + (f ? 'green' : 'amber')}>{f ? 'ready' : a.base ? 'fill in' : 'choose the stock unit'}</span>}</div>
+            {a.on !== false && <>
+              <div className="row small pack-row"><span>Stock counted in</span>
+                <select className="input" aria-label={'Stock unit of ' + g.name} value={a.base || ''} onChange={(e) => setBase(g, e.target.value)}>
+                  <option value="">— choose —</option>{g.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select></div>
+              {a.base && g.options.filter((o) => o.value !== a.base).map((o) => (
+                <div key={o.value} className="row small pack-row">
+                  <span style={{ minWidth: 92 }}><b>{o.label}</b> <span className="muted">{o.price ? 'RM ' + o.price : ''}</span></span>
+                  <span>=</span>
+                  <input className="input" type="number" min="0" step="any" inputMode="decimal" aria-label={`${g.name} ${o.label} holds`} value={a[o.value]?.n ?? ''} onChange={(e) => set(g.handle, o.value, { n: e.target.value })} />
+                  <select className="input" aria-label="counted in" value={a[o.value]?.of || ''} onChange={(e) => set(g.handle, o.value, { of: e.target.value })}>
+                    <option value="">× {unitOf(a.base)}</option>
+                    {g.options.filter((p) => p.value !== o.value && p.value !== a.base).map((p) => <option key={p.value} value={p.value}>× {p.label}</option>)}
+                  </select>
+                  {f && (a[o.value]?.of || '') !== '' && <span className="muted">= {f[o.value]} × {unitOf(a.base)}</span>}
+                </div>
+              ))}
+            </>}
           </div>
         )
       })}
@@ -113,7 +125,7 @@ export function Items({ db, setDb, user }) {
   // every import is shown first: what will be added/updated, which rows are skipped and why, which shop gets the stock
   const [preview, setPreview] = useState(null)
   const recheck = useRef(null)
-  const packsOf = (groups, answers) => Object.fromEntries(groups.map((g) => [g, packFactors(g, answers[g.handle])]).filter(([g, f]) => f && answers[g.handle]?.on !== false).map(([g, f]) => [g.handle, { base: answers[g.handle]?.base || g.base, factors: f }]))
+  const packsOf = (groups, answers) => Object.fromEntries(groups.map((g) => [g, packFactors(g, answers[g.handle])]).filter(([g, f]) => f && answers[g.handle]?.on !== false).map(([g, f]) => [g.handle, { base: answers[g.handle].base, factors: f }]))
   const runImport = ({ rows, target, groups, answers }) => {
     const res = importItemRows(db, setDb, rows, target, packsOf(groups, answers))
     if (res.error) return toast(res.error)
@@ -122,7 +134,7 @@ export function Items({ db, setDb, user }) {
   const importRows = (rows) => {
     const target = storeId === ALL ? db.stores[0].id : storeId
     const groups = packGroups(db, rows)
-    const answers = Object.fromEntries(groups.map((g) => [g.handle, { ...g.guess, base: g.base, on: true }]))
+    const answers = Object.fromEntries(groups.map((g) => [g.handle, { ...g.answers, on: true }]))
     const res = previewItemImport(db, rows, target, packsOf(groups, answers))
     if (res.error) return toast(res.error)
     setPreview({ rows, target, res, groups, answers })
@@ -145,7 +157,7 @@ export function Items({ db, setDb, user }) {
         priceBy: Object.fromEntries(Object.entries(x.priceBy || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, r2(Number(v))])),
         lowBy: Object.fromEntries(Object.entries(x.lowBy || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, Number(v)])),
         levelPrices: Object.fromEntries(Object.entries(x.levelPrices || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, r2(Number(v))])),
-        units: (x.units || []).filter((u) => u.name && Number(u.qty) > 1).map((u) => ({ ...u, qty: Number(u.qty), price: num(u.price), cost: num(u.cost) })) })
+        units: (x.units || []).filter((u) => u.name && Number(u.qty) > 0).map((u) => ({ ...u, qty: Number(u.qty), price: num(u.price), cost: num(u.cost) })) })
       const history = (before, after) => {
         if (!before) return
         recordPrice(d, { itemId: after.id, field: 'price', old: before.price, value: after.price, by: user.id, source: 'Item edit' })
@@ -339,12 +351,12 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
               {f.trackStock && <td className="num"><input className="input rv-n" type="number" step="any" placeholder={String(f.lowStock)} value={f.lowBy[x.id] ?? ''} onChange={(e) => setF({ ...f, lowBy: { ...f.lowBy, [x.id]: e.target.value } })} /></td>}</tr>)}</tbody></table>
           <div className="muted small">Leave a shop's price or alert empty to use the normal one.</div>
         </Field>
-        <Field label="Cartons & packs (sell or buy in bigger units)">
-          <div className="row" style={{ marginBottom: 8 }}><span className="small muted">Base unit</span><input className="input caps" style={{ width: 100 }} value={f.unitName} onChange={(e) => setF({ ...f, unitName: nameCase(db, e.target.value) || 'PCS' })} /><span className="small muted">— stock is counted in this unit</span></div>
+        <Field label="Pack sizes (sold from the same stock)">
+          <div className="row" style={{ marginBottom: 8 }}><span className="small muted">Stock counted in</span><input className="input caps" style={{ width: 100 }} value={f.unitName} onChange={(e) => setF({ ...f, unitName: nameCase(db, e.target.value) || 'PCS' })} /><span className="small muted">— stock is counted in this unit</span></div>
           {f.units.length > 0 && <table className="tbl"><thead><tr><th>Unit</th><th className="num">{f.unitName} inside</th><th className="num">Selling price</th>{showCost && <th className="num">Purchase cost</th>}<th>Barcode</th><th /></tr></thead>
             <tbody>{f.units.map((u, k) => { const up = (p) => setF({ ...f, units: f.units.map((x, j) => (j === k ? { ...x, ...p } : x)) }); const each = Number(u.price) / (Number(u.qty) || 1); return (
               <tr key={u.id}><td><input className="input caps" style={{ width: 100 }} value={u.name} onChange={(e) => up({ name: nameCase(db, e.target.value) })} /></td>
-                <td className="num"><input className="input rv-n" type="number" min="2" step="1" value={u.qty} onChange={(e) => up({ qty: e.target.value })} /></td>
+                <td className="num"><input className="input rv-n" type="number" min="0" step="any" value={u.qty} onChange={(e) => up({ qty: e.target.value })} /></td>
                 <td className="num"><input className="input rv-n" style={{ width: 96 }} type="number" step="0.01" placeholder="not sold" value={u.price ?? ''} onChange={(e) => up({ price: e.target.value })} />{u.price !== '' && u.price != null && f.price ? <div className="small muted">{each.toFixed(2)}/{f.unitName} · {Math.round((1 - each / f.price) * 100)}% off</div> : null}</td>
                 {showCost && <td className="num"><input className="input rv-n" style={{ width: 96 }} type="number" step="0.01" placeholder={f.cost ? (f.cost * (Number(u.qty) || 1)).toFixed(2) : ''} value={u.cost ?? ''} onChange={(e) => up({ cost: e.target.value })} /></td>}
                 <td><div className="row" style={{ gap: 4 }}><input className="input" style={{ width: 140 }} value={u.barcode || ''} onChange={(e) => up({ barcode: e.target.value })} /><button className="btn sm" title="Generate" onClick={() => up({ barcode: genBarcode() })}>#</button></div></td>

@@ -99,7 +99,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       const t = t0.lines.length || t0.log?.length ? t0 : withLog(t0, user, { type: 'create' })
       const same = t.lines.find((l) => l.itemId === item.id && (l.unitId || null) === (unit?.id || null) && l.price === p && item.soldBy !== 'weight' && !(l.discountIds || []).length && !l.returnOf && (l.qty < 0) === ret)
       if (same) return withLog({ ...t, lines: t.lines.map((l) => (l === same ? { ...l, qty: r2(l.qty + qty * sign) } : l)) }, user, { type: ret ? 'return' : 'add', name: same.name, qty: qty * sign, price: p })
-      const line = { key: uid(), itemId: item.id, name: unit ? `${item.name} (${unit.name} ${uq})` : item.name, price: p, qty: qty * sign, discountIds: [], taxIds: item.taxIds || [], cost: r2((item.cost || 0) * uq), addedBy: user.id, addedAt: Date.now() }
+      const line = { key: uid(), itemId: item.id, name: unit ? `${item.name} (${unit.name}${uq > 1 && Number.isInteger(uq) ? ' ' + uq : ''})` : item.name, price: p, qty: qty * sign, discountIds: [], taxIds: item.taxIds || [], cost: r2((item.cost || 0) * uq), addedBy: user.id, addedAt: Date.now() }
       if (unit) Object.assign(line, { unitId: unit.id, unitName: unit.name, unitQty: uq })
       if (lp != null) Object.assign(line, { levelId: ticket.priceLevelId, levelName: level?.name })
       if (price != null && !unit) line.variable = true
@@ -410,7 +410,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
         <Modal title={modal.item.name} onClose={() => setModal(null)}>
           <div className="var-grid">{sellUnits(modal.item).map((u) => (
             <button key={u.id} className="var-btn" onClick={() => { setModal(null); if (u.id === 'base') { if (modal.item.price == null) setModal({ type: 'price', item: modal.item }); else addLine(modal.item) } else addLine(modal.item, 1, Number(u.price), u) }}>
-              <b>{u.name}{u.qty > 1 ? ` × ${u.qty}` : ''}</b><span>{u.price == null || u.price === '' ? 'Variable' : m(Number(u.price))}</span>
+              <b>{u.name}{u.qty !== 1 ? ` = ${u.qty} ${modal.item.unitName || 'PCS'}` : ''}</b><span>{u.price == null || u.price === '' ? 'Variable' : m(Number(u.price))}</span>
               {u.qty > 1 && modal.item.price ? <span className="small muted">{m(Number(u.price) / u.qty)} each · save {Math.max(0, Math.round((1 - Number(u.price) / (modal.item.price * u.qty)) * 100))}%</span> : null}
             </button>))}</div>
         </Modal>
