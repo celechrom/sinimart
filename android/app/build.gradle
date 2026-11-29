@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+
+def ks = System.getenv('KEYSTORE_PATH')
+android {
+  namespace 'my.sinimart.pos'
+  compileSdk 34
+  defaultConfig {
+    applicationId 'my.sinimart.pos'
+    minSdk 24
+    targetSdk 34
+    versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
+    versionName '1.0.' + (System.getenv('VERSION_CODE') ?: '0')
+  }
+  signingConfigs {
+    stable {
+      // keystore kept between CI builds so app updates install over the old version
+      storeFile file(ks ?: "${System.getProperty('user.home')}/.android/debug.keystore")
+      storePassword System.getenv('KEYSTORE_PASS') ?: 'android'
+      keyAlias System.getenv('KEY_ALIAS') ?: 'androiddebugkey'
+      keyPassword System.getenv('KEYSTORE_PASS') ?: 'android'
+    }
+  }
+  buildTypes {
+    release { minifyEnabled false; signingConfig signingConfigs.stable }
+  }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

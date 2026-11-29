@@ -1,0 +1,53 @@
+# Sini Mart — POS + Back Office (3 shops)
+
+Two React apps from one codebase. Brand colour #ff7518.
+
+| File | For |
+|---|---|
+| `pos.html` | Counter app: sales, payments, receipts, shifts, clock in/out, scan supplier invoices |
+| `backoffice.html` | Owner/managers: reports, items, inventory, purchase orders, transfers, approvals, staff, roles, settings, cloud sync |
+| `cds.html` | Customer display (second screen) |
+| `index.html` | Launcher |
+| `ocr-assets.js` | Offline invoice reader (loaded on demand) — keep in the same folder |
+| `supabase/setup.sql` | One-time cloud database setup |
+
+## Shops
+Sini Mart Riana Green, Sini Mart Seri Riana, Sini Mart Hamilton (rename/add in Back Office → Shops).
+Each POS device belongs to one shop. Stock is per shop; prices are shared with optional per-shop override.
+
+## Cloud sync (Supabase)
+1. Supabase → SQL Editor → paste `supabase/setup.sql` → Run (once).
+2. Back Office → Settings → Cloud sync → "Create owner account" (or Sign in) → "Create cloud & upload".
+3. On every other device: "Connect this device to Sini Mart cloud" → sign in with the same account → "Download & connect" → pick the shop.
+
+How it works: local-first (works offline), changes queue in an outbox and upload as documents; other devices get them live.
+Stock is never synced as a number: the database totals the stock history (`stock_levels` view), so shops selling at the same time can't overwrite each other.
+Receipt numbers are per device (e.g. RQ3-00001). Each device keeps the last 90 days of sales locally; everything stays in the cloud.
+Security: row-level security — only signed-in accounts that belong to the business can read or write its data.
+
+## Live apps (GitHub Pages)
+Every push to `main` rebuilds and publishes https://celechrom.github.io/sinimart/ (POS: `pos.html`, Back Office: `backoffice.html`).
+On a PC or tablet, open it in Chrome → menu → *Install app* for a desktop / home-screen icon. The apps keep working offline after the first visit.
+
+## Android app (Sunmi V3 Plus, Sunmi D3 mini, iMin Swan 2 Pro)
+`android/` is a small app that opens the POS full screen and adds what a browser can't:
+- prints receipts and opens the cash drawer through the built-in printer (Sunmi "InnerPrinter", iMin "BluetoothPrinter", or any paired Bluetooth printer),
+- shows the customer display on the second screen automatically every time the app opens (iMin Swan 2 Pro),
+- camera for invoice scanning; exports save to Downloads.
+
+GitHub Actions builds it on every change under `android/` → **Releases** → `SiniMart.apk`. Install: open the release page on the device, download the APK, allow *Install unknown apps*. App settings (POS or Back Office page, printer, test print): Printer & display → *App settings*.
+
+Updates install over the old app only when signed with the same key. For a permanent key add two Actions repository secrets, `ANDROID_KEYSTORE_B64` (base64 of a .jks file) and `ANDROID_KEYSTORE_PASS`; without them the workflow makes a key on the first build and keeps it in the Actions cache.
+
+## Build
+    npm install
+    npm run build      # dist/: index.html, pos.html, backoffice.html, ocr-assets.js
+
+Demo PINs: Owner 1234 · Manager 2222 · Cashier 1111 — change them before going live.
+
+## Source map
+- PosApp.jsx / BoApp.jsx — the two apps · useSharedDb.js — local store (IndexedDB, immer) + sync
+- cloud.js, Cloud.jsx — Supabase sync engine & setup screen · persist.js — local storage
+- model.js — shops, per-shop stock/prices, variants, roles & permissions · store.jsx — current shop
+- POS.jsx, Payment.jsx — selling · BackOffice.jsx, Manage.jsx, Reports.jsx, reportkit.jsx — back office
+- Purchasing.jsx — purchase orders & transfers · Receive.jsx + ocr/ — invoice scanning · TimeClock.jsx · Admin.jsx (roles, shops)

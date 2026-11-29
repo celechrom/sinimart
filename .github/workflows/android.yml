@@ -1,0 +1,84 @@
+# Builds the Sini Mart Android app (for Sunmi / iMin POS devices)
+# and attaches the APK to a GitHub Release so it can be downloaded on the device.
+#
+# Signing: the app must be signed with the SAME key every time, or updates won't
+# install over the old version. The key is kept like this, in order:
+#   1. repository secrets ANDROID_KEYSTORE_B64 + ANDROID_KEYSTORE_PASS, if you add them
+#      (Settings → Secrets and variables → Actions) — the safest, never expires;
+#   2. otherwise a key created on the first build and kept in the Actions cache
+#      (the weekly run below keeps the cache from expiring).
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1' # weekly: keeps the signing key cache alive (no release)
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+      KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Restore signing key
+        if: env.KS_B64 == ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.sinimart-signing
+          key: sinimart-signing-key-v1
+      - name: Prepare signing key
+        run: |
+          mkdir -p ~/.sinimart-signing
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > ~/.sinimart-signing/app.jks
+            echo "$KS_PASS" > ~/.sinimart-signing/pass
+            echo "ALIAS=$(keytool -list -keystore ~/.sinimart-signing/app.jks -storepass "$KS_PASS" | awk -F, '/PrivateKeyEntry/{print $1; exit}')" >> $GITHUB_ENV
+          elif [ ! -f ~/.sinimart-signing/app.jks ]; then
+            openssl rand -hex 16 > ~/.sinimart-signing/pass
+            keytool -genkeypair -keystore ~/.sinimart-signing/app.jks -alias sinimart -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$(cat ~/.sinimart-signing/pass)" -keypass "$(cat ~/.sinimart-signing/pass)" -dname "CN=Sini Mart, O=Sini Mart, C=MY"
+            echo "New signing key created"
+          fi
+          [ -z "$KS_B64" ] && echo "ALIAS=sinimart" >> $GITHUB_ENV
+          echo "KEYSTORE_PATH=$HOME/.sinimart-signing/app.jks" >> $GITHUB_ENV
+          echo "::add-mask::$(cat ~/.sinimart-signing/pass)"
+          echo "KEYSTORE_PASS=$(cat ~/.sinimart-signing/pass)" >> $GITHUB_ENV
+          keytool -list -v -keystore ~/.sinimart-signing/app.jks -storepass "$(cat ~/.sinimart-signing/pass)" | grep -m1 SHA256
+      - uses: gradle/actions/setup-gradle@v4
+        if: github.event_name != 'schedule'
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        if: github.event_name != 'schedule'
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          KEY_ALIAS: ${{ env.ALIAS }}
+        run: |
+          gradle -p android assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release.apk SiniMart.apk
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'schedule'
+        with:
+          name: SiniMart-apk
+          path: SiniMart.apk
+      - name: Publish release
+        if: github.event_name != 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "android-${{ github.run_number }}" SiniMart.apk \
+            --title "Sini Mart Android app 1.0.${{ github.run_number }}" \
+            --notes "Install on Sunmi / iMin: download SiniMart.apk on the device and open it (allow 'Install unknown apps' when asked). Updates install over the old version." \
+            --latest
