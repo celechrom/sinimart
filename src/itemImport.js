@@ -258,6 +258,7 @@ export function runItemImport(d, rows, target, packs = {}) {
     const patch = { name: nameCase(d, first.baseName), categoryId: category(first.cn) ?? it?.categoryId ?? null, sku: one?.sku || first.sku || it?.sku || '', barcode: one?.bc || '',
       price: one ? (one.price == null ? null : r2(one.price)) : null, cost: baseCost !== undefined ? r2(baseCost * 10000) / 10000 : it?.cost ?? 0, unitName: packName(parseOption(cfg.base)),
       soldBy: 'each', trackStock: yes(first.gt, true), lowStock: parseNum(first.low) ?? it?.lowStock ?? 5, available: recs.some((x) => x.available), ageCheck: yes(first.age, it?.ageCheck ?? false),
+      ...(one?.barcodes !== undefined ? { barcodes: parseCodes(one.barcodes).filter((c) => c !== one.bc) } : {}),
       units: recs.filter((x) => x !== one).map((x) => ({ id: `${handle}~${slug(x.vals.join('-'))}`, name: packName(parseOption(x.vals[0])), qty: f(x), price: x.price == null ? '' : r2(x.price), cost: x.cost != null ? r2(x.cost) : '', barcode: x.bc || '',
         ...(Object.keys(x.shopPrice).some((s) => x.shopPrice[s] !== x.price) ? { priceBy: Object.fromEntries(Object.entries(x.shopPrice).filter(([, v]) => v !== x.price)) } : {}) })) }
     if (!it) { it = { id: byId.has(handle) ? uid('i_') : handle, taxIds: [], color: null, stockBy: {}, priceBy: {}, ...patch }; d.items.push(it); byId.set(it.id, it); added++ } else { Object.assign(it, patch); updated++ }
