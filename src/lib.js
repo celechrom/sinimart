@@ -180,7 +180,7 @@ export function seedDb() {
   }
   return migrateMulti(db)
 }
-export const needsSetup = (db) => !db.employees.some((e) => e.pin)
+export const needsSetup = (db) => !db.employees.some((e) => e.pin || e.pinHash)
 
 export function buildReceipt({ no, date, lines, calc, discountIds, customerId, employeeId, payments, rounding, change, pointsEarned, pointsRedeemed, ticketName, shiftId, storeId, type = 'sale', refundOf = null, note = '', extra = {} }) {
   const costTotal = r2(lines.reduce((s, l) => s + (l.cost || 0) * l.qty, 0))

@@ -4,6 +4,7 @@ import { uid, fmtDT, fmtDate, fmtTime, toCsv, downloadFile, startOfDay, addDays,
 import { Modal, Field, toast } from './ui'
 import { storeName, ALL } from './model'
 import { useStore } from './store'
+import { findByPin } from './pins'
 
 const hours = (t) => ((t.out || Date.now()) - t.in) / 3600000
 const fmtH = (h) => `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).padStart(2, '0')}m`
@@ -17,7 +18,9 @@ export function ClockInOut({ db, setDb, storeId, onDone }) {
     if (k === 'del') return setPin((p) => p.slice(0, -1))
     const np = (pin + k).slice(0, 4); setPin(np)
     if (np.length < 4) return
-    const e = db.employees.find((x) => x.pin === np)
+    findByPin(db.employees, np).then((e) => clock(e)).catch(() => clock(null))
+  }
+  const clock = (e) => {
     if (!e) { setMsg({ bad: true, text: 'Incorrect PIN' }); setTimeout(() => { setMsg(null); setPin('') }, 1200); return }
     const open = db.timecards.find((t) => t.employeeId === e.id && !t.out)
     const now = Date.now()

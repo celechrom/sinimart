@@ -1,3 +1,4 @@
+import { skey } from './channel'
 // Local storage of the whole shop database on this device.
 // IndexedDB (hundreds of MB) with localStorage as a fallback; other tabs/apps on
 // this device are told about saves through BroadcastChannel.
@@ -37,7 +38,7 @@ export async function writeRaw(db) {
 }
 export function onOtherTabChange(cb) {
   if (!chan) {
-    const h = (e) => { if (e.key === STORAGE_KEY) cb() }
+    const h = (e) => { if (e.key === skey(STORAGE_KEY)) cb() }
     window.addEventListener('storage', h)
     return () => window.removeEventListener('storage', h)
   }

@@ -397,3 +397,4 @@ body { overscroll-behavior: none; }
 .login-card.first-run { width: 380px; max-width: 100%; }
 .login-card.first-run .input { width: 100%; margin-top: 8px; box-sizing: border-box; }
 .login { overflow: auto; }
+.login-card .version { margin-top: 14px; opacity: .7; }

@@ -8,6 +8,7 @@ import { useImage, putImage, deleteImage, photoToDataUrl } from './images'
 import { recordPrice, queueTag, fmtQty, lowLevel, addBatch, findCode } from './retail'
 import { codesOf, parseCodes, bundleCost, levelsOf } from './extras'
 import { CloudSync } from './Cloud'
+import { hashPin, hasPin, pinInUse, WEAK_PINS } from './pins'
 import { DeviceSettings } from './Devices'
 import { DuitNowCard, PriceLevelsCard, AlertsCard, PosOptionsCard } from './Setup'
 
@@ -597,23 +598,48 @@ export function Customers({ db, setDb }) {
 // ---------------- Employees ----------------
 export function Employees({ db, setDb, user }) {
   const [edit, setEdit] = useState(null)
-  const pinTaken = edit && db.employees.some((e) => e.pin === edit.pin && e.id !== edit.id)
+  const [pinErr, setPinErr] = useState('')
+  const [saving, setSaving] = useState(false)
+  // PINs are stored scrambled: an existing PIN can't be shown, only replaced
+  const open = (e) => { setPinErr(''); setEdit(e) }
+  const pinOk = edit && (edit.newPin ? /^\d{4}$/.test(edit.newPin) : !!edit.id && hasPin(db.employees.find((x) => x.id === edit.id)))
+  const save = async () => {
+    if (saving) return
+    const id = edit.id || uid('e_')
+    const { newPin, ...rest } = edit
+    let pinHash = null
+    if (newPin) {
+      if (WEAK_PINS.includes(newPin)) return setPinErr('Too easy to guess — choose another PIN')
+      setSaving(true)
+      try {
+        if (await pinInUse(db.employees, newPin, edit.id)) { setSaving(false); return setPinErr('PIN already used') }
+        pinHash = await hashPin(newPin, id)
+      } catch (e) { setSaving(false); return setPinErr(e.message) }
+      setSaving(false)
+    }
+    setDb((d) => {
+      const x = edit.id ? d.employees.find((y) => y.id === edit.id) : null
+      if (x) { Object.assign(x, rest); if (pinHash) { x.pinHash = pinHash; delete x.pin } } else d.employees.push({ ...rest, id, pinHash })
+      return d
+    })
+    setEdit(null); toast('Employee saved')
+  }
   const roleName = (id) => db.roles.find((r) => r.id === id)?.name || '—'
   const shops = (e) => (!e.storeIds?.length ? 'All shops' : e.storeIds.map((id) => storeName(db, id).replace(/^sini mart /i, '')).join(', '))
   const owners = db.employees.filter((e) => e.roleId === 'r_owner').length
   return (
     <>
-      <Toolbar><button className="btn primary" onClick={() => setEdit({ id: null, name: '', pin: '', roleId: 'r_cashier', storeIds: [], phone: '' })}><Plus size={16} />ADD EMPLOYEE</button></Toolbar>
+      <Toolbar><button className="btn primary" onClick={() => open({ id: null, name: '', newPin: '', roleId: 'r_cashier', storeIds: [], phone: '' })}><Plus size={16} />ADD EMPLOYEE</button></Toolbar>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Name</th><th>Role</th><th className="hide-sm">Shops</th><th className="num">Sales (30 days)</th></tr></thead>
         <tbody>{db.employees.map((e) => { const since = Date.now() - 30 * 86400000; const v = db.receipts.filter((r) => r.employeeId === e.id && r.date >= since).reduce((a, r) => a + r.subtotal - r.discountTotal, 0); return (
-          <tr key={e.id} className="click" onClick={() => setEdit({ ...e, storeIds: e.storeIds || [] })}><td>{e.name}</td><td><span className="badge">{roleName(e.roleId)}</span></td><td className="hide-sm muted">{shops(e)}</td><td className="num">{money(v, db.settings)}</td></tr>) })}</tbody></table></div>
+          <tr key={e.id} className="click" onClick={() => { const { pin: _p, pinHash: _h, ...rest } = e; open({ ...rest, newPin: '', storeIds: e.storeIds || [] }) }}><td>{e.name}</td><td><span className="badge">{roleName(e.roleId)}</span></td><td className="hide-sm muted">{shops(e)}</td><td className="num">{money(v, db.settings)}</td></tr>) })}</tbody></table></div>
       {edit && <Modal title={edit.id ? 'Edit employee' : 'Add employee'} onClose={() => setEdit(null)} footer={<>
         {edit.id && edit.id !== user.id && <button className="btn danger" onClick={() => { setDb((d) => { d.employees = d.employees.filter((x) => x.id !== edit.id); return d }); setEdit(null) }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />
-        <button className="btn primary" disabled={!edit.name.trim() || !/^\d{4}$/.test(edit.pin) || pinTaken} onClick={() => { setDb((d) => { if (edit.id) Object.assign(d.employees.find((x) => x.id === edit.id), edit); else d.employees.push({ ...edit, id: uid('e_') }); return d }); setEdit(null); toast('Employee saved') }}>SAVE</button></>}>
+        <button className="btn primary" disabled={!edit.name.trim() || !pinOk || saving} onClick={save}>SAVE</button></>}>
         <Field label="Name"><input autoFocus className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
         <div className="grid2">
-          <Field label="4-digit PIN"><input className="input" inputMode="numeric" maxLength={4} value={edit.pin} onChange={(e) => setEdit({ ...edit, pin: e.target.value.replace(/\D/g, '') })} />{pinTaken && <span className="small" style={{ color: 'var(--danger)' }}>PIN already used</span>}</Field>
+          <Field label={edit.id ? 'New 4-digit PIN' : '4-digit PIN'}><input className="input" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} placeholder={edit.id ? 'Leave empty to keep' : ''} value={edit.newPin} onChange={(e) => { setPinErr(''); setEdit({ ...edit, newPin: e.target.value.replace(/\D/g, '') }) }} />{pinErr && <span className="small" style={{ color: 'var(--danger)' }}>{pinErr}</span>}</Field>
           <Field label="Phone (optional)"><input className="input" value={edit.phone || ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></Field>
         </div>
         <Field label="Role"><select className="input" value={edit.roleId} disabled={edit.id === user.id || (edit.roleId === 'r_owner' && owners <= 1)} onChange={(e) => setEdit({ ...edit, roleId: e.target.value })}>{db.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>

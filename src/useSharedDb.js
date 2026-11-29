@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { produce, setAutoFreeze } from 'immer'
 import { migrate, seedDb, uid } from './lib'
 import { demoDb } from './demo'
+import { plainPins, applyPinHashes } from './pins'
 import { readRaw, writeRaw, onOtherTabChange } from './persist'
 import { Cloud, loadCfg, saveCfg, diffDb, applyRow, applyStockLevels, prune } from './cloud'
 import { toast } from './ui'
@@ -114,6 +115,15 @@ export function useSharedDb(app) {
   }, [app, startCloud, flush])
 
   useEffect(() => { if (db) document.documentElement.classList.toggle('dark', !!db.settings.darkMode) }, [db?.settings?.darkMode]) // eslint-disable-line
+
+  // Staff PINs are kept scrambled: replace any readable PIN (older data, an older device) with its hash
+  const emps = db?.employees
+  useEffect(() => {
+    if (!emps?.some((e) => e.pin)) return
+    let alive = true
+    plainPins(emps).then((map) => { if (alive && Object.keys(map).length) setDb((d) => applyPinHashes(d, map)) }).catch(() => {})
+    return () => { alive = false }
+  }, [emps, setDb])
 
   const cloudApi = {
     status: cloudStatus,

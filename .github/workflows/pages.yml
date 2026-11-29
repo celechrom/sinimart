@@ -1,18 +1,22 @@
-# Builds the Sini Mart web apps (POS, Back Office, customer display) and publishes them
-# to GitHub Pages in a private folder whose name is kept in the repository secret APP_PATH:
+# Sini Mart web apps on GitHub Pages — two private links:
 #
-#     https://celechrom.github.io/sinimart/<APP_PATH>/
+#   Shops  https://celechrom.github.io/sinimart/<APP_PATH>/   the version the shops use
+#   Beta   https://celechrom.github.io/sinimart/<BETA_PATH>/  newest version, for testers and a pilot till
 #
-# - The folder name never appears in this public repo or in the logs (secrets are masked).
-# - The site root and every wrong address show a blank "Not found" page.
-# - Every page tells search engines not to index it, and sends no referrer to other sites.
-# - The deploy bundle (which contains the folder name) is deleted right after publishing.
+# Every push to main updates the BETA only. The shops get a new version only when you run this
+# workflow with "Send the beta version to the shops", and you can undo that with
+# "Roll the shops back to the previous version". Each shops release is a git tag shops-YYYYMMDD-HHMMSS.
+#
+# Privacy: the folder names live only in repository secrets (never in the repo; masked in logs),
+# the site root and wrong addresses show a blank "Not found" page, every page has noindex +
+# no-referrer, and the deploy bundle (which contains the folder names) is deleted after publishing.
 #
 # One-time setup on GitHub:
 #   1. Settings → Secrets and variables → Actions → New repository secret
-#        Name: APP_PATH   Value: a long random name (20–100 letters, digits, - or _)
+#        APP_PATH   = long random name for the shops link   (20–100 letters, digits, - or _)
+#        BETA_PATH  = a different long random name for the beta link
 #   2. Settings → Pages → Build and deployment → Source: GitHub Actions
-# To move the app to a new private address later: change APP_PATH and re-run this workflow.
+#   3. Actions → Web apps → Run workflow
 name: Web apps
 
 on:
@@ -20,6 +24,19 @@ on:
     branches: [main]
     paths-ignore: ['android/**', '.github/workflows/android.yml', '*.md']
   workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        default: Update the beta
+        options:
+          - Update the beta
+          - Send the beta version to the shops
+          - Roll the shops back to the previous version
+      version:
+        description: 'Only for roll back: go back to this exact shops release (e.g. shops-20261129-140500). Empty = the one before the current.'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -31,36 +48,118 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Decide which commit the shops get (and record a new shops release when asked)
+  release:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.pick.outputs.sha }}
+      name: ${{ steps.pick.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          ACTION: ${{ inputs.action }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch -q --tags --force
+          stamp() { date -u +shops-%Y%m%d-%H%M%S; }
+          # a shops version must have scrambled PINs: older ones can't read today's staff logins
+          usable() { git cat-file -e "$1:src/pins.js" 2>/dev/null; }
+          latest=$(git tag -l 'shops-*' | sort | tail -1)
+          case "$ACTION" in
+            "Send the beta version to the shops")
+              name=$(stamp); git tag -a "$name" "$GITHUB_SHA" -m "Sent to the shops"; git push -q origin "$name"
+              echo "::notice::The shops now get $name ($(git rev-parse --short $GITHUB_SHA))" ;;
+            "Roll the shops back to the previous version")
+              if [ -n "$VERSION" ]; then
+                git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null || { echo "::error::There is no shops release called $VERSION (see the repo's Tags page)"; exit 1; }
+                target=$(git rev-list -n1 "$VERSION")
+                usable "$target" || { echo "::error::$VERSION is older than the scrambled-PIN version — staff could not log in. Choose a newer one."; exit 1; }
+                name=$(stamp); git tag -a "$name" "$target" -m "Rolled back to $VERSION"; git push -q origin "$name"
+                echo "::notice::The shops go back to $VERSION (as $name)"
+              else
+                prev=$(git tag -l 'shops-*' | sort | tail -2 | head -1)
+                if [ -z "$latest" ] || [ "$prev" = "$latest" ]; then echo "::error::There is no earlier shops release to go back to."; exit 1; fi
+                usable "$(git rev-list -n1 "$prev")" || { echo "::error::$prev is older than the scrambled-PIN version — staff could not log in."; exit 1; }
+                # undo the last send: remove the newest release so the one before it is current again
+                git push -q origin ":refs/tags/$latest"; git tag -d "$latest" >/dev/null
+                echo "::notice::Removed $latest — the shops go back to $prev"
+              fi ;;
+            *)
+              if [ -z "$latest" ]; then
+                name=$(stamp); git tag -a "$name" "$GITHUB_SHA" -m "First shops release"; git push -q origin "$name"
+                echo "::notice::First shops release: $name"
+              fi ;;
+          esac
+          name=$(git tag -l 'shops-*' | sort | tail -1)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-list -n1 "$name")" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: release
     runs-on: ubuntu-latest
     steps:
-      - name: Check the private folder name
+      - name: Check the private folder names
         env:
           APP_PATH: ${{ secrets.APP_PATH }}
+          BETA_PATH: ${{ secrets.BETA_PATH }}
         run: |
-          if [ -z "$APP_PATH" ]; then
-            echo "::error::Add the repository secret APP_PATH (Settings → Secrets and variables → Actions). The app is not published without it."
-            exit 1
-          fi
-          if ! printf '%s' "$APP_PATH" | grep -Eq '^[A-Za-z0-9_-]{20,100}$'; then
-            echo "::error::APP_PATH must be 20–100 characters: letters, digits, - or _ (no slashes or spaces)."
-            exit 1
+          ok() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9_-]{20,100}$'; }
+          if [ -z "$APP_PATH" ]; then echo "::error::Add the repository secret APP_PATH (Settings → Secrets and variables → Actions). Nothing is published without it."; exit 1; fi
+          ok "$APP_PATH" || { echo "::error::APP_PATH must be 20–100 characters: letters, digits, - or _"; exit 1; }
+          if [ -z "$BETA_PATH" ]; then echo "::warning::No BETA_PATH secret — only the shops link is published."; else
+            ok "$BETA_PATH" || { echo "::error::BETA_PATH must be 20–100 characters: letters, digits, - or _"; exit 1; }
+            [ "$BETA_PATH" != "$APP_PATH" ] || { echo "::error::BETA_PATH must be different from APP_PATH"; exit 1; }
           fi
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - name: Put the apps in the private folder
+      - name: Build the beta (newest version)
+        env:
+          SINIMART_CHANNEL: beta
+          SINIMART_COMMIT: ${{ github.sha }}
+        run: |
+          npm ci
+          npm run build
+          mv dist beta-dist
+      - name: Build the shops version (${{ needs.release.outputs.name }})
+        env:
+          SINIMART_CHANNEL: shops
+          SINIMART_COMMIT: ${{ needs.release.outputs.sha }}
+          SINIMART_RELEASE: ${{ needs.release.outputs.name }}
+        run: |
+          git worktree add -q ../shops-src "$SINIMART_COMMIT"
+          cd ../shops-src
+          npm ci
+          npm run build
+          mv dist "$GITHUB_WORKSPACE/shops-dist"
+      - name: Put each app in its private folder
         env:
           APP_PATH: ${{ secrets.APP_PATH }}
+          BETA_PATH: ${{ secrets.BETA_PATH }}
         run: |
           mkdir site
-          mv dist "site/$APP_PATH"
+          mv shops-dist "site/$APP_PATH"
+          if [ -n "$BETA_PATH" ]; then mv beta-dist "site/$BETA_PATH"; fi
           cp scripts/site-root.html site/index.html
           cp scripts/site-root.html site/404.html
+          {
+            echo "### Published"
+            echo "- **Shops:** ${{ needs.release.outputs.name }} (commit ${{ needs.release.outputs.sha }})"
+            if [ -n "$BETA_PATH" ]; then echo "- **Beta:** commit ${{ github.sha }}"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
@@ -83,7 +182,7 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Delete the deploy bundle (it contains the private folder name)
+      - name: Delete the deploy bundle (it contains the private folder names)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

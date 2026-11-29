@@ -1,3 +1,4 @@
+import { skey } from './channel'
 // Customer-facing display: the POS publishes what the customer should see.
 // Same device: BroadcastChannel (+ last message in localStorage for late joiners).
 // Sini Mart Android app: forwarded to the second screen by the native bridge.
@@ -14,7 +15,7 @@ export function cdsListen(cb) {
   const h = (e) => cb(e.data)
   chan?.addEventListener('message', h)
   window.__cds = (json) => { try { cb(typeof json === 'string' ? JSON.parse(json) : json) } catch { /* */ } }
-  const st = (e) => { if (e.key === 'sinimart-cds-last' && e.newValue) try { cb(JSON.parse(e.newValue)) } catch { /* */ } }
+  const st = (e) => { if (e.key === skey('sinimart-cds-last') && e.newValue) try { cb(JSON.parse(e.newValue)) } catch { /* */ } }
   window.addEventListener('storage', st)
   return () => { chan?.removeEventListener('message', h); window.removeEventListener('storage', st) }
 }

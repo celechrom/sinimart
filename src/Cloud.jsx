@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Cloud as CloudIcon, CloudOff, RefreshCw, LogOut, Copy, CheckCircle2 } from 'lucide-react'
 import { fmtDT, needsSetup } from './lib'
+import { CHANNEL } from './channel'
 import { Field, toast, askConfirm } from './ui'
 import { DEFAULT_URL, DEFAULT_KEY, makeClient, signIn, signUp, myOrg, createOrg, uploadAll, downloadAll, deviceCode } from './cloud'
 import setupSql from '../supabase/setup.sql?raw'
@@ -88,6 +89,7 @@ export function CloudSync({ db, cloud, app = 'bo', storeId, onDone }) {
     <div>
       {step === 'auth' && <>
         <div className="small muted" style={{ marginBottom: 12 }}>Sign in once on each device with the owner's cloud account. Staff keep using their PINs.</div>
+        {CHANNEL === 'beta' && <div className="rv-warn" style={{ marginBottom: 12 }}>This is the beta app. Connect it to your shop's cloud only on a pilot till that is testing with real sales — never on a tester's phone.</div>}
         <div className="grid2">
           <Field label="Email"><input className="input" type="email" autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>

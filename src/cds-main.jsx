@@ -1,3 +1,4 @@
+import './channel'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import CdsApp from './CdsApp.jsx'

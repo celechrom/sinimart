@@ -9,6 +9,8 @@ import { storeName, nameCase } from './model'
 import { deviceCode } from './cloud'
 import { sendTelegram, daySummaryText } from './extras'
 import { describeQr, withAmount, qrDataUrl } from './duitnow'
+import { hashPin, WEAK_PINS } from './pins'
+import { skey, ownKey, CHANNEL } from './channel'
 
 // ---------------- Go live ----------------
 const HISTORY = ['receipts', 'shifts', 'stockMoves', 'receivings', 'openTickets', 'timecards', 'purchaseOrders', 'transfers', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx']
@@ -17,16 +19,18 @@ export function GoLive({ db, setDb, user }) {
   const [o, setO] = useState({ items: demoItems, people: true, staff: true, pin: '', name: user.name === 'Owner' ? '' : user.name, biz: db.settings.storeName })
   const [shops, setShops] = useState(() => db.stores.map((x) => ({ ...x })))
   const [done, setDone] = useState(false)
-  const pinOk = /^\d{4}$/.test(o.pin) && !['1234', '0000', '1111', '2222'].includes(o.pin)
+  const pinOk = /^\d{4}$/.test(o.pin) && !WEAK_PINS.includes(o.pin)
   const go = async () => {
     if (!(await askConfirm(<><b>Start fresh?</b><p>This deletes all sales, shifts and stock history{o.items ? ', the demo items' : ''}{o.people ? ', demo customers, suppliers, discounts and promotions' : ''}{o.staff ? ' and the demo staff' : ''}. It can't be undone. Back up first if you want to keep anything.</p></>, { ok: 'YES, START FRESH' }))) return
+    let pinHash
+    try { pinHash = await hashPin(o.pin, user.id) } catch (e) { toast(e.message); return }
     setDb((d) => {
       for (const k of HISTORY) d[k] = []
       if (o.items) { d.items = []; d.categories = [] } else for (const i of d.items) i.stockBy = {}
       if (o.people) { d.customers = []; d.suppliers = []; d.discounts = []; d.promotions = [] } else d.customers.forEach((c) => { c.visits = 0; c.spent = 0; c.points = 0; delete c.lastVisit })
       if (o.staff) d.employees = d.employees.filter((e) => e.id === user.id || e.roleId === 'r_owner')
       const me = d.employees.find((e) => e.id === user.id)
-      if (me) { me.pin = o.pin; if (o.name.trim()) me.name = o.name.trim() }
+      if (me) { me.pinHash = pinHash; delete me.pin; if (o.name.trim()) me.name = o.name.trim() }
       d.stores = shops.map((x) => ({ ...x, name: x.name.trim() || x.name }))
       d.settings.storeName = o.biz.trim() || d.settings.storeName
       d.settings.demo = false; d.settings.nextReceiptNo = 1; d.settings.liveSince = Date.now()
@@ -34,7 +38,7 @@ export function GoLive({ db, setDb, user }) {
       d.ocrAliases = {}
       return d
     })
-    try { for (const k of Object.keys(localStorage)) if (k.startsWith('sinimart-draft-') || k === 'sinimart-cds-last') localStorage.removeItem(k) } catch { /* */ }
+    try { for (const k of Object.keys(localStorage)) if (k.startsWith(skey('sinimart-draft-')) || k === skey('sinimart-cds-last')) localStorage.removeItem(k) } catch { /* */ }
     setDone(true)
   }
   if (done || !db.settings.demo) return (
@@ -110,7 +114,7 @@ export function useDeviceHeartbeat(db, setDb, cloud, app, storeId) {
     ;(async () => {
       try { await cloud.disconnect() } catch { /* */ }
       try { indexedDB.deleteDatabase('sinimart-data') } catch { /* */ }
-      try { for (const k of Object.keys(localStorage)) if (k.startsWith('sinimart')) localStorage.removeItem(k); localStorage.setItem(REMOVED, String(Date.now())) } catch { /* */ }
+      try { for (const k of Object.keys(localStorage)) if (ownKey(k)) localStorage.removeItem(k); localStorage.setItem(REMOVED, String(Date.now())) } catch { /* */ }
       location.reload()
     })()
   }, [me?.revoked]) // eslint-disable-line
@@ -134,7 +138,8 @@ export function AppLinkCard() {
   }
   return (
     <div className="card card-pad app-link" style={{ maxWidth: 900, marginBottom: 14 }}>
-      <h3 style={{ marginTop: 0 }}><Link size={18} /> Link for phones, iPads and new tills</h3>
+      <h3 style={{ marginTop: 0 }}><Link size={18} /> {CHANNEL === 'beta' ? 'Beta link — for testers and a pilot till' : 'Link for phones, iPads and new tills'}</h3>
+      {CHANNEL === 'beta' && <div className="rv-warn" style={{ marginBottom: 10 }}>This is the <b>beta</b> copy: it gets new versions first. Its data on each device is separate from the shops app. Don't connect testers to your shop's cloud account.</div>}
       <div className="row" style={{ gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <img src={qrDataUrl(base, 200)} width={170} height={170} alt="QR code of the app link" style={{ borderRadius: 10, border: '1px solid var(--line)' }} />
         <div style={{ flex: 1, minWidth: 260 }}>
