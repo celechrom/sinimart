@@ -1,6 +1,18 @@
-# Builds the Sini Mart web apps (POS, Back Office, customer display)
-# and publishes them to the gh-pages branch → https://celechrom.github.io/sinimart/
-# (one-time: Settings → Pages → Deploy from a branch → gh-pages / root)
+# Builds the Sini Mart web apps (POS, Back Office, customer display) and publishes them
+# to GitHub Pages in a private folder whose name is kept in the repository secret APP_PATH:
+#
+#     https://celechrom.github.io/sinimart/<APP_PATH>/
+#
+# - The folder name never appears in this public repo or in the logs (secrets are masked).
+# - The site root and every wrong address show a blank "Not found" page.
+# - Every page tells search engines not to index it, and sends no referrer to other sites.
+# - The deploy bundle (which contains the folder name) is deleted right after publishing.
+#
+# One-time setup on GitHub:
+#   1. Settings → Secrets and variables → Actions → New repository secret
+#        Name: APP_PATH   Value: a long random name (20–100 letters, digits, - or _)
+#   2. Settings → Pages → Build and deployment → Source: GitHub Actions
+# To move the app to a new private address later: change APP_PATH and re-run this workflow.
 name: Web apps
 
 on:
@@ -10,16 +22,30 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Check the private folder name
+        env:
+          APP_PATH: ${{ secrets.APP_PATH }}
+        run: |
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::Add the repository secret APP_PATH (Settings → Secrets and variables → Actions). The app is not published without it."
+            exit 1
+          fi
+          if ! printf '%s' "$APP_PATH" | grep -Eq '^[A-Za-z0-9_-]{20,100}$'; then
+            echo "::error::APP_PATH must be 20–100 characters: letters, digits, - or _ (no slashes or spaces)."
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -27,13 +53,40 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Publish to gh-pages
+      - name: Put the apps in the private folder
+        env:
+          APP_PATH: ${{ secrets.APP_PATH }}
         run: |
-          cd dist
-          touch .nojekyll
-          git init -q -b gh-pages
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Publish ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
+          mkdir site
+          mv dist "site/$APP_PATH"
+          cp scripts/site-root.html site/index.html
+          cp scripts/site-root.html site/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  cleanup:
+    needs: [build, deploy]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete the deploy bundle (it contains the private folder name)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in $(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" --jq '.artifacts[].id'); do
+            gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/$id" && echo "deleted artifact $id"
+          done

@@ -67,6 +67,7 @@ export const POS_PERMS = [
   ['vouchers', 'Sell gift vouchers'],
   ['priceLevels', 'Choose a price level (e.g. wholesale) on a ticket'],
   ['training', 'Turn on training mode'],
+  ['layout', 'Arrange the sales screen pages'],
 ]
 export const BO_PERMS = [
   ['reports', 'View sales reports'],
@@ -133,7 +134,7 @@ export function migrateMulti(db) {
     delete e.role
     e.storeIds = e.storeIds || []
   }
-  for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices']) db[k] = db[k] || []
+  for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages']) db[k] = db[k] || []
   // permissions added later: managers get them, cashiers can sell vouchers
   if (db.settings && !db.settings.permsV2) {
     for (const r of db.roles) {
@@ -142,6 +143,10 @@ export function migrateMulti(db) {
       if (r.id === 'r_cashier') r.posPerms.vouchers ??= true
     }
     db.settings.permsV2 = true
+  }
+  if (db.settings && !db.settings.permsV3) {
+    for (const r of db.roles) if (r.id === 'r_manager') { r.posPerms = r.posPerms || {}; r.posPerms.layout ??= true }
+    db.settings.permsV3 = true
   }
   for (const sp of db.suppliers || []) { sp.contact = sp.contact || ''; sp.email = sp.email || ''; sp.address = sp.address || ''; sp.terms = sp.terms || '' }
   for (const c of db.customers) if (c.creditLimit === undefined) c.creditLimit = 0

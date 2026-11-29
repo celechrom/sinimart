@@ -1,7 +1,7 @@
 // Sini Mart offline cache: the apps open even without internet.
 // Pages are served from cache and refreshed in the background.
-const CACHE = 'sinimart-v1'
-const SHELL = ['./', './index.html', './pos.html', './backoffice.html', './cds.html', './icon-192.png', './icon-512.png', './pos.webmanifest', './backoffice.webmanifest']
+const CACHE = 'sinimart-v2'
+const SHELL = ['./', './index.html', './pos.html', './backoffice.html', './cds.html', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './pos.webmanifest', './backoffice.webmanifest']
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())) })
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())) })
 self.addEventListener('fetch', (e) => {

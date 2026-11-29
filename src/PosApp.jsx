@@ -135,7 +135,7 @@ export default function PosApp() {
   if (!storeId || !db.stores.some((x) => x.id === storeId)) return <><StorePicker db={db} stores={db.stores} onPick={setStoreId}
     footer={!cloud.cfg?.orgId && <button className="btn ghost block" onClick={() => setCloudOpen(true)}>Connect this device to Sini Mart cloud first</button>} />{cloudModal}<ToastHost /><ConfirmHost /></>
   if (clock) return <><ClockInOut db={db} setDb={setDb} storeId={storeId} onDone={() => setClock(false)} /><ToastHost /></>
-  if (!user) return <><Login db={db} appName={'POS' + (storeId ? ' · ' + storeName(db, storeId) : '')} allow={(u) => roleOf(db, u).pos} denyMsg="This role can't use the POS"
+  if (!user) return <><Login db={db} setDb={setDb} appName={'POS' + (storeId ? ' · ' + storeName(db, storeId) : '')} allow={(u) => roleOf(db, u).pos} denyMsg="This role can't use the POS"
     onLogin={(u) => { setUser(u); setView('pos') }}
     footer={<>
       {!cloud.cfg?.orgId && <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setCloudOpen(true)}>Connect to cloud</button>}

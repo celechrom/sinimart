@@ -43,12 +43,23 @@ import java.util.Set;
  * - Lets the web app use the camera for invoice scanning.
  */
 public class MainActivity extends Activity {
-    static final String BASE = "https://celechrom.github.io/sinimart/";
+    // The web app lives at a private address (https://<user>.github.io/sinimart/<private folder>/).
+    // It is not built into the app: each till is linked once — paste/scan the link, or tap
+    // "Open in Sini Mart app" on the link's start page (sinimart://open?url=...).
     static final int REQ_FILE = 11, REQ_BT = 12;
     static final String OFFLINE_PAGE = "<html><head><meta name=viewport content='width=device-width'><style>body{font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:90vh;color:#333;text-align:center}"
         + "button{background:#ff7518;color:#fff;border:0;border-radius:10px;padding:14px 26px;font-size:17px;margin:8px}button.s{background:#eee;color:#333}</style></head><body>"
         + "<h2>Can't open Sini Mart</h2><p>Connect this device to the internet once — after that it also opens offline.</p>"
-        + "<button onclick='location.href=SiniMartNative.homeUrl()'>Try again</button><button class=s onclick='SiniMartNative.openSettings()'>App settings</button></body></html>";
+        + "<button onclick='SiniMartNative.goHome()'>Try again</button><button class=s onclick='SiniMartNative.openSettings()'>App settings</button></body></html>";
+
+    static final String SETUP_PAGE = "<html><head><meta name=viewport content='width=device-width'><style>body{font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:90vh;color:#333;text-align:center;padding:0 18px}"
+        + "h2{color:#c45208}input{width:100%;max-width:560px;font-size:16px;padding:14px;border:2px solid #ffb27a;border-radius:10px;box-sizing:border-box}"
+        + "button{background:#ff7518;color:#fff;border:0;border-radius:10px;padding:14px 26px;font-size:17px;margin:12px 8px}button.s{background:#eee;color:#333}.e{color:#c00;min-height:1.4em}ol{text-align:left;max-width:560px;color:#555}</style></head><body>"
+        + "<h2>Link this till to your shop</h2>"
+        + "<ol><li>On the owner's phone or PC open <b>Back Office &rarr; Devices</b>.</li><li>Scan the QR code into the box below with this till's scanner, or paste the link.</li></ol>"
+        + "<input id=u type=url placeholder='https://...' autofocus onkeydown=\"if(event.key==='Enter')go()\"><div class=e id=e></div>"
+        + "<div><button onclick='go()'>Save &amp; open</button><button class=s onclick='SiniMartNative.openSettings()'>App settings</button></div>"
+        + "<script>function go(){var r=SiniMartNative.setShopLink(document.getElementById('u').value);document.getElementById('e').textContent=r||''}</script></body></html>";
 
     WebView web;
     SharedPreferences prefs;
@@ -83,7 +94,8 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                String host = Uri.parse(appUrl()).getHost();
+                String home = appUrl();
+                String host = home == null ? null : Uri.parse(home).getHost();
                 if (host != null && host.equals(u.getHost())) return false;
                 // WhatsApp, maps, mail... open in their own apps
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) { }
@@ -101,7 +113,7 @@ public class MainActivity extends Activity {
             }
         });
         web.setOnLongClickListener(view -> false);
-        web.loadUrl(appUrl());
+        if (!handleLink(getIntent())) goHome();
 
         displays = (DisplayManager) getSystemService(DISPLAY_SERVICE);
         displays.registerDisplayListener(displayListener, ui);
@@ -112,12 +124,51 @@ public class MainActivity extends Activity {
         }
     }
 
-    String appUrl() { return prefs.getString("url", BASE + "pos.html"); }
-    String cdsUrl() {
-        String u = appUrl();
-        int i = u.lastIndexOf('/');
-        return (i >= 0 ? u.substring(0, i + 1) : BASE) + "cds.html";
+    String appUrl() {
+        String u = prefs.getString("url", null);
+        // older versions opened the public start page; that address no longer has the app
+        if (u != null && (u.equals("https://celechrom.github.io/sinimart/pos.html") || u.equals("https://celechrom.github.io/sinimart/backoffice.html"))) return null;
+        return u;
     }
+    String folder() { String u = appUrl(); if (u == null) return null; int i = u.lastIndexOf('/'); return i >= 0 ? u.substring(0, i + 1) : null; }
+    String cdsUrl() { String f = folder(); return f == null ? null : f + "cds.html"; }
+    void goHome() {
+        String u = appUrl();
+        if (u == null) web.loadDataWithBaseURL(null, SETUP_PAGE, "text/html", "UTF-8", null);
+        else web.loadUrl(u);
+    }
+
+    // Shop link: https only; a bare folder opens the POS
+    static String cleanLink(String raw) {
+        if (raw == null) return null;
+        String u = raw.trim();
+        if (!u.startsWith("https://")) return null;
+        Uri p = Uri.parse(u);
+        if (p.getHost() == null || p.getHost().isEmpty()) return null;
+        u = u.split("[?#]")[0];
+        if (u.endsWith("/")) u += "pos.html";
+        else if (!u.endsWith(".html")) u += "/pos.html";
+        else if (u.endsWith("/index.html")) u = u.substring(0, u.length() - "index.html".length()) + "pos.html";
+        return u;
+    }
+    // sinimart://open?url=https://...  (button on the link's start page)
+    boolean handleLink(Intent it) {
+        Uri d = it == null ? null : it.getData();
+        if (d == null || !"sinimart".equals(d.getScheme())) return false;
+        String u = cleanLink(d.getQueryParameter("url"));
+        if (u == null) { Toast.makeText(this, "That link can't be used", Toast.LENGTH_LONG).show(); return false; }
+        if (u.equals(appUrl())) { web.loadUrl(u); return true; }
+        new AlertDialog.Builder(this)
+            .setTitle("Link this till to the shop?")
+            .setMessage("The app will open:\n" + u + "\n\nOnly continue if this link came from your shop's Back Office.")
+            .setPositiveButton("Link", (dl, w) -> setUrl(u))
+            .setNegativeButton("Cancel", (dl, w) -> { if (web.getUrl() == null) goHome(); })
+            .setCancelable(false)
+            .show();
+        if (web.getUrl() == null && appUrl() != null) web.loadUrl(appUrl());
+        return true;
+    }
+    @Override protected void onNewIntent(Intent it) { super.onNewIntent(it); setIntent(it); handleLink(it); }
     String version() {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "1"; }
     }
@@ -142,7 +193,7 @@ public class MainActivity extends Activity {
         return null;
     }
     void showCustomerDisplay() {
-        if (!prefs.getBoolean("cds", true) || isFinishing()) return;
+        if (!prefs.getBoolean("cds", true) || isFinishing() || cdsUrl() == null) return;
         Display d = secondScreen();
         if (d == null || (cds != null && cds.isShowing())) return;
         try { cds = new CustomerDisplay(this, d, cdsUrl()); cds.show(); }
@@ -205,20 +256,25 @@ public class MainActivity extends Activity {
         int pad = (int) (20 * getResources().getDisplayMetrics().density);
         box.setPadding(pad, pad / 2, pad, 0);
         EditText url = new EditText(this);
-        url.setText(appUrl());
+        url.setText(appUrl() == null ? "" : appUrl());
+        url.setHint("Shop link from Back Office → Devices");
         url.setSingleLine(true);
         box.addView(url);
         new AlertDialog.Builder(this)
             .setTitle("Sini Mart app settings")
             .setView(box)
             .setItems(new String[]{"Open POS", "Open Back Office", "Choose printer (" + printer.name() + ")", "Test print", (prefs.getBoolean("cds", true) ? "Turn OFF" : "Turn ON") + " customer display"}, (d, which) -> {
-                if (which == 0) setUrl(BASE + "pos.html");
-                else if (which == 1) setUrl(BASE + "backoffice.html");
+                if (which <= 1 && folder() == null) Toast.makeText(this, "Paste the shop link first, then Save address", Toast.LENGTH_LONG).show();
+                else if (which == 0) setUrl(folder() + "pos.html");
+                else if (which == 1) setUrl(folder() + "backoffice.html");
                 else if (which == 2) choosePrinter();
                 else if (which == 3) new Thread(() -> { boolean ok = printer.print(Printer.testPage()); ui.post(() -> Toast.makeText(this, ok ? "Printed" : "Printer not found — pair it in Bluetooth settings", Toast.LENGTH_LONG).show()); }).start();
                 else { boolean on = !prefs.getBoolean("cds", true); prefs.edit().putBoolean("cds", on).apply(); if (on) showCustomerDisplay(); else if (cds != null) { cds.dismiss(); cds = null; } }
             })
-            .setPositiveButton("Save address", (d, w) -> setUrl(url.getText().toString().trim()))
+            .setPositiveButton("Save address", (d, w) -> {
+                String u = cleanLink(url.getText().toString());
+                if (u == null) Toast.makeText(this, "The link must start with https://", Toast.LENGTH_LONG).show(); else setUrl(u);
+            })
             .setNegativeButton("Close", null)
             .show();
     }
@@ -251,7 +307,15 @@ public class MainActivity extends Activity {
     class Bridge {
         @JavascriptInterface public boolean isNative() { return true; }
         @JavascriptInterface public String version() { return MainActivity.this.version(); }
-        @JavascriptInterface public String homeUrl() { return appUrl(); }
+        @JavascriptInterface public String homeUrl() { String u = appUrl(); return u == null ? "" : u; }
+        @JavascriptInterface public void goHome() { ui.post(MainActivity.this::goHome); }
+        // setup page: returns an error message, or "" when the link was saved
+        @JavascriptInterface public String setShopLink(String raw) {
+            String u = cleanLink(raw);
+            if (u == null) return "That doesn't look like the shop link — it starts with https://";
+            ui.post(() -> setUrl(u));
+            return "";
+        }
         // WhatsApp, email, maps: open in their own apps
         @JavascriptInterface public void openUrl(String url) {
             ui.post(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { Toast.makeText(MainActivity.this, "No app can open this", Toast.LENGTH_LONG).show(); } });

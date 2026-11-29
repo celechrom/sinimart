@@ -1,11 +1,12 @@
 {
   "name": "sinimart",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.9.0-beta",
   "type": "module",
   "scripts": {
     "dev": "vite --open /pos.html",
     "build": "rm -rf dist && vite build --mode pos && vite build --mode backoffice && vite build --mode cds && node scripts/build-ocr-assets.mjs && mkdir -p dist/supabase && cp supabase/setup.sql dist/supabase/",
+    "build:demo": "SINIMART_DEMO=1 npm run build",
     "lint": "oxlint",
     "preview": "vite preview"
   },

@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex"><meta name="referrer" content="no-referrer">
+<title>Not found</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;color:#777;display:flex;align-items:center;justify-content:center;min-height:90vh;margin:0;text-align:center;padding:0 20px}
+button{display:none;background:#ff7518;color:#fff;border:0;border-radius:10px;padding:14px 24px;font-size:17px;margin:14px auto 0}</style></head>
+<body><div><p id="m">Nothing here.</p><button id="b" onclick="SiniMartNative.openSettings()">Set the shop link</button></div>
+<script>
+// Only the Sini Mart Android app (older versions opened this address) gets a way to set the shop link.
+if (window.SiniMartNative) { document.getElementById('m').textContent = 'This till is not linked to a shop yet. Ask the owner for the shop link (Back Office → Devices), then tap the button and paste it.'; document.getElementById('b').style.display = 'inline-block' }
+</script></body></html>

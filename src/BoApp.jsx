@@ -1,13 +1,13 @@
 // Sini Mart Back Office — management app for all shops
 import { useEffect, useState } from 'react'
 import { Lock, ExternalLink } from 'lucide-react'
-import { ToastHost, PrintHost, ConfirmHost } from './ui'
+import { ToastHost, PrintHost, ConfirmHost, Modal } from './ui'
 import { useSharedDb } from './useSharedDb'
 import Login from './Login'
 import BackOffice, { BO_SECTION_KEYS } from './BackOffice'
 import { ALL, canBackOffice, roleOf, userStores } from './model'
 import { StoreCtx, StoreSwitch, loadDeviceStore, saveDeviceStore } from './store'
-import { SyncDot } from './Cloud'
+import { SyncDot, CloudSync } from './Cloud'
 import { useDeviceHeartbeat, wasRemoved, RemovedScreen } from './Setup'
 
 const fromHash = () => { const h = location.hash.slice(1); return BO_SECTION_KEYS.includes(h) ? h : 'dashboard' }
@@ -15,6 +15,7 @@ const fromHash = () => { const h = location.hash.slice(1); return BO_SECTION_KEY
 export default function BoApp() {
   const [db, setDb, cloud] = useSharedDb('bo')
   const [user, setUser] = useState(null)
+  const [cloudOpen, setCloudOpen] = useState(false)
   const [section, setSectionRaw] = useState(fromHash)
   const [storeId, setStoreIdRaw] = useState(() => loadDeviceStore('bo') || ALL)
   const setStoreId = (id) => { setStoreIdRaw(id); saveDeviceStore('bo', id) }
@@ -35,8 +36,12 @@ export default function BoApp() {
 
   if (wasRemoved()) return <RemovedScreen />
   if (!db) return <div className="splash">Loading Sini Mart…</div>
-  if (!user) return <><Login db={db} appName="Back Office" allow={(u) => canBackOffice(db, u)} denyMsg="Your role can't use the Back Office"
-    onLogin={setUser} footer={<div className="muted small" style={{ marginTop: 16 }}>{db.settings.demo && 'Demo PINs: Owner 1234 · Manager 2222 · '}<a href="./pos.html" style={{ color: 'var(--brand-700)' }}>Go to POS</a></div>} /><ToastHost /><ConfirmHost /></>
+  const cloudModal = cloudOpen && <Modal title="Connect this device to the cloud" onClose={() => setCloudOpen(false)}><CloudSync db={db} cloud={cloud} app="bo" onDone={() => setCloudOpen(false)} /></Modal>
+  if (!user) return <><Login db={db} setDb={setDb} appName="Back Office" allow={(u) => canBackOffice(db, u)} denyMsg="Your role can't use the Back Office"
+    onLogin={setUser} footer={<>
+      {!cloud?.cfg?.orgId && <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setCloudOpen(true)}>Connect to cloud</button>}
+      <div className="muted small" style={{ marginTop: 16 }}>{db.settings.demo && 'Demo PINs: Owner 1234 · Manager 2222 · '}<a href="./pos.html" style={{ color: 'var(--brand-700)' }}>Go to POS</a></div>
+    </>} />{cloudModal}<ToastHost /><ConfirmHost /></>
 
   // staff limited to some shops only see those
   const mine = userStores(db, user)

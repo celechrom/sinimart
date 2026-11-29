@@ -5,19 +5,26 @@ import { Field, SwitchRow, toast } from './ui'
 import { printerCfg, savePrinterCfg, connectPrinter, sendBytes, testBytes, openDrawer, isNativeApp } from './printer'
 import { openCdsWindow, cdsSend, hasNativeDisplay } from './cds'
 import { getLang, setLang } from './i18n'
+import { getItemLayout, setItemLayout } from './SalePages'
+import { isIOS } from './IosHint'
 
 export function DeviceSettings({ db, pos }) {
   const [c, setC] = useState(printerCfg())
   const set = (p) => { const n = { ...c, ...p }; setC(n); savePrinterCfg(n) }
   const native = isNativeApp()
+  const [layout, setLayout] = useState(getItemLayout())
   const test = async () => { try { await sendBytes(testBytes(c.width)); toast('Test page sent') } catch (e) { toast('Printer: ' + (e.message || e)) } }
   return (
     <div>
       {pos && <>
         <h4><Languages size={16} /> Language on this POS</h4>
         <div className="seg" style={{ marginBottom: 18 }}>{[['en', 'English'], ['ms', 'Bahasa Melayu']].map(([k, l]) => <button key={k} className={getLang() === k ? 'on' : ''} onClick={() => { if (getLang() !== k) { setLang(k); location.reload() } }}>{l}</button>)}</div>
+        <h4>Items on the sales screen</h4>
+        <div className="seg" style={{ marginBottom: 6 }}>{[['grid', 'Tiles (pictures)'], ['list', 'List (names & prices)']].map(([k, l]) => <button key={k} className={layout === k ? 'on' : ''} onClick={() => { setItemLayout(k); setLayout(k) }}>{l}</button>)}</div>
+        <div className="small muted" style={{ marginBottom: 18 }}>List suits small screens (Sunmi V3 Plus) and long item names. Favourite pages always show tiles.</div>
       </>}
       <h4><Printer size={16} /> Receipt printer & cash drawer <span className="muted small">(this device)</span></h4>
+      {isIOS() && <div className="rv-warn" style={{ background: 'var(--brand-50)', color: 'var(--brand-700)' }}><Smartphone size={16} />iPhone / iPad: receipts print through AirPrint (the print dialog) — choose <b>&nbsp;Automatic&nbsp;</b> or <b>&nbsp;Print dialog</b>. USB / Bluetooth receipt printers and cash drawers can't be used from Safari; use an Android till for those.</div>}
       {native && <div className="rv-warn" style={{ background: 'var(--brand-50)', color: 'var(--brand-700)' }}><Smartphone size={16} />Running in the Sini Mart Android app — the built-in Sunmi / iMin printer is used automatically.</div>}
       <Field label="Print with">
         <div className="seg" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>

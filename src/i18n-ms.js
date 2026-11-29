@@ -1,6 +1,10 @@
 // English → Bahasa Melayu for the POS app, customer display and receipts.
 // Exact text on screen (trimmed). ALL-CAPS buttons also match their normal-case key.
 export const MS = {
+  'Add to Home Screen': 'Tambah ke Skrin Utama', 'Tap': 'Tekan', 'Share': 'Kongsi',
+  ". It then opens full screen, keeps working offline and keeps this device's data safe.": '. Selepas itu ia dibuka skrin penuh, berfungsi tanpa internet dan data peranti ini kekal selamat.',
+  'iPhone / iPad: receipts print through AirPrint (the print dialog) — choose': 'iPhone / iPad: resit dicetak melalui AirPrint (tetingkap cetak) — pilih',
+  ". USB / Bluetooth receipt printers and cash drawers can't be used from Safari; use an Android till for those.": '. Pencetak resit USB / Bluetooth dan laci tunai tidak boleh digunakan dari Safari; gunakan kaunter Android.',
   // ----- menu -----
   Sales: 'Jualan', 'Ticket history': 'Sejarah tiket', 'Price check': 'Semak harga', Shift: 'Syif', 'Receive stock': 'Terima stok',
   'Price tags': 'Tanda harga', 'Void log': 'Log batal', 'Printer & display': 'Pencetak & paparan', 'Sell gift voucher': 'Jual baucar hadiah',

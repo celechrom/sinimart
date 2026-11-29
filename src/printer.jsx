@@ -2,7 +2,7 @@
 // Transports: Sini Mart Android app (built-in Sunmi/iMin printers), WebUSB, Web Serial
 // (USB/Bluetooth COM printers on PC), or the normal browser print dialog.
 import { money, fmtDT, r2 } from './lib'
-import { printReceipt as browserPrint, toast } from './ui'
+import { printReceipt as browserPrint, toast, printNode } from './ui'
 import { summarizeShift, DENOMS } from './extras'
 import { tr } from './i18n'
 
@@ -77,6 +77,39 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   if (s.receiptFooter) e.hr().align('center').line(s.receiptFooter)
   e.feed(4).cut()
   return e.bytes()
+}
+// Bill for an open ticket (before payment) — not a receipt
+export function billBytes(db, { ticket, calc, storeId, user }, width = printerCfg().width) {
+  const s = db.settings, m = (n) => money(n, s), shop = db.stores?.find((x) => x.id === storeId)
+  const cust = db.customers.find((c) => c.id === ticket.customerId)
+  const e = new Esc(width)
+  e.align('center').bold(true).big(true).line(s.storeName).big(false)
+  if (shop && shop.name !== s.storeName) e.line(shop.name)
+  e.line('BILL / BIL').bold(false).line('Not a receipt / Bukan resit').align('left').hr()
+  if (ticket.name) e.line('Ticket: ' + ticket.name)
+  if (ticket.comment) e.line(ticket.comment)
+  if (cust) e.line('Customer: ' + cust.name)
+  e.lr(fmtDT(Date.now()), user?.name || '').hr()
+  for (const l of calc.lines) { e.line((l.qty < 0 ? 'RETURN: ' : '') + l.name); e.lr(`  ${l.qty} x ${Number(l.price).toFixed(2)}`, Number(l.gross).toFixed(2)) }
+  e.hr().lr('Subtotal', m(calc.subtotal))
+  if (calc.discountTotal) e.lr('Discounts', '-' + m(calc.discountTotal))
+  e.bold(true).big(true).lr('TOTAL', m(calc.total)).big(false).bold(false).feed(4).cut()
+  return e.bytes()
+}
+export async function printBill(db, data) {
+  if (mode() !== 'browser') { try { await sendBytes(billBytes(db, data, printerCfg().width)); return } catch (e) { toast('Printer: ' + (e.message || e) + ' — using normal print') } }
+  const s = db.settings, m = (n) => money(n, s), { ticket, calc } = data
+  const cust = db.customers.find((c) => c.id === ticket.customerId)
+  printNode(<div data-notr="">
+    <div className="c" style={{ fontWeight: 700, fontSize: 15 }}>{s.storeName}</div>
+    <div className="c" style={{ fontWeight: 700 }}>BILL / BIL — not a receipt</div><hr />
+    {ticket.name && <div>Ticket: {ticket.name}</div>}{ticket.comment && <div>{ticket.comment}</div>}{cust && <div>Customer: {cust.name}</div>}
+    <div className="r"><span>{fmtDT(Date.now())}</span><span>{data.user?.name}</span></div><hr />
+    {calc.lines.map((l, i) => <div key={i}><div>{l.qty < 0 ? 'RETURN: ' : ''}{l.name}</div><div className="r"><span>&nbsp;&nbsp;{l.qty} x {Number(l.price).toFixed(2)}</span><span>{Number(l.gross).toFixed(2)}</span></div></div>)}
+    <hr /><div className="r"><span>Subtotal</span><span>{m(calc.subtotal)}</span></div>
+    {calc.discountTotal > 0 && <div className="r"><span>Discounts</span><span>-{m(calc.discountTotal)}</span></div>}
+    <div className="r" style={{ fontWeight: 700, fontSize: 14 }}><span>TOTAL</span><span>{m(calc.total)}</span></div>
+  </div>)
 }
 export function shiftBytes(db, sh, width = printerCfg().width) {
   const s = db.settings, m = (n) => money(n, s), x = summarizeShift(db, sh)

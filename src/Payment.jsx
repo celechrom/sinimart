@@ -51,7 +51,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const payTypes = [...s.paymentTypes, ...(creditRoom > 0 ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]
   const label = (t) => (t === CREDIT ? (bal < 0 && !(customer?.creditLimit > 0) ? `PREPAID (${m(-bal)})` : 'CREDIT (HUTANG)') : t === VOUCHER ? 'GIFT VOUCHER' : t.toUpperCase())
 
-  const useVoucher = (code) => {
+  const applyVoucher = (code) => {
     const v = findVoucher(db, code)
     const st = voucherState(db, v)
     if (st !== 'active') { toast(`Voucher ${String(code).toUpperCase()}: ${st}`); return }
@@ -181,8 +181,8 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
           <div className="pay-card">
             <label className="small muted" style={{ fontWeight: 600 }}>SCAN OR TYPE THE VOUCHER CODE</label>
             <div className="row" style={{ marginTop: 6 }}>
-              <input className="input grow caps" style={{ fontSize: 20, padding: 12 }} autoFocus value={vcode} onChange={(e) => setVcode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === 'Enter' && vcode.trim() && useVoucher(vcode)} placeholder="GV…" />
-              <button className="btn primary" disabled={!vcode.trim()} onClick={() => useVoucher(vcode)}>USE</button>
+              <input className="input grow caps" style={{ fontSize: 20, padding: 12 }} autoFocus value={vcode} onChange={(e) => setVcode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === 'Enter' && vcode.trim() && applyVoucher(vcode)} placeholder="GV…" />
+              <button className="btn primary" disabled={!vcode.trim()} onClick={() => applyVoucher(vcode)}>USE</button>
               <button className="btn ghost" onClick={() => setVcode(null)}>Cancel</button>
             </div>
             {vcode.trim().length >= 6 && (() => { const v = findVoucher(db, vcode); return v ? <div className="small" style={{ marginTop: 6 }}>{voucherState(db, v)} · balance {m(voucherBalance(db, v))}{v.expiry ? ' · valid until ' + v.expiry : ''}</div> : null })()}

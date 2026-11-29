@@ -22,6 +22,13 @@
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
+      <!-- "Open in Sini Mart app" on the shop link's start page -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="sinimart" android:host="open" />
+      </intent-filter>
     </activity>
   </application>
 </manifest>

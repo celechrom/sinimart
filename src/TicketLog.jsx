@@ -26,6 +26,9 @@ export function describeEvent(e, m) {
     case 'save': return `Saved the ticket as "${e.name}"`
     case 'open': return `Opened the saved ticket "${e.name}"`
     case 'age': return `Checked age (18+) for ${e.name}`
+    case 'edit': return `Changed the ticket name to "${e.name}"${e.comment ? ` · comment: ${e.comment}` : ''}`
+    case 'assign': return `Gave the ticket to ${e.name}`
+    case 'merge': return `Merged tickets: ${e.name}`
     case 'pay': return `Took payment ${m(e.total)} — ${(e.payments || []).map((p) => `${p.type} ${m(p.amount)}`).join(', ')}`
     default: return e.type
   }

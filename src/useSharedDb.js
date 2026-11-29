@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { produce, setAutoFreeze } from 'immer'
 import { migrate, seedDb, uid } from './lib'
+import { demoDb } from './demo'
 import { readRaw, writeRaw, onOtherTabChange } from './persist'
 import { Cloud, loadCfg, saveCfg, diffDb, applyRow, applyStockLevels, prune } from './cloud'
 import { toast } from './ui'
@@ -87,7 +88,8 @@ export function useSharedDb(app) {
     let alive = true
     ;(async () => {
       const raw = await readRaw()
-      let d = raw ? migrate(raw) : seedDb()
+      // eslint-disable-next-line no-undef
+      let d = raw ? migrate(raw) : (__SM_DEMO__ ? demoDb() : seedDb())
       const cfg = loadCfg()
       if (cfg?.orgId) d = produce(d, (x) => prune(x, cfg.retentionDays || 90, app === 'pos' ? cfg.posStore : null))
       if (!alive) return

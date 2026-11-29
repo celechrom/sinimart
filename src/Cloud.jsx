@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Cloud as CloudIcon, CloudOff, RefreshCw, LogOut, Copy, CheckCircle2 } from 'lucide-react'
-import { fmtDT } from './lib'
+import { fmtDT, needsSetup } from './lib'
 import { Field, toast, askConfirm } from './ui'
 import { DEFAULT_URL, DEFAULT_KEY, makeClient, signIn, signUp, myOrg, createOrg, uploadAll, downloadAll, deviceCode } from './cloud'
 import setupSql from '../supabase/setup.sql?raw'
@@ -51,9 +51,9 @@ export function CloudSync({ db, cloud, app = 'bo', storeId, onDone }) {
     try {
       const id = await createOrg(client, db.settings.storeName || 'Sini Mart')
       let data = db
-      if (clearDemo) data = { ...db, receipts: [], shifts: [], stockMoves: [], receivings: [], openTickets: [], timecards: [], purchaseOrders: [], transfers: [], customers: db.customers.map((c) => ({ ...c, visits: 0, spent: 0 })), settings: { ...db.settings, nextReceiptNo: 1 } }
+      if (clearDemo && db.settings.demo) data = { ...db, receipts: [], shifts: [], stockMoves: [], receivings: [], openTickets: [], timecards: [], purchaseOrders: [], transfers: [], customers: db.customers.map((c) => ({ ...c, visits: 0, spent: 0 })), settings: { ...db.settings, nextReceiptNo: 1 } }
       const r = await uploadAll(client, id, data, (p) => setMsg(`Uploading… ${Math.round(p * 100)}%`))
-      await cloud.connect({ ...base(), orgId: id, orgName: db.settings.storeName, lastPull: new Date().toISOString() }, clearDemo ? data : null)
+      await cloud.connect({ ...base(), orgId: id, orgName: db.settings.storeName, lastPull: new Date().toISOString() }, data !== db ? data : null)
       toast(`Cloud ready — ${r.docs} records uploaded`); onDone?.()
     } catch (e) { setStep('choose'); fail(e) }
   }
@@ -107,8 +107,9 @@ export function CloudSync({ db, cloud, app = 'bo', storeId, onDone }) {
         <button className="btn primary" onClick={download}>DOWNLOAD & CONNECT</button>
       </> : <>
         <p>No Sini Mart cloud on this account yet. This device's data becomes the starting data for all shops.</p>
-        <label className="check"><input type="checkbox" checked={clearDemo} onChange={(e) => setClearDemo(e.target.checked)} />Start fresh: remove demo sales, shifts and stock history (keeps items, shops, staff and settings)</label>
-        <button className="btn primary" onClick={createAndUpload}>CREATE CLOUD & UPLOAD</button>
+        {needsSetup(db) ? <div className="rv-warn">Close this, set up the owner name and PIN on this device first, then connect to the cloud again.</div> : <>
+        {db.settings.demo && <label className="check"><input type="checkbox" checked={clearDemo} onChange={(e) => setClearDemo(e.target.checked)} />Start fresh: remove demo sales, shifts and stock history (keeps items, shops, staff and settings)</label>}
+        <button className="btn primary" onClick={createAndUpload}>CREATE CLOUD & UPLOAD</button></>}
       </>)}
       {step === 'working' && <div className="muted">{msg}</div>}
       {step === 'sql' && <>

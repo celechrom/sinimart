@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste } from 'lucide-react'
-import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, seedDb, STORAGE_KEY, migrate } from './lib'
+import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate } from './lib'
 import { Modal, Field, SwitchRow, toast, initials, askConfirm } from './ui'
 import { stockOf, setStock, addStock, priceOf, storeName, nameCase, can, ALL } from './model'
 import { useStore } from './store'
@@ -578,6 +578,7 @@ export function Customers({ db, setDb }) {
           <Field label="Phone"><input className="input" value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></Field>
           <Field label="Email"><input className="input" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></Field>
         </div>
+        <Field label="Member card / code (optional — scan it at the POS to add the customer)"><input className="input" value={edit.code || ''} onChange={(e) => setEdit({ ...edit, code: e.target.value.trim() })} placeholder="Scan the card barcode" /></Field>
         <div className="grid2">
           <Field label="Points balance"><input className="input" type="number" value={edit.points} onChange={(e) => setEdit({ ...edit, points: e.target.value })} /></Field>
           <Field label={`Credit limit (hutang), ${db.settings.currency}`}><input className="input" type="number" step="1" value={edit.creditLimit ?? 0} onChange={(e) => setEdit({ ...edit, creditLimit: e.target.value })} /></Field>
@@ -697,13 +698,12 @@ export function SettingsPage({ db, setDb, cloud }) {
 
       <div className="card card-pad">
         <h4>Data</h4>
-        <div className="muted small" style={{ marginBottom: 12 }}>{cloud?.cfg?.orgId ? 'Everything is saved in the cloud. A backup file is still handy before big changes.' : 'All data is stored in this browser on this device. Back it up regularly — or turn on cloud sync.'} To remove the demo data and start for real, use Settings → Go live.</div>
+        <div className="muted small" style={{ marginBottom: 12 }}>{cloud?.cfg?.orgId ? 'Everything is saved in the cloud. A backup file is still handy before big changes.' : 'All data is stored in this browser on this device. Back it up regularly — or turn on cloud sync.'}{db.settings.demo ? ' This device still has demo data — remove it in Settings → Go live.' : ''}</div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button className="btn" onClick={() => downloadFile(`sinimart-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(db), 'application/json')}><Download size={16} />Backup</button>
           <input ref={fileRef} type="file" accept=".json" hidden onChange={async (e) => { const fl = e.target.files[0]; if (!fl) return; try { const d = JSON.parse(await fl.text()); if (!d.items || !d.settings) throw 0; const md = migrate(d); setDb(() => md); setF(md.settings); toast('Backup restored') } catch { toast('Not a valid backup file') } e.target.value = '' }} />
           <button className="btn" onClick={() => fileRef.current.click()}><Upload size={16} />Restore</button>
           <button className="btn danger" onClick={async () => { if (await askConfirm('Delete all receipts, shifts and stock history? Items and customers stay.')) { setDb((d) => { d.receipts = []; d.shifts = []; d.stockMoves = []; d.openTickets = []; d.settings.nextReceiptNo = 1; d.customers.forEach((c) => { c.visits = 0; c.spent = 0 }); return d }); toast('Sales data cleared') } }}>Clear sales data</button>
-          <button className="btn danger" onClick={async () => { if (await askConfirm('Reset everything to demo data?')) { try { localStorage.removeItem(STORAGE_KEY) } catch { /* */ } const d = seedDb(); setDb(() => d); setF(d.settings) } }}>Reset to demo</button>
         </div>
       </div>
 
