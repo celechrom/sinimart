@@ -6,7 +6,9 @@
 // - Loyverse "options" that are pack sizes of one product (e.g. CHOKI CHOKI: 1 PCS / 1 BUNGKUS / 1 PKT)
 //   become ONE item with the packs as sellable units, all sold from the same stock. The owner chooses
 //   which size the stock is counted in (any size — the app doesn't assume which is smallest or biggest)
-//   and how much every other size holds, in the import check.
+//   and how much every other size holds, in the import check. A "Holds" column (Sini Mart export, or a
+//   converted Loyverse file) fills these in: 1 on the stock unit, then "72" or "12 BUNGKUS" on the other
+//   sizes; the owner still sees and can change every answer. "Pack note" is shown beside the item.
 import { r2, uid, TILE_COLORS } from './lib'
 import { nameCase, stockOf, setStock } from './model'
 import { parseCodes, levelsOf } from './extras'
@@ -30,6 +32,9 @@ const SYN = {
   track: ['track stock'],
   available: ['available for sale'],
   age: ['age check'],
+  // pack sizes in Sini Mart files: how many of the stock unit this size holds ("72", or "12 BUNGKUS")
+  holds: ['holds', 'pack holds', 'isi', 'isi pek'],
+  packNote: ['pack note', 'nota pek'],
 }
 export function mapHeaders(h) {
   const norm = (x) => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ')
@@ -95,15 +100,27 @@ export function packGroups(db, rows) {
     if (g(r, 'name')) last = { handle, name: g(r, 'name') }
     const v = g(r, 'variant'); if (!v) continue
     const x = groups.get(handle) || { handle, name: last?.handle === handle ? last.name : g(r, 'name'), options: [] }
-    x.options.push({ ...parseOption(v), value: v, price: g(r, 'price') })
+    x.options.push({ ...parseOption(v), value: v, price: g(r, 'price'), holds: g(r, 'holds'), note: g(r, 'packNote') })
     groups.set(handle, x)
   }
   const out = []
   for (const x of groups.values()) {
     if (x.options.length < 2) continue
-    // re-import: what the owner set up before (stock unit and pack sizes on the item)
-    const existing = db.items.find((i) => i.id === x.handle && i.units?.length)
+    const note = [...new Set(x.options.map((o) => o.note).filter(Boolean))].join(' · ')
     const answers = { base: '' }
+    // sizes written in the file (Holds column): 1 = the stock unit
+    const b0 = x.options.find((o) => o.holds && parseNum(o.holds) === 1)
+    if (b0) {
+      answers.base = b0.value
+      for (const o of x.options) {
+        if (o === b0 || !o.holds) continue
+        const m = String(o.holds).trim().match(/^(\d+(?:[.,]\d+)?)\s*[x×]?\s*(.*)$/i); if (!m) continue
+        const ref = m[2] ? x.options.find((p) => p !== o && [p.value, p.label, packName(p), p.word].some((w) => w && lc(w) === lc(m[2]))) : null
+        answers[o.value] = { n: parseNum(m[1]), of: ref && ref !== b0 ? ref.value : '' }
+      }
+    }
+    // re-import: what the owner set up before (stock unit and pack sizes on the item)
+    const existing = !b0 && db.items.find((i) => i.id === x.handle && i.units?.length)
     if (existing) {
       const b = x.options.find((o) => packName(o) === existing.unitName)
       if (b) {
@@ -111,7 +128,7 @@ export function packGroups(db, rows) {
         for (const o of x.options) { const u = existing.units.find((u0) => u0.name === packName(o)); if (u) answers[o.value] = { n: u.qty, of: '' } }
       }
     }
-    out.push({ ...x, answers })
+    out.push({ ...x, note, answers })
   }
   return out
 }

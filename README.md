@@ -28,6 +28,8 @@ Security: row-level security — only signed-in accounts that belong to the busi
 ## First start (beta)
 A new install has **no demo data and no built-in PINs**. The first screen asks the owner for their name, the business name and a 4-digit PIN (easy PINs like 1234 are refused).
 Then: Item list → **Paste from Excel** (English or Malay headings, Loyverse exports too), add staff with their own PINs, upload each shop's DuitNow QR (Settings).
+
+**Pack sizes in item files.** A product sold in more than one size (PCS / BUNGKUS / PKT…) is one item; every size is sold from the same stock. In a file, the product's rows share one Handle: the row with **Holds** = 1 is the size the stock is counted in, every other row says what it holds — a number of stock units (`72`) or of another size (`12 BUNGKUS`). **Pack note** is shown beside the item in the import check. Item list → Export writes this layout, so a file can go to Excel and back. Loyverse option groups without a Holds column are asked about in the import check.
 A second device: on the first screen tap **Connect to cloud** → sign in → *Download & connect* — shops, staff and items arrive; no new owner needed.
 A device that still has the old demo data: Back Office → Settings → **Go live** → *Start fresh*.
 

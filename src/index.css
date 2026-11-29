@@ -498,3 +498,5 @@ img, video, canvas { max-width: 100%; }
 .page-edit .hint { flex-basis: 100%; }
 .tile .unitpill { top: 26px; }
 @media (max-width: 900px) { .shelf-area { padding-bottom: 78px; } }
+.pack-note { color: var(--muted); margin: 2px 0 4px 26px; }
+.pack-note.warn { color: #b26a00; font-weight: 600; }
