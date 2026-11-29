@@ -9,12 +9,13 @@ import { ALL, canBackOffice, roleOf, userStores } from './model'
 import { StoreCtx, StoreSwitch, loadDeviceStore, saveDeviceStore } from './store'
 import { SyncDot, CloudSync } from './Cloud'
 import { useDeviceHeartbeat, wasRemoved, RemovedScreen } from './Setup'
+import { useSessionUser } from './session'
 
 const fromHash = () => { const h = location.hash.slice(1); return BO_SECTION_KEYS.includes(h) ? h : 'dashboard' }
 
 export default function BoApp() {
   const [db, setDb, cloud] = useSharedDb('bo')
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useSessionUser(db, 'bo')
   const [cloudOpen, setCloudOpen] = useState(false)
   const [section, setSectionRaw] = useState(fromHash)
   const [storeId, setStoreIdRaw] = useState(() => loadDeviceStore('bo') || ALL)

@@ -132,7 +132,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
   return (
     <div className="payscreen" style={{ zIndex: 45 }}>
       <div className="topbar">
-        <button className="iconbtn" onClick={onClose}><ArrowLeft size={24} /></button>
+        <button className="iconbtn" aria-label="Back" onClick={onClose}><ArrowLeft size={24} /></button>
         <div className="title">{p.no || 'New purchase order'}</div>
         {p.status !== 'draft' && <span className="badge" style={{ background: '#fff' }}>{PO_STATUS[p.status][0]}</span>}
       </div>
@@ -166,7 +166,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
                 {p.status !== 'draft' && <td className="num">{l.received || 0}</td>}
                 <td className="num">{locked ? m(l.cost) : <input className="input rv-n" type="number" step="0.01" value={l.cost} onChange={(e) => upd(k, { cost: e.target.value })} />}</td>
                 <td className="num">{m((Number(l.qty) || 0) * (Number(l.cost) || 0))}</td>
-                <td>{!locked && <button className="iconbtn" onClick={() => setP({ ...p, lines: p.lines.filter((_, j) => j !== k) })}><Trash2 size={16} /></button>}</td></tr>) })}
+                <td>{!locked && <button className="iconbtn" aria-label="Remove" onClick={() => setP({ ...p, lines: p.lines.filter((_, j) => j !== k) })}><Trash2 size={16} /></button>}</td></tr>) })}
               {!p.lines.length && <tr><td colSpan={8} className="muted">Add items, or use Auto-fill to order everything that is running low</td></tr>}</tbody>
           </table></div>
           <div className="card-pad">
@@ -174,7 +174,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
               <div key={k} className="row" style={{ marginBottom: 8 }}>
                 <input className="input grow" disabled={locked} placeholder="Additional cost (e.g. delivery)" value={x.name} onChange={(e) => setP({ ...p, extra: p.extra.map((y, j) => (j === k ? { ...y, name: e.target.value } : y)) })} />
                 <input className="input rv-n" style={{ width: 120 }} disabled={locked} type="number" step="0.01" value={x.amount} onChange={(e) => setP({ ...p, extra: p.extra.map((y, j) => (j === k ? { ...y, amount: e.target.value } : y)) })} />
-                {!locked && <button className="iconbtn" onClick={() => setP({ ...p, extra: p.extra.filter((_, j) => j !== k) })}><Trash2 size={16} /></button>}
+                {!locked && <button className="iconbtn" aria-label="Remove" onClick={() => setP({ ...p, extra: p.extra.filter((_, j) => j !== k) })}><Trash2 size={16} /></button>}
               </div>
             ))}
             {!locked && <button className="btn sm" onClick={() => setP({ ...p, extra: [...(p.extra || []), { name: '', amount: '' }] })}><Plus size={14} />Additional cost</button>}
@@ -280,7 +280,7 @@ function TransferEditor({ db, t: init, onClose, onSend }) {
         <tbody>{t.lines.map((l, k) => { const it = db.items.find((i) => i.id === l.itemId); const src = stockOf(it, t.from); return (
           <tr key={l.itemId}><td>{it?.name}</td><td className="num">{src}</td><td className="num">{stockOf(it, t.to)}</td>
             <td className="num"><input className="input rv-n" type="number" step="any" value={l.qty} style={Number(l.qty) > src ? { borderColor: 'var(--danger)' } : null} onChange={(e) => setT({ ...t, lines: t.lines.map((x, j) => (j === k ? { ...x, qty: e.target.value } : x)) })} /></td>
-            <td><button className="iconbtn" onClick={() => setT({ ...t, lines: t.lines.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}
+            <td><button className="iconbtn" aria-label="Remove" onClick={() => setT({ ...t, lines: t.lines.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}
           {!t.lines.length && <tr><td colSpan={5} className="muted">No items added</td></tr>}</tbody></table>
       {t.from === t.to && <div className="rv-warn red">Choose two different shops.</div>}
       {over && <div className="rv-warn">Some quantities are more than the source shop has in stock.</div>}

@@ -22,16 +22,18 @@ import { addCredit, balanceOf, logAudit } from './retail'
 import { lineCost, stockForLine, levelsOf, addVoucherTx, lowStockAlert, notify } from './extras'
 import { PriceCheck } from './PosExtras'
 import { withLog, withLogs } from './TicketLog'
+import { refundableLeft, pointsForRefund, applyRefundPoints, addRefunded } from './refunds'
 import { SellVoucher } from './Vouchers'
 import { Modal } from './ui'
 import { useDeviceHeartbeat, wasRemoved, RemovedScreen } from './Setup'
+import { useSessionUser } from './session'
 
 const TRAIN = 'sinimart-training'
 
 export default function PosApp() {
   const [db, setDb, cloud] = useSharedDb('pos')
   const [cloudOpen, setCloudOpen] = useState(false)
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useSessionUser(db, 'pos')
   const [view, setView] = useState('pos')
   const [drawer, setDrawer] = useState(false)
   const [storeId, setStoreIdRaw] = useState(() => loadDeviceStore('pos'))
@@ -83,12 +85,24 @@ export default function PosApp() {
       else { receipt.no = String(d.settings.nextReceiptNo).padStart(5, '0'); d.settings.nextReceiptNo++ }
       for (const l of lines) touched.push(...stockForLine(d, l, storeId, { date: receipt.date, note: '#' + receipt.no, by: user.id }))
       // items brought back from an earlier receipt (exchange)
+      const backBy = {}
       for (const l of lines) {
         if (!l.returnOf) continue
         const o = d.receipts.find((r) => r.id === l.returnOf.receiptId)
         const ol = o?.lines[l.returnOf.idx]
         if (ol) { ol.refundedQty = r2((ol.refundedQty || 0) + Math.abs(l.qty)); o.refunded = o.lines.every((x) => x.qty < 0 || (x.refundedQty || 0) >= x.qty) }
+        if (o) backBy[o.id] = r2((backBy[o.id] || 0) + Math.abs(l.net))
       }
+      // the returned value counts against what the customer paid on that receipt; its points are taken back
+      for (const [id, amount] of Object.entries(backBy)) {
+        const o = d.receipts.find((r) => r.id === id)
+        const pts = pointsForRefund(o, amount, o.refunded)
+        applyRefundPoints(d, o, pts)
+        addRefunded(d, id, amount)
+      }
+      // returns without a receipt are the riskiest refunds: they go in the void log (M11)
+      const noRec = lines.filter((l) => l.qty < 0 && !l.returnOf)
+      if (noRec.length) logAudit(d, { type: 'return_no_receipt', storeId, employeeId: user.id, detail: `#${receipt.no}: ` + noRec.map((l) => `${Math.abs(l.qty)} × ${l.name}`).join(', '), amount: r2(noRec.reduce((a, l) => a + l.net, 0)) })
       if (ticket.customerId) {
         const c = d.customers.find((x) => x.id === ticket.customerId)
         if (c) { c.points = Math.max(0, c.points - (ticket.pointsRedeemedPts || 0) + pointsEarned); c.visits++; c.spent = r2(c.spent + receipt.total); c.lastVisit = receipt.date }
@@ -118,6 +132,9 @@ export default function PosApp() {
       ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}),
     }))
     if (!lines.length) return
+    // never give back more than is left of what the customer paid on that receipt (H2)
+    const over = r2(lines.reduce((a, l) => a + l.price * -l.qty, 0) - refundableLeft(db, rec))
+    if (over > 0) { const last = lines[lines.length - 1]; last.price = Math.max(0, r2((last.price * -last.qty - over) / -last.qty)) }
     let t = loadDraft(storeId) || emptyTicket()
     if (!t.lines.length && !t.log?.length) t = withLog(t, user, { type: 'create' })
     t.lines = [...t.lines.filter((x) => !(x.returnOf && x.returnOf.receiptId === rec.id)), ...lines.map((l) => ({ ...l, addedBy: user.id, addedAt: Date.now() }))]
@@ -163,7 +180,7 @@ export default function PosApp() {
             <div className="title">{title}</div>
           </div>
           <main className="bo-main">
-            {view === 'receipts' && <Receipts {...props} onExchange={startExchange} />}
+            {view === 'receipts' && <Receipts {...props} onExchange={startExchange} training={training} />}
             {view === 'pricecheck' && <PriceCheck db={db} storeId={storeId} user={user} />}
             {view === 'shift' && <Shifts {...props} />}
             {view === 'receive' && <ReceiveStock {...props} />}
@@ -189,7 +206,7 @@ export default function PosApp() {
               {can(db, user, 'pos.vouchers') && <button onClick={() => { setDrawer(false); setVoucher(true) }}><Gift size={22} />Sell gift voucher</button>}
               {(training || can(db, user, 'pos.training')) && <button onClick={async () => { setDrawer(false); if (training || await askConfirm('Turn on training mode? Sales are not saved, stock does not change and the drawer does not open. Use it to teach new cashiers.')) setTraining(!training) }}><GraduationCap size={22} />{training ? 'Turn training mode off' : 'Training mode'}</button>}
               {myStores.length > 1 && <button onClick={() => { setDrawer(false); setUser(null); setStoreIdRaw(null) }}><Store size={22} />Change shop</button>}
-              {canBackOffice(db, user) && <a href="./backoffice.html" target="_blank" rel="noopener" style={{ textDecoration: 'none' }}><button><ExternalLink size={22} />Open Back Office</button></a>}
+              {canBackOffice(db, user) && <a className="navlink" href="./backoffice.html" target="_blank" rel="noopener"><button tabIndex={-1}><ExternalLink size={22} />Open Back Office</button></a>}
               {!cloud.cfg?.orgId && roleOf(db, user).fixed && <button onClick={() => { setDrawer(false); setCloudOpen(true) }}><Store size={22} />Connect to cloud</button>}
               <button onClick={() => { setDrawer(false); setUser(null) }}><Lock size={22} />Lock / switch user</button>
             </nav>

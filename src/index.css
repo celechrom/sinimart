@@ -212,7 +212,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .shake { animation: shake .3s; }
 @keyframes shake { 25% { transform: translateX(-8px) } 75% { transform: translateX(8px) } }
 
-.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #323232; color: #fff; padding: 12px 20px; border-radius: 8px; z-index: 100; font-size: 14px; animation: pop .15s; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); background: #323232; color: #fff; padding: 10px 18px; border-radius: 8px; z-index: 100; font-size: 14px; animation: pop .15s; box-shadow: 0 6px 20px rgba(0,0,0,.25); pointer-events: none; max-width: min(420px, calc(100vw - 32px)); text-align: center; opacity: .96; }
+@media (max-width: 700px) { .toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; font-size: 13px; } }
 
 /* ---------- Receipt (screen + print) ---------- */
 .receipt-paper { width: 300px; margin: 0 auto; background: #fff; color: #000; padding: 18px 16px; font-family: 'Courier New', ui-monospace, monospace; font-size: 12px; box-shadow: var(--shadow); }
@@ -398,3 +399,12 @@ body { overscroll-behavior: none; }
 .login-card.first-run .input { width: 100%; margin-top: 8px; box-sizing: border-box; }
 .login { overflow: auto; }
 .login-card .version { margin-top: 14px; opacity: .7; }
+.drawer nav a.navlink { display: block; color: var(--text); text-decoration: none; }
+.drawer nav a.navlink button { color: inherit; }
+
+/* L6: money never breaks between "RM" and the number */
+.pay-amount, .quick button, .tnum, .kpi .v { white-space: nowrap; }
+@media (max-width: 480px) { .pay-amount { font-size: clamp(26px, 9vw, 44px); } .quick button { font-size: 13px; padding: 12px 2px; } }
+/* L20: the two PIN boxes on the first-start screen line up with the other fields */
+.login-card.first-run .grid2 { margin-top: 8px; row-gap: 8px; }
+.login-card.first-run .grid2 .input { margin-top: 0; }

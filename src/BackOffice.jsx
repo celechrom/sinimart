@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Menu, BarChart3, ReceiptText, Clock, Package, Layers, Tag, Boxes, Users, UserCog, Settings, Download, Printer, Undo2, Search, ScanLine, ClipboardList, Truck, ShieldCheck, Timer, Store, ListOrdered, Percent, Megaphone, Tags, Factory, TrendingUp, CalendarClock, BookUser, ShieldAlert, Repeat, MessageCircle, CalendarRange, Snail, FileSpreadsheet, Gift, MonitorSmartphone, Rocket } from 'lucide-react'
 import { money, r2, uid, fmtDT, fmtDate, fmtTime, addDays, toCsv, downloadFile, buildReceipt, waLink, openExternal } from './lib'
-import { Modal, Field, printNode, toast } from './ui'
+import { Modal, Field, printNode, toast, askConfirm } from './ui'
 import { ReceiptView } from './TicketLog'
 import { receiptText } from './Payment'
 import { summarizeShift, shiftText, DENOMS, stockForLine, VOUCHER, addVoucherTx, notify } from './extras'
@@ -22,6 +22,7 @@ import { useStore, RequireStore } from './store'
 import { loadCfg, nextDeviceNo } from './cloud'
 import { CREDIT } from './Payment'
 import { addCredit, logAudit } from './retail'
+import { planRefund, refundableLeft, pointsForRefund, applyRefundPoints, addRefunded } from './refunds'
 
 // [key, label, icon, permission]
 const SECTIONS = [
@@ -104,6 +105,9 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
 
 import { useRange, filterReceipts, Delta } from './reportkit'
 
+const minus = (m, v) => (v ? '-' + m(v) : m(0))
+const signed = (m, v) => (v > 0.004 ? '+' + m(v) : m(v))
+
 // ---------------- Dashboard ----------------
 function kpis(recs) {
   const sales = recs.filter((r) => r.type === 'sale')
@@ -150,12 +154,11 @@ function Dashboard({ db, user }) {
   const byItem = {}, byCat = {}, byPay = {}, byEmp = {}
   const itemCat = Object.fromEntries(db.items.map((i) => [i.id, i.categoryId]))
   for (const r of recs) {
-    const sign = r.type === 'refund' ? -1 : 1
     for (const l of r.lines) {
       const k = l.itemId || l.name
       byItem[k] ??= { name: l.name, qty: 0, net: 0, profit: 0 }
-      const ln = sign * Math.abs(l.net ?? l.gross)
-      byItem[k].qty = r2(byItem[k].qty + sign * Math.abs(l.qty)); byItem[k].net += ln; byItem[k].profit += ln - sign * Math.abs(l.cost * l.qty)
+      const ln = l.net ?? l.gross
+      byItem[k].qty = r2(byItem[k].qty + l.qty); byItem[k].net += ln; byItem[k].profit += ln - (l.cost || 0) * l.qty
       const c = itemCat[l.itemId] || 'none'
       byCat[c] = (byCat[c] || 0) + ln
     }
@@ -257,7 +260,7 @@ function BarChart({ data, fmt }) {
         {ticks.map((t) => (
           <g key={t}>
             <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth="1" />
-            <text x={P.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{t >= 1000 ? (t / 1000) + 'k' : Math.round(t)}</text>
+            <text x={P.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">{t >= 1000 ? +(t / 1000).toFixed(2) + 'k' : nice < 4 ? +t.toFixed(2) : Math.round(t)}</text>
           </g>
         ))}
         {data.map((d, i) => {
@@ -284,7 +287,7 @@ function BarChart({ data, fmt }) {
 }
 
 // ---------------- Receipts ----------------
-export function Receipts({ db, setDb, user, posMode, onExchange }) {
+export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
@@ -296,6 +299,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange }) {
   const [refunding, setRefunding] = useState(null)
   const [mode, setMode] = useState('refund') // refund | exchange
   const [waTo, setWaTo] = useState(null)
+  const [split, setSplit] = useState(null) // cashier's changes to where the refund goes
   const list = useMemo(() => filterReceipts(db, range, storeId).filter((r) => seeAll || r.employeeId === user.id)
     .filter((r) => !q || r.no.includes(q) || r.lines.some((l) => l.name.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => b.date - a.date), [db, range, storeId, q, seeAll, user.id])
@@ -306,38 +310,68 @@ export function Receipts({ db, setDb, user, posMode, onExchange }) {
     ...list.map((r) => [r.no, fmtDT(r.date), r.type, db.employees.find((e) => e.id === r.employeeId)?.name, db.customers.find((c) => c.id === r.customerId)?.name || '', r.subtotal, r.discountTotal, r2(r.taxAdded + r.taxIncluded), r.rounding, r.total, r.payments.map((p) => p.type).join('+')]),
   ]))
 
-  const doRefund = (qtys) => {
+  // what a refund of these quantities would be: value of the lines, amount to give back, split per payment method
+  const refundPlan = (qtys) => {
     const orig = selR
     const lines = orig.lines.map((l, i) => ({ ...l, idx: i, rq: Math.min(qtys[i] || 0, l.qty - (l.refundedQty || 0)) })).filter((l) => l.rq > 0)
-    if (!lines.length) return
     const rl = lines.map(({ idx: _i, rq, refundedQty: _r, ...l }) => { const f = rq / l.qty; return { ...l, qty: -rq, gross: -r2(l.gross * f), net: -r2(l.net * f), discountTotal: -r2(l.discountTotal * f) } })
     const sub = r2(rl.reduce((a, l) => a + l.gross, 0))
     const net = r2(rl.reduce((a, l) => a + l.net, 0))
     const share = orig.subtotal - orig.discountTotal ? net / (orig.subtotal - orig.discountTotal) : 0
     const taxAdded = r2(orig.taxAdded * share)
-    const total = r2(net + taxAdded)
+    const raw = -r2(net + taxAdded)
+    // everything left on the receipt is being returned now
+    const final = orig.lines.every((l, i) => l.qty <= 0 || r2((l.refundedQty || 0) + (lines.find((x) => x.idx === i)?.rq || 0)) >= l.qty)
+    const plan = planRefund(db, orig, raw, final, s.cashRounding)
+    return { lines, rl, sub, net, share, taxAdded, raw, final, ...plan }
+  }
+  const plan = selR && refunding && mode === 'refund' ? refundPlan(refunding) : null
+  const splitNow = plan ? plan.split.map((x) => ({ ...x, amount: split?.[x.key] ?? x.amount })) : []
+  const splitTotal = r2(splitNow.reduce((a, x) => a + x.amount, 0))
+  const splitOk = !!plan && splitNow.every((x) => x.amount >= 0 && x.amount <= x.left + 0.001) && Math.abs(splitTotal - plan.amount) < 0.001
+
+  const doRefund = (qtys) => {
+    if (training) { toast('Training mode — refunds are not saved. Turn training off to give a real refund.'); return }
+    const orig = selR
+    const p = refundPlan(qtys)
+    if (!p.lines.length) return
+    if (p.amount <= 0) { toast('Nothing left to refund on this receipt'); return }
+    const parts = p.split.map((x) => ({ ...x, amount: split?.[x.key] ?? x.amount })).filter((x) => x.amount > 0)
+    const amount = r2(parts.reduce((a, x) => a + x.amount, 0))
+    if (Math.abs(amount - p.amount) > 0.001) { toast('The refund split must add up to ' + m(p.amount)); return }
+    const pts = pointsForRefund(orig, amount, p.final)
     const rec = buildReceipt({
-      no: loadCfg()?.orgId ? nextDeviceNo('receipt') : s.nextReceiptNo, date: Date.now(), lines: rl, calc: { subtotal: sub, discountTotal: r2(sub - net), taxIncluded: r2(orig.taxIncluded * share), taxAdded, taxBreak: (orig.taxBreak || []).map((t) => ({ ...t, amount: r2(t.amount * share) })), total },
-      customerId: orig.customerId, employeeId: user.id, payments: [{ type: orig.payments[0]?.type || 'Cash', amount: total }], type: 'refund', refundOf: orig.id, storeId: orig.storeId,
+      no: loadCfg()?.orgId ? nextDeviceNo('receipt') : s.nextReceiptNo, date: Date.now(), lines: p.rl,
+      calc: { subtotal: p.sub, discountTotal: r2(p.sub - p.net), taxIncluded: r2(orig.taxIncluded * p.share), taxAdded: p.taxAdded, taxBreak: (orig.taxBreak || []).map((t) => ({ ...t, amount: r2(t.amount * p.share) })), total: -p.raw },
+      // rounding = cap to what was paid + cash rounding, so the total is exactly what goes back
+      rounding: r2(p.raw - amount),
+      customerId: orig.customerId, employeeId: user.id, type: 'refund', refundOf: orig.id, storeId: orig.storeId,
+      payments: parts.map((x) => ({ type: x.type, amount: -x.amount, tendered: -x.amount, ...(x.voucherId ? { voucherId: x.voucherId, voucherCode: x.voucherCode } : {}) })),
+      extra: { refundOfNo: orig.no, ...(pts.back ? { pointsReversed: pts.back } : {}), ...(pts.restore ? { pointsRestored: pts.restore } : {}) },
     })
     setDb((d) => {
       if (!loadCfg()?.orgId) d.settings.nextReceiptNo++
       const o = d.receipts.find((r) => r.id === orig.id)
-      lines.forEach((l) => { const ol = o.lines[l.idx]; ol.refundedQty = r2((ol.refundedQty || 0) + l.rq) })
-      o.refunded = o.lines.every((l) => (l.refundedQty || 0) >= l.qty)
-      for (const l of lines) stockForLine(d, { ...l, qty: l.rq }, orig.storeId, { date: rec.date, note: '#' + rec.no, by: user.id, sign: 1, reason: 'Refund' })
-      // refund of a voucher payment goes back on the voucher
-      const vp = orig.payments.find((p) => p.voucherId)
-      if (vp && rec.payments[0]?.type === VOUCHER) { rec.payments[0].voucherId = vp.voucherId; rec.payments[0].voucherCode = vp.voucherCode; addVoucherTx(d, { voucherId: vp.voucherId, amount: -total, receiptId: rec.id, receiptNo: rec.no, storeId: orig.storeId, employeeId: user.id }) }
-      if (orig.customerId) { const c = d.customers.find((x) => x.id === orig.customerId); if (c) c.spent = r2(c.spent + total) }
-      // refund of a credit (hutang) sale reduces what the customer owes
-      if (orig.customerId && rec.payments[0]?.type === CREDIT) addCredit(d, { customerId: orig.customerId, type: 'charge', amount: total, receiptId: rec.id, receiptNo: rec.no, storeId: orig.storeId, employeeId: user.id, note: 'Refund' })
-      logAudit(d, { type: 'refund', storeId: orig.storeId, employeeId: user.id, detail: `#${orig.no} → #${rec.no}`, amount: -total })
+      p.lines.forEach((l) => { const ol = o.lines[l.idx]; ol.refundedQty = r2((ol.refundedQty || 0) + l.rq) })
+      o.refunded = o.lines.every((l) => l.qty <= 0 || (l.refundedQty || 0) >= l.qty)
+      addRefunded(d, orig.id, amount)
+      // cash given back comes out of the drawer of the shop's open shift
+      rec.shiftId = d.shifts.find((x) => !x.closedAt && x.storeId === orig.storeId)?.id || null
+      for (const l of p.lines) stockForLine(d, { ...l, qty: l.rq }, orig.storeId, { date: rec.date, note: '#' + rec.no, by: user.id, sign: 1, reason: 'Refund' })
+      for (const x of parts) {
+        // a voucher gets back only what was spent from it
+        if (x.voucherId) addVoucherTx(d, { voucherId: x.voucherId, amount: x.amount, receiptId: rec.id, receiptNo: rec.no, storeId: orig.storeId, employeeId: user.id })
+        // credit (hutang) / prepaid: the customer owes less, or gets the prepaid back
+        if (x.type === CREDIT && orig.customerId) addCredit(d, { customerId: orig.customerId, type: 'charge', amount: -x.amount, receiptId: rec.id, receiptNo: rec.no, storeId: orig.storeId, employeeId: user.id, note: 'Refund' })
+      }
+      if (orig.customerId) { const c = d.customers.find((x) => x.id === orig.customerId); if (c) c.spent = r2(c.spent - amount) }
+      applyRefundPoints(d, orig, pts)
+      logAudit(d, { type: 'refund', storeId: orig.storeId, employeeId: user.id, detail: `#${orig.no} → #${rec.no} (${parts.map((x) => x.type + ' ' + m(x.amount)).join(', ')})`, amount: -amount })
       d.receipts.push(rec)
       return d
     })
-    setRefunding(null); setSel(rec.id); toast(`Refunded ${m(-total)}`)
-    notify(db, 'refunds', `↩️ Refund ${m(-total)} at ${storeName(db, orig.storeId)} by ${user.name} (#${orig.no})`)
+    setRefunding(null); setSplit(null); setSel(rec.id); toast(`Refunded ${m(amount)}`)
+    notify(db, 'refunds', `↩️ Refund ${m(amount)} at ${storeName(db, orig.storeId)} by ${user.name} (#${orig.no})`)
   }
 
   return (
@@ -357,7 +391,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange }) {
                 <td>#{r.no}</td><td>{fmtDT(r.date)}</td>{storeId === ALL && <td className="hide-sm">{storeName(db, r.storeId)}</td>}
                 <td className="hide-sm">{db.employees.find((e) => e.id === r.employeeId)?.name}</td>
                 <td className="hide-sm">{db.customers.find((c) => c.id === r.customerId)?.name || '—'}</td>
-                <td>{r.type === 'refund' ? <span className="badge red">Refund</span> : r.refunded ? <span className="badge gray">Refunded</span> : <span className="badge green">Sale</span>}</td>
+                <td>{r.type === 'refund' ? <span className="badge red">Refund</span> : r.total < 0 ? <span className="badge red">{r.lines.some((l) => l.qty > 0) ? 'Exchange' : 'Return'}</span> : r.refunded ? <span className="badge gray">Refunded</span> : (r.refundedAmount > 0 || r.lines.some((l) => l.refundedQty > 0)) ? <span className="badge amber">Part refunded</span> : r.exchange ? <span className="badge green">Exchange</span> : <span className="badge green">Sale</span>}</td>
                 <td className="num">{m(r.total)}</td>
               </tr>
             ))}
@@ -367,35 +401,54 @@ export function Receipts({ db, setDb, user, posMode, onExchange }) {
       </div>
       {selR && !refunding && (
         <Modal wide title={`Receipt #${selR.no}`} onClose={() => { setSel(null); setWaTo(null) }} footer={<>
-          {selR.type === 'sale' && !selR.refunded && canRefund && <button className="btn danger" onClick={() => { setMode('refund'); setRefunding(selR.lines.map(() => 0)) }}><Undo2 size={16} />REFUND</button>}
-          {posMode && onExchange && selR.type === 'sale' && !selR.refunded && canRefund && selR.storeId === storeId && <button className="btn" onClick={() => { setMode('exchange'); setRefunding(selR.lines.map(() => 0)) }}><Repeat size={16} />EXCHANGE</button>}
+          {selR.type === 'sale' && !selR.refunded && selR.total > 0 && canRefund && refundableLeft(db, selR) > 0 && <button className="btn danger" disabled={training} onClick={() => { setMode('refund'); setSplit(null); setRefunding(selR.lines.map(() => 0)) }}><Undo2 size={16} />REFUND</button>}
+          {posMode && onExchange && selR.type === 'sale' && !selR.refunded && selR.total > 0 && canRefund && refundableLeft(db, selR) > 0 && selR.storeId === storeId && <button className="btn" disabled={training} onClick={() => { setMode('exchange'); setRefunding(selR.lines.map(() => 0)) }}><Repeat size={16} />EXCHANGE</button>}
           <div style={{ flex: 1 }} />
           <button className="btn" onClick={() => setWaTo(db.customers.find((c) => c.id === selR.customerId)?.phone || '')}><MessageCircle size={16} />WhatsApp</button>
           <button className="btn primary" onClick={() => printReceiptDirect(selR, db)}><Printer size={16} />PRINT</button></>}>
           <ReceiptView db={db} receipt={selR} />
           {!canRefund && selR.type === 'sale' && <div className="muted small" style={{ marginTop: 10 }}>Your role can't give refunds.</div>}
+          {training && canRefund && selR.type === 'sale' && <div className="muted small" style={{ marginTop: 10 }}>Training mode is on — refunds and exchanges are switched off so nothing real changes.</div>}
+          {selR.type === 'sale' && selR.total > 0 && !selR.refunded && refundedLeftNote(db, selR, m)}
           {waTo != null && <div className="row" style={{ marginTop: 12 }}><input className="input grow" autoFocus type="tel" placeholder="Customer's phone number" value={waTo} onChange={(e) => setWaTo(e.target.value)} /><button className="btn primary" disabled={!waTo.replace(/\D/g, '')} onClick={() => { openExternal(waLink(waTo, receiptText(selR, db))); setWaTo(null) }}><MessageCircle size={16} />Send</button></div>}
         </Modal>
       )}
       {selR && refunding && (
         <Modal title={`${mode === 'exchange' ? 'Exchange' : 'Refund'} #${selR.no}`} onClose={() => setRefunding(null)} footer={mode === 'exchange'
           ? <button className="btn primary" disabled={!refunding.some((x) => x > 0)} onClick={() => { onExchange(selR, refunding); setRefunding(null); setSel(null) }}><Repeat size={16} />CONTINUE TO SALE</button>
-          : <button className="btn primary" disabled={!refunding.some((x) => x > 0)} onClick={() => doRefund(refunding)}>REFUND</button>}>
+          : <button className="btn primary" disabled={!refunding.some((x) => x > 0) || !plan?.amount || !splitOk} onClick={() => doRefund(refunding)}>REFUND {plan?.amount ? m(plan.amount) : ''}</button>}>
           <div className="row" style={{ marginBottom: 8 }}><span className="grow muted small">{mode === 'exchange' ? 'Choose what the customer is bringing back. Then scan the new items — the customer pays or gets back only the difference.' : 'Select quantities to refund. Stock is returned automatically.'}</span>
             <button className="btn sm" onClick={() => setRefunding(selR.lines.map((l) => r2(l.qty - (l.refundedQty || 0))))}>All</button></div>
           {selR.lines.map((l, i) => {
             const left = l.qty < 0 ? 0 : r2(l.qty - (l.refundedQty || 0))
+            const whole = db.items.find((it) => it.id === l.itemId)?.soldBy !== 'weight'
             return (
               <div key={i} className="split-row">
                 <div style={{ flex: 1 }}>{l.name}<div className="small muted">{m(l.price)} · {left} refundable</div></div>
-                <input className="input" style={{ width: 90 }} type="number" min="0" max={left} step="any" disabled={left <= 0} value={refunding[i]} onChange={(e) => { const v = [...refunding]; v[i] = Math.max(0, Math.min(left, Number(e.target.value) || 0)); setRefunding(v) }} />
+                <input className="input" style={{ width: 90 }} type="number" min="0" max={left} step={whole ? 1 : 'any'} disabled={left <= 0} value={refunding[i]} onChange={(e) => { const v = [...refunding]; const n = Number(e.target.value) || 0; v[i] = Math.max(0, Math.min(left, whole ? Math.floor(n) : n)); setRefunding(v); setSplit(null) }} />
               </div>
             )
           })}
+          {plan && plan.lines.length > 0 && <div className="pay-card refund-plan" style={{ marginTop: 12 }}>
+            <div className="row"><b className="grow">Give back</b><b className="tnum">{m(plan.amount)}</b></div>
+            {Math.abs(plan.amount - plan.raw) >= 0.01 && <div className="small muted">Items are worth {m(plan.raw)}; {refundableLeft(db, selR) < plan.raw - 0.004 ? `only ${m(refundableLeft(db, selR))} is left of what the customer paid` : plan.final ? 'the last refund gives back exactly the rest of what was paid' : 'cash is rounded to 5 sen'}.</div>}
+            {splitNow.length > 1 ? <>
+              <div className="small muted" style={{ margin: '8px 0 4px' }}>Back to each way the customer paid (you can change the amounts):</div>
+              {splitNow.map((x) => <div key={x.key} className="split-row"><span style={{ flex: 1 }}>{x.type}{x.voucherCode ? ' ' + x.voucherCode : ''}<div className="small muted">up to {m(x.left)}</div></span>
+                <input className="input" aria-label={'Refund to ' + x.type} style={{ width: 110 }} type="number" step="0.01" min="0" max={x.left} value={x.amount} onChange={(e) => setSplit({ ...Object.fromEntries(splitNow.map((y) => [y.key, y.amount])), [x.key]: Math.max(0, r2(Number(e.target.value) || 0)) })} /></div>)}
+              {!splitOk && <div className="small" style={{ color: 'var(--danger)' }}>The amounts must add up to {m(plan.amount)} (now {m(splitTotal)}), each no more than its limit.</div>}
+            </> : splitNow[0] && <div className="small muted">Back to {splitNow[0].type}{splitNow[0].voucherCode ? ' ' + splitNow[0].voucherCode : ''}</div>}
+          </div>}
         </Modal>
       )}
     </>
   )
+}
+
+function refundedLeftNote(db, r, m) {
+  const left = refundableLeft(db, r)
+  if (left >= r.total - 0.004) return null
+  return <div className="muted small" style={{ marginTop: 10 }}>Already refunded {m(r2(r.total - left))} — {m(left)} can still be given back.</div>
 }
 
 // ---------------- Shifts / cash management ----------------
@@ -413,9 +466,9 @@ function ShiftSlip({ db, sh }) {
     <div className="c">{storeName(db, sh.storeId)}</div>
     <div className="c" style={{ fontWeight: 700, marginTop: 6 }}>{sh.closedAt ? 'SHIFT CLOSED (Z)' : 'SHIFT REPORT (X)'}</div>
     <hr /><div>Opened {fmtDT(sh.openedAt)} · {emp(sh.openedBy)}</div>{sh.closedAt && <div>Closed {fmtDT(sh.closedAt)} · {emp(sh.closedBy)}</div>}<hr />
-    <R l="Starting cash" v={m(sh.startCash)} /><R l="Cash payments" v={m(x.cashSales)} /><R l="Cash refunds" v={'-' + m(x.cashRefunds)} /><R l="Paid in" v={m(x.payIn)} /><R l="Paid out" v={'-' + m(x.payOut)} />
+    <R l="Starting cash" v={m(sh.startCash)} /><R l="Cash payments" v={m(x.cashSales)} /><R l="Cash refunds" v={minus(m, x.cashRefunds)} /><R l="Paid in" v={m(x.payIn)} /><R l="Paid out" v={minus(m, x.payOut)} />
     <R l="Expected cash" v={m(x.expected)} b />
-    {sh.closedAt && <><R l="Counted cash" v={m(sh.actualCash)} /><R l="Difference" v={m(r2(sh.actualCash - x.expected))} b /></>}
+    {sh.closedAt && <><R l="Counted cash" v={m(sh.actualCash)} /><R l="Difference" v={signed(m, r2(sh.actualCash - x.expected))} b /></>}
     {sh.counts && <><hr />{DENOMS.filter((d) => sh.counts[d]).map((d) => <R key={d} l={`RM${d >= 1 ? d : d.toFixed(2)} x ${sh.counts[d]}`} v={m(d * sh.counts[d])} />)}</>}
     <hr /><R l="Gross sales" v={m(x.gross)} /><R l="Returns" v={'-' + m(x.returns)} /><R l="Discounts" v={'-' + m(x.disc)} /><R l="Net sales" v={m(x.net)} b /><R l="Receipts" v={x.count} />
     <hr />{Object.entries(x.byPay).map(([k, v]) => <R key={k} l={k} v={m(v)} />)}
@@ -443,9 +496,9 @@ export function Shifts({ db, setDb, user }) {
       <>
         <div className="muted small" style={{ marginBottom: 10 }}>Opened {fmtDT(sh.openedAt)} by {db.employees.find((e) => e.id === sh.openedBy)?.name}{sh.closedAt ? ` · closed ${fmtDT(sh.closedAt)}` : ''}</div>
         <h4>Cash drawer</h4>
-        <Row l="Starting cash" v={m(sh.startCash)} /><Row l="Cash payments" v={m(x.cashSales)} /><Row l="Cash refunds" v={'-' + m(x.cashRefunds)} />
-        <Row l="Paid in" v={m(x.payIn)} /><Row l="Paid out" v={'-' + m(x.payOut)} /><Row l="Expected cash amount" v={m(x.expected)} b />
-        {sh.closedAt && <><Row l="Actual cash amount" v={m(sh.actualCash)} /><Row l="Difference" v={m(r2(sh.actualCash - x.expected))} b /></>}
+        <Row l="Starting cash" v={m(sh.startCash)} /><Row l="Cash payments" v={m(x.cashSales)} /><Row l="Cash refunds" v={minus(m, x.cashRefunds)} />
+        <Row l="Paid in" v={m(x.payIn)} /><Row l="Paid out" v={minus(m, x.payOut)} /><Row l="Expected cash amount" v={m(x.expected)} b />
+        {sh.closedAt && <><Row l="Actual cash amount" v={m(sh.actualCash)} /><Row l="Difference (over + / short -)" v={signed(m, r2(sh.actualCash - x.expected))} b /></>}
         {sh.counts && <div className="small muted" style={{ padding: '6px 0' }}>Counted: {DENOMS.filter((d) => sh.counts[d]).map((d) => `RM${d >= 1 ? d : d.toFixed(2)}×${sh.counts[d]}`).join(' · ')}</div>}
         <h4 style={{ marginTop: 18 }}>Sales summary</h4>
         <Row l="Gross sales" v={m(x.gross)} />{x.returns > 0 && <Row l="Returns & exchanges" v={'-' + m(x.returns)} />}<Row l="Discounts" v={m(x.disc)} /><Row l="Net sales" v={m(x.net)} b /><Row l="Taxes" v={m(x.tax)} /><Row l="Receipts" v={x.count} />
@@ -480,8 +533,8 @@ export function Shifts({ db, setDb, user }) {
       ) : !cur ? (
         <div className="card card-pad" style={{ maxWidth: 520 }}>
           <h4>Open shift</h4>
-          <Field label={`Starting cash in drawer (${s.currency})`}><input className="input" type="number" step="0.01" value={start} onChange={(e) => setStart(e.target.value)} placeholder="0.00" /></Field>
-          <button className="btn primary block" onClick={() => {
+          <Field label={`Starting cash in drawer (${s.currency})`}><input className="input" type="number" step="0.01" min="0" value={start} onChange={(e) => setStart(e.target.value)} placeholder="0.00" />{Number(start) < 0 && <span className="small" style={{ color: 'var(--danger)' }}>Starting cash can't be negative</span>}</Field>
+          <button className="btn primary block" disabled={Number(start) < 0 || (start !== '' && isNaN(Number(start)))} onClick={() => {
             setDb((d) => { d.shifts.push({ id: uid('sh_'), storeId, openedAt: Date.now(), openedBy: user.id, startCash: r2(Number(start) || 0), moves: [] }); return d })
             setStart(''); toast('Shift opened')
           }}>OPEN SHIFT</button>
@@ -495,21 +548,23 @@ export function Shifts({ db, setDb, user }) {
             <button className="btn primary" onClick={() => setClosing({ actual: '', counts: {} })}>CLOSE SHIFT</button>
           </div>
           <ShiftReport sh={cur} />
-          {cur.moves.length > 0 && <><h4 style={{ marginTop: 18 }}>Cash movements</h4>{cur.moves.map((x) => <div key={x.id} className="row small" style={{ padding: '6px 0' }}><span>{fmtTime(x.at)}</span><span className="grow">{x.kind === 'in' ? 'Pay in' : 'Pay out'} · {x.note}</span><b>{m(x.amount)}</b></div>)}</>}
+          {cur.moves.length > 0 && <><h4 style={{ marginTop: 18 }}>Cash movements</h4>{cur.moves.map((x) => <div key={x.id} className="row small" style={{ padding: '6px 0' }}><span>{fmtTime(x.at)}</span><span className="grow">{x.kind === 'in' ? 'Pay in' : 'Pay out'}{x.note ? ' · ' + x.note : ''}</span><b>{x.kind === 'out' ? '-' : ''}{m(x.amount)}</b></div>)}</>}
         </div>
       )}
       <h2 style={{ marginTop: 24, fontSize: 17 }}>Shift history</h2>
       <div className="card tbl-wrap">
         <table className="tbl"><thead><tr>{!one && <th>Shop</th>}<th>Opened</th><th>Closed</th><th className="num">Expected</th><th className="num">Actual</th><th className="num">Difference</th></tr></thead>
           <tbody>{[...db.shifts].filter((x) => x.closedAt && (!one || x.storeId === storeId)).reverse().map((x) => { const e = summarize(x).expected; return (
-            <tr key={x.id} className="click" onClick={() => setView(x)}>{!one && <td>{storeName(db, x.storeId)}</td>}<td>{fmtDT(x.openedAt)}</td><td>{fmtDT(x.closedAt)}</td><td className="num">{m(e)}</td><td className="num">{m(x.actualCash)}</td><td className="num" style={{ color: Math.abs(x.actualCash - e) > 0.009 ? 'var(--danger)' : undefined }}>{m(r2(x.actualCash - e))}</td></tr>) })}
+            <tr key={x.id} className="click" onClick={() => setView(x)}>{!one && <td>{storeName(db, x.storeId)}</td>}<td>{fmtDT(x.openedAt)}</td><td>{fmtDT(x.closedAt)}</td><td className="num">{m(e)}</td><td className="num">{m(x.actualCash)}</td><td className="num" style={{ color: x.actualCash - e < -0.009 ? 'var(--danger)' : x.actualCash - e > 0.009 ? 'var(--warn)' : undefined }}>{signed(m, r2(x.actualCash - e))}</td></tr>) })}
             {!db.shifts.some((x) => x.closedAt) && <tr><td colSpan={5} className="muted">No closed shifts yet</td></tr>}</tbody></table>
       </div>
       {mv && (
-        <Modal title={mv.kind === 'in' ? 'Pay in' : 'Pay out'} onClose={() => setMv(null)} footer={<button className="btn primary" disabled={!(Number(mv.amount) > 0)} onClick={() => {
+        <Modal title={mv.kind === 'in' ? 'Pay in' : 'Pay out'} onClose={() => setMv(null)} footer={<button className="btn primary" disabled={!(Number(mv.amount) > 0) || (mv.kind === 'out' && Number(mv.amount) > summarize(cur).expected + 0.004)} onClick={() => {
           setDb((d) => { d.shifts.find((x) => x.id === cur.id).moves.push({ id: uid(), kind: mv.kind, amount: r2(Number(mv.amount)), note: mv.note, at: Date.now(), by: user.id }); return d }); setMv(null)
         }}>SAVE</button>}>
-          <Field label="Amount"><input autoFocus className="input" type="number" step="0.01" value={mv.amount} onChange={(e) => setMv({ ...mv, amount: e.target.value })} /></Field>
+          <Field label="Amount"><input autoFocus className="input" type="number" step="0.01" min="0.01" value={mv.amount} onChange={(e) => setMv({ ...mv, amount: e.target.value })} />
+            {mv.kind === 'out' && Number(mv.amount) > summarize(cur).expected + 0.004 && <span className="small" style={{ color: 'var(--danger)' }}>The drawer should only have {m(summarize(cur).expected)}</span>}
+            {mv.amount !== '' && !(Number(mv.amount) > 0) && <span className="small" style={{ color: 'var(--danger)' }}>Enter an amount above 0</span>}</Field>
           <Field label="Comment"><input className="input" value={mv.note} onChange={(e) => setMv({ ...mv, note: e.target.value })} placeholder="e.g. Supplier payment" /></Field>
         </Modal>
       )}
@@ -518,18 +573,18 @@ export function Shifts({ db, setDb, user }) {
         const fromCount = countTotal(closing.counts)
         const actual = closing.actual === '' ? fromCount : Number(closing.actual) || 0
         return (
-          <Modal title="Close shift" onClose={() => setClosing(null)} footer={<button className="btn primary" onClick={() => closeNow()}>CLOSE SHIFT & PRINT</button>}>
+          <Modal title="Close shift" onClose={() => setClosing(null)} footer={<button className="btn primary" disabled={actual < 0 || (closing.actual !== '' && isNaN(Number(closing.actual)))} onClick={async () => { const diff = r2(actual - exp); if (await askConfirm(<><b>Close the shift?</b><p>Counted {m(actual)} · expected {m(exp)} · {Math.abs(diff) < 0.005 ? 'no difference' : diff > 0 ? `${m(diff)} over` : `${m(-diff)} short`}. The shift can't be opened again.</p></>, { ok: 'CLOSE SHIFT' })) closeNow() }}>CLOSE SHIFT & PRINT</button>}>
             <Field label="Count the cash in the drawer, note by note">
               <div className="denoms">{DENOMS.map((d) => (
                 <label key={d}><span>RM{d >= 1 ? d : d.toFixed(2)}</span>
-                  <input className="input" type="number" inputMode="numeric" min="0" value={closing.counts[d] ?? ''} onChange={(e) => setClosing({ ...closing, actual: '', counts: { ...closing.counts, [d]: e.target.value } })} />
+                  <input className="input" type="number" inputMode="numeric" min="0" step="1" aria-label={'Number of RM' + d} value={closing.counts[d] ?? ''} onChange={(e) => { const v = e.target.value === '' ? '' : String(Math.max(0, Math.floor(Number(e.target.value) || 0))); setClosing({ ...closing, actual: '', counts: { ...closing.counts, [d]: v } }) }} />
                   <b className="tnum small">{(Number(closing.counts[d]) || 0) ? m(d * Number(closing.counts[d])) : ''}</b></label>))}</div>
             </Field>
             <div className="grid2">
               <Field label="Expected cash"><div className="tnum" style={{ fontSize: 18 }}>{m(exp)}</div></Field>
-              <Field label="Actual cash counted"><input className="input" type="number" step="0.01" value={closing.actual === '' ? (fromCount ? String(fromCount) : '') : closing.actual} placeholder="0.00" onChange={(e) => setClosing({ ...closing, actual: e.target.value })} /></Field>
+              <Field label="Actual cash counted"><input className="input" type="number" step="0.01" min="0" value={closing.actual === '' ? (fromCount ? String(fromCount) : '') : closing.actual} placeholder="0.00" onChange={(e) => setClosing({ ...closing, actual: e.target.value })} />{actual < 0 && <span className="small" style={{ color: 'var(--danger)' }}>Can't be negative</span>}</Field>
             </div>
-            <div className="muted">Difference: <b style={{ color: Math.abs(actual - exp) > 0.009 ? 'var(--danger)' : 'var(--ok)' }}>{m(r2(actual - exp))}</b></div>
+            <div className="muted">Difference: <b style={{ color: actual - exp < -0.009 ? 'var(--danger)' : actual - exp > 0.009 ? 'var(--warn)' : 'var(--ok)' }}>{signed(m, r2(actual - exp))}</b> {actual - exp > 0.009 ? '(over)' : actual - exp < -0.009 ? '(short)' : ''}</div>
           </Modal>
         )
       })()}

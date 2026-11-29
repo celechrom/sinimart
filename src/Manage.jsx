@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste } from 'lucide-react'
-import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate } from './lib'
+import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, emailOk } from './lib'
 import { Modal, Field, SwitchRow, toast, initials, askConfirm } from './ui'
 import { stockOf, setStock, addStock, priceOf, storeName, nameCase, can, ALL } from './model'
 import { useStore } from './store'
@@ -68,44 +68,83 @@ export function mapHeaders(h) {
   })
   return out
 }
-export function importItemRows(db, setDb, rows, target) {
+// Numbers as people type them: "RM 3.50", "3,50" (comma for decimals), "1,234.50". undefined = not a number (M4)
+export function parseNum(v) {
+  let x = String(v ?? '').replace(/rm|\s/gi, '')
+  if (x === '') return undefined
+  if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(x)) x = x.replace(/,/g, '')
+  else if (/^-?\d+,\d{1,2}$/.test(x)) x = x.replace(',', '.')
+  else if (x.includes(',')) return undefined
+  return isNaN(Number(x)) ? undefined : Number(x)
+}
+
+// Runs the import on `d` (the real data, or a copy for the preview). Rows with a problem are skipped and
+// listed — nothing is silently dropped, overwritten twice, or turned into 0 (M5).
+export function runItemImport(d, rows, target) {
   const [h, ...data] = rows
   if (!h) return { error: 'Nothing to import' }
   const map = mapHeaders(h)
   if (map.name === undefined) return { error: 'Need a column called Name (or Nama / Item / Product)' }
   const shopCol = (prefix, st) => { const i = h.findIndex((x) => x.trim().toLowerCase() === (prefix + ': ' + st.name).toLowerCase()); if (i >= 0) return i; const k = Object.keys(map).find((x) => x.startsWith(prefix === 'stock' ? 'stock@' : 'price@') && x.split('@')[1] === st.name.toLowerCase()); return k ? map[k] : -1 }
-  const num = (v) => { const x = String(v ?? '').replace(/rm|,|\s/gi, ''); return x === '' || isNaN(Number(x)) ? undefined : Number(x) }
   const yes = (v, def) => (v === undefined || v === '' ? def : /^(y|yes|true|1|ya)$/i.test(String(v).trim()))
-  let added = 0, updated = 0
-  setDb((d) => {
-    for (const r of data) {
-      const g = (k) => (map[k] !== undefined ? String(r[map[k]] ?? '').trim() : undefined)
-      let name = g('name'); if (!name) continue
-      if (g('variant')) name = `${name} (${g('variant')})`
-      name = nameCase(d, name)
-      let catId
-      const cn = g('category')
-      if (cn) { let c = d.categories.find((x) => x.name.toLowerCase() === cn.toLowerCase()); if (!c) { c = { id: uid('c_'), name: nameCase(d, cn), color: TILE_COLORS[d.categories.length % TILE_COLORS.length] }; d.categories.push(c) } catId = c.id }
-      const handle = g('handle'), sku = g('sku'), bc = g('barcode')
-      let it = d.items.find((x) => (handle && x.id === handle) || (bc && (x.barcode === bc || x.barcodes?.includes(bc))) || (sku && x.sku === sku))
-      const pr = g('price')
-      const patch = { name, categoryId: catId ?? it?.categoryId ?? null, sku: sku ?? it?.sku ?? '', barcode: bc ?? it?.barcode ?? '',
-        price: pr === '' ? null : num(pr) ?? it?.price ?? null, cost: num(g('cost')) ?? it?.cost ?? 0,
-        soldBy: yes(g('weight'), it?.soldBy === 'weight') ? 'weight' : 'each', trackStock: yes(g('track'), it?.trackStock ?? true),
-        lowStock: num(g('low')) ?? it?.lowStock ?? 5, available: yes(g('available'), it?.available ?? true), ageCheck: yes(g('age'), it?.ageCheck ?? false) }
-      if (g('barcodes') !== undefined) patch.barcodes = parseCodes(g('barcodes'))
-      if (!it) { it = { id: uid('i_'), taxIds: [], color: null, stockBy: {}, priceBy: {}, ...patch }; d.items.push(it); added++ } else { Object.assign(it, patch); updated++ }
-      let anyShop = false
-      for (const x of d.stores) {
-        const si = shopCol('stock', x); if (si >= 0 && String(r[si] ?? '').trim() !== '' && num(r[si]) !== undefined) { importStock(d, it, x.id, num(r[si])); anyShop = true }
-        const pi = shopCol('price', x); if (pi >= 0 && pi !== map.price) { const pv = String(r[pi] ?? '').trim(); it.priceBy[x.id] = pv === '' ? undefined : num(pv) }
-      }
-      for (const lv of levelsOf(d)) { const i = h.findIndex((x) => x.trim().toLowerCase() === ('price level: ' + lv.name).toLowerCase()); if (i >= 0) { const v = num(r[i]); it.levelPrices = { ...(it.levelPrices || {}) }; if (v === undefined) delete it.levelPrices[lv.id]; else it.levelPrices[lv.id] = v } }
-      if (!anyShop && num(g('stock')) !== undefined) importStock(d, it, target, num(g('stock')))
+  const problems = [], seen = {}
+  let added = 0, updated = 0, stockRows = 0
+  data.forEach((r, k) => {
+    const rowNo = k + 2
+    const bad = (msg) => problems.push({ row: rowNo, msg })
+    const g = (key) => (map[key] !== undefined ? String(r[map[key]] ?? '').trim() : undefined)
+    let name = g('name')
+    if (!name) { if (r.some((c) => String(c ?? '').trim())) bad('no name — skipped'); return }
+    if (g('variant')) name = `${name} (${g('variant')})`
+    const pr = g('price'), cs = g('cost')
+    const price = pr === undefined || pr === '' ? pr : parseNum(pr)
+    if (pr && price === undefined) return bad(`${name}: price "${pr}" is not a number — skipped`)
+    if (typeof price === 'number' && price < 0) return bad(`${name}: price can't be negative — skipped`)
+    const cost = cs ? parseNum(cs) : undefined
+    if (cs && (cost === undefined || cost < 0)) return bad(`${name}: cost "${cs}" is not valid — skipped`)
+    const weight = yes(g('weight'), false)
+    const stocks = []
+    const checkStock = (raw, shopId) => {
+      const v = String(raw ?? '').trim(); if (v === '') return true
+      const q = parseNum(v)
+      if (q === undefined) { bad(`${name}: stock "${v}" is not a number — skipped`); return false }
+      if (q < 0) { bad(`${name}: stock can't be negative — skipped`); return false }
+      if (!weight && !Number.isInteger(q)) { bad(`${name}: stock ${v} is not a whole number (item is sold by the piece) — skipped`); return false }
+      stocks.push([shopId, q]); return true
     }
-    return d
+    let anyShopCol = false
+    for (const x of d.stores) { const si = shopCol('stock', x); if (si >= 0) { anyShopCol = true; if (!checkStock(r[si], x.id)) return } }
+    if (!anyShopCol && g('stock') !== undefined && !checkStock(g('stock'), target)) return
+    const handle = g('handle'), sku = g('sku'), bc = g('barcode')
+    // the same barcode / SKU twice in this paste: keep the first, report the second
+    for (const [kind, v] of [['barcode', bc], ['SKU', sku]]) if (v) { const kk = kind + ':' + v; if (seen[kk]) return bad(`${name}: same ${kind} ${v} as row ${seen[kk]} — skipped`); seen[kk] = rowNo }
+    name = nameCase(d, name)
+    let catId
+    const cn = g('category')
+    if (cn) { let c = d.categories.find((x) => x.name.toLowerCase() === cn.toLowerCase()); if (!c) { c = { id: uid('c_'), name: nameCase(d, cn), color: TILE_COLORS[d.categories.length % TILE_COLORS.length] }; d.categories.push(c) } catId = c.id }
+    let it = d.items.find((x) => (handle && x.id === handle) || (bc && (x.barcode === bc || x.barcodes?.includes(bc))) || (sku && x.sku === sku))
+    const patch = { name, categoryId: catId ?? it?.categoryId ?? null, sku: sku ?? it?.sku ?? '', barcode: bc ?? it?.barcode ?? '',
+      price: pr === '' ? null : price !== undefined ? r2(price) : it?.price ?? null, cost: cost !== undefined ? r2(cost) : it?.cost ?? 0,
+      soldBy: yes(g('weight'), it?.soldBy === 'weight') ? 'weight' : 'each', trackStock: yes(g('track'), it?.trackStock ?? true),
+      lowStock: parseNum(g('low')) ?? it?.lowStock ?? 5, available: yes(g('available'), it?.available ?? true), ageCheck: yes(g('age'), it?.ageCheck ?? false) }
+    if (g('barcodes') !== undefined) patch.barcodes = parseCodes(g('barcodes'))
+    if (!it) { it = { id: uid('i_'), taxIds: [], color: null, stockBy: {}, priceBy: {}, ...patch }; d.items.push(it); added++ } else { Object.assign(it, patch); updated++ }
+    for (const [shopId, q] of stocks) { importStock(d, it, shopId, q); stockRows++ }
+    for (const x of d.stores) { const pi = shopCol('price', x); if (pi >= 0 && pi !== map.price) { const pv = String(r[pi] ?? '').trim(); const n = parseNum(pv); it.priceBy[x.id] = pv === '' || n === undefined || n < 0 ? undefined : r2(n) } }
+    for (const lv of levelsOf(d)) { const i = h.findIndex((x) => x.trim().toLowerCase() === ('price level: ' + lv.name).toLowerCase()); if (i >= 0) { const v = parseNum(r[i]); it.levelPrices = { ...(it.levelPrices || {}) }; if (v === undefined || v < 0) delete it.levelPrices[lv.id]; else it.levelPrices[lv.id] = r2(v) } }
   })
-  return { added, updated }
+  return { added, updated, problems, stockRows, rows: data.length }
+}
+// what the import would do, without saving anything
+export function previewItemImport(db, rows, target) {
+  const copy = { ...db, items: JSON.parse(JSON.stringify(db.items)), categories: JSON.parse(JSON.stringify(db.categories)), stockMoves: [] }
+  return runItemImport(copy, rows, target)
+}
+export function importItemRows(db, setDb, rows, target) {
+  const pre = previewItemImport(db, rows, target)
+  if (pre.error) return pre
+  setDb((d) => { runItemImport(d, rows, target); return d })
+  return pre
 }
 
 // ---------------- Items ----------------
@@ -145,10 +184,18 @@ export function Items({ db, setDb, user }) {
     }),
   ]))
   const importCsv = async (file) => importRows(parseTable(await file.text()))
-  const importRows = (rows) => {
-    const res = importItemRows(db, setDb, rows, storeId === ALL ? db.stores[0].id : storeId)
+  // every import is shown first: what will be added/updated, which rows are skipped and why, which shop gets the stock
+  const [preview, setPreview] = useState(null)
+  const runImport = ({ rows, target }) => {
+    const res = importItemRows(db, setDb, rows, target)
     if (res.error) return toast(res.error)
-    toast(`Import done: ${res.added} added, ${res.updated} updated`)
+    toast(`Import done: ${res.added} added, ${res.updated} updated${res.problems.length ? `, ${res.problems.length} skipped` : ''}`)
+  }
+  const importRows = (rows) => {
+    const target = storeId === ALL ? db.stores[0].id : storeId
+    const res = previewItemImport(db, rows, target)
+    if (res.error) return toast(res.error)
+    setPreview({ rows, target })
   }
   const [paste, setPaste] = useState(null)
   const newItem = () => ({ id: null, name: '', categoryId: db.categories[0]?.id || null, description: '', price: '', cost: '', sku: '', barcode: '', trackStock: true, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, stockBy: {}, priceBy: {}, image: null })
@@ -245,11 +292,21 @@ export function Items({ db, setDb, user }) {
         </table>
       </div>
       <div className="muted small">{rows.length} items · Import reads columns such as Name, Category, SKU, Barcode, Price, Cost, Stock (English or Malay headings, Loyverse exports too), plus "Stock: &lt;shop name&gt;" and "Price: &lt;shop name&gt;"</div>
-      {paste != null && <Modal wide title="Paste items from Excel or Google Sheets" onClose={() => setPaste(null)} footer={<button className="btn primary" disabled={!paste.trim()} onClick={() => { importRows(parseTable(paste)); setPaste(null) }}>IMPORT</button>}>
-        <div className="muted small" style={{ marginBottom: 8 }}>In Excel, select your item list <b>including the heading row</b> (e.g. Name, Barcode, Price, Cost, Category, Stock), copy, and paste here. Existing items are matched by barcode or SKU and updated. Stock goes to {storeName(db, storeId === ALL ? db.stores[0].id : storeId)}.</div>
+      {paste != null && <Modal wide title="Paste items from Excel or Google Sheets" onClose={() => setPaste(null)} footer={<button className="btn primary" disabled={!paste.trim()} onClick={() => { importRows(parseTable(paste)); setPaste(null) }}>CHECK & IMPORT</button>}>
+        <div className="muted small" style={{ marginBottom: 8 }}>In Excel, select your item list <b>including the heading row</b> (e.g. Name, Barcode, Price, Cost, Category, Stock), copy, and paste here. Existing items are matched by barcode or SKU and updated. You see a check of every row before anything is saved.</div>
         <textarea className="input" rows={12} style={{ fontFamily: 'monospace', fontSize: 12 }} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'Name\tBarcode\tPrice\tCost\tCategory\tStock\nMILO 1KG\t9556001000059\t21.90\t17.20\tDRINKS\t24'} />
         {paste.trim() && (() => { const t = parseTable(paste); const map = mapHeaders(t[0] || []); return <div className="small" style={{ marginTop: 8 }}>{t.length - 1} rows · columns found: {Object.keys(map).length ? Object.entries(map).map(([k]) => k).join(', ') : <span style={{ color: 'var(--danger)' }}>none — the first row must be the headings</span>}</div> })()}
       </Modal>}
+      {preview && (() => {
+        const res = previewItemImport(db, preview.rows, preview.target)
+        const hasStock = res.stockRows > 0
+        return <Modal wide title="Check the import" onClose={() => setPreview(null)} footer={<><div className="grow small muted">{res.problems.length ? `${res.problems.length} row${res.problems.length > 1 ? 's are' : ' is'} skipped — fix them and import again later.` : 'No problems found.'}</div>
+          <button className="btn primary" disabled={!(res.added + res.updated)} onClick={() => { runImport(preview); setPreview(null) }}>IMPORT {res.added + res.updated} ITEM{res.added + res.updated === 1 ? '' : 'S'}</button></>}>
+          <div className="kpis-row"><b>{res.added}</b> new · <b>{res.updated}</b> updated · <b>{res.problems.length}</b> skipped · {res.rows} rows</div>
+          {hasStock && <Field label="Stock in the file goes to">{storeId === ALL ? <select className="input" value={preview.target} onChange={(e) => setPreview({ ...preview, target: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select> : <b>{storeName(db, preview.target)}</b>}<span className="small muted">Columns named "Stock: shop name" go to that shop.</span></Field>}
+          {res.problems.length > 0 && <div className="pay-card"><b>Skipped rows</b><ul className="small" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{res.problems.slice(0, 100).map((p, i) => <li key={i}>Row {p.row}: {p.msg}</li>)}</ul></div>}
+        </Modal>
+      })()}
       {edit && <ItemModal db={db} item={edit} onClose={() => setEdit(null)} onSave={save} onDelete={() => remove(edit)} showCost={showCost} />}
     </>
   )
@@ -280,7 +337,9 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
   }
   const setOpt = (k, patch) => { const o = opts.map((x, j) => (j === k ? { ...x, ...patch } : x)); setOpts(o); syncVariants(o) }
   const pickPhoto = async (file) => { try { const url = await photoToDataUrl(file); const key = 'img_' + id + '_' + Date.now().toString(36); await putImage(key, url); setF({ ...f, image: key }) } catch { toast('Could not read that photo') } }
-  const valid = f.name.trim() && (!vOn || vars.length)
+  const neg = (v) => v !== '' && v != null && Number(v) < 0
+  const priceErr = [f.price, f.cost, ...Object.values(f.priceBy || {}), ...Object.values(f.levelPrices || {}), ...(f.units || []).flatMap((u) => [u.price, u.cost]), ...(vOn ? vars.flatMap((v) => [v.price, v.cost]) : [])].some(neg) ? 'Prices and costs can\'t be negative' : Number(f.price) > 99999.99 ? 'Price is too high' : ''
+  const valid = f.name.trim() && (!vOn || vars.length) && !priceErr
   return (
     <Modal wide title={item.id ? 'Edit item' : 'Create item'} onClose={onClose} footer={<>
       {item.id && onDelete && <button className="btn danger" onClick={onDelete}><Trash2 size={16} />Delete</button>}
@@ -311,7 +370,7 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
 
       {!vOn ? <>
         <div className="grid2" style={{ marginTop: 14 }}>
-          <Field label={`Price (${db.settings.currency}) — empty = ask at sale`}><input className="input" type="number" step="0.01" value={f.price ?? ''} onChange={set('price')} placeholder="Variable" /></Field>
+          <Field label={`Price (${db.settings.currency}) — empty = ask at sale`}><input className="input" type="number" step="0.01" min="0" value={f.price ?? ''} onChange={set('price')} placeholder="Variable" />{priceErr && <span className="small" style={{ color: 'var(--danger)' }}>{priceErr}</span>}</Field>
           {showCost && <Field label="Cost"><input className="input" type="number" step="0.01" value={f.cost} onChange={set('cost')} /></Field>}
           <Field label="SKU"><input className="input" value={f.sku} onChange={set('sku')} /></Field>
           <Field label="Barcode"><div className="row"><input className="input grow" value={f.barcode} onChange={set('barcode')} /><button className="btn sm" onClick={() => setF({ ...f, barcode: genBarcode() })}>Generate</button></div></Field>
@@ -325,7 +384,7 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
                 <td className="num"><input className="input rv-n" type="number" min="1" step="any" value={c.qty} onChange={(e) => setF({ ...f, bundle: f.bundle.map((x, j) => (j === k ? { ...x, qty: e.target.value } : x)) })} /></td>
                 {showCost && <td className="num">{money((ci?.cost || 0) * (Number(c.qty) || 0), db.settings)}</td>}
                 {db.stores.map((x) => <td key={x.id} className="num hide-sm">{ci ? stockOf(ci, x.id) : '—'}</td>)}
-                <td><button className="iconbtn" onClick={() => setF({ ...f, bundle: f.bundle.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}
+                <td><button className="iconbtn" aria-label="Remove" onClick={() => setF({ ...f, bundle: f.bundle.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}
               {!f.bundle.length && <tr><td colSpan={8} className="muted">Add the items that go inside</td></tr>}</tbody></table>
           <div style={{ position: 'relative', marginTop: 8 }}>
             <input className="input" placeholder="Add item — search or scan barcode" value={bq} onChange={(e) => setBq(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const hit = findCode(db.items.filter((i) => !i.hasVariants && !i.bundle?.length), bq); if (hit) { setF({ ...f, bundle: [...f.bundle.filter((c) => c.itemId !== hit.item.id), { itemId: hit.item.id, qty: hit.unit?.qty || 1 }] }); setBq('') } } }} />
@@ -353,7 +412,7 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
                 <td className="num"><input className="input rv-n" style={{ width: 96 }} type="number" step="0.01" placeholder="not sold" value={u.price ?? ''} onChange={(e) => up({ price: e.target.value })} />{u.price !== '' && u.price != null && f.price ? <div className="small muted">{each.toFixed(2)}/{f.unitName} · {Math.round((1 - each / f.price) * 100)}% off</div> : null}</td>
                 {showCost && <td className="num"><input className="input rv-n" style={{ width: 96 }} type="number" step="0.01" placeholder={f.cost ? (f.cost * (Number(u.qty) || 1)).toFixed(2) : ''} value={u.cost ?? ''} onChange={(e) => up({ cost: e.target.value })} /></td>}
                 <td><div className="row" style={{ gap: 4 }}><input className="input" style={{ width: 140 }} value={u.barcode || ''} onChange={(e) => up({ barcode: e.target.value })} /><button className="btn sm" title="Generate" onClick={() => up({ barcode: genBarcode() })}>#</button></div></td>
-                <td><button className="iconbtn" onClick={() => setF({ ...f, units: f.units.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}</tbody></table>}
+                <td><button className="iconbtn" aria-label="Remove" onClick={() => setF({ ...f, units: f.units.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}</tbody></table>}
           <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
             {[['CARTON', 24], ['CARTON', 12], ['PACK', 6], ['DOZEN', 12], ['BOX', 10]].map(([n, q]) => <button key={n + q} className="btn sm" onClick={() => setF({ ...f, units: [...f.units, { id: uid('u_'), name: n, qty: q, price: '', cost: '', barcode: '' }] })}><Plus size={12} />{n} {q}</button>)}
             <button className="btn sm" onClick={() => setF({ ...f, units: [...f.units, { id: uid('u_'), name: '', qty: 2, price: '', cost: '', barcode: '' }] })}><Plus size={12} />Other</button>
@@ -369,7 +428,7 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
             <div key={k} className="row" style={{ marginBottom: 8 }}>
               <input className="input caps" style={{ width: 150 }} placeholder="Option" value={o.name} onChange={(e) => setOpt(k, { name: nameCase(db, e.target.value) })} />
               <input className="input grow caps" placeholder="Values, separated by commas" defaultValue={o.values.join(', ')} onBlur={(e) => setOpt(k, { values: [...new Set(e.target.value.split(',').map((x) => nameCase(db, x.trim())).filter(Boolean))] })} />
-              {opts.length > 1 && <button className="iconbtn" onClick={() => { const o2 = opts.filter((_, j) => j !== k); setOpts(o2); syncVariants(o2) }}><Trash2 size={16} /></button>}
+              {opts.length > 1 && <button className="iconbtn" aria-label="Remove" onClick={() => { const o2 = opts.filter((_, j) => j !== k); setOpts(o2); syncVariants(o2) }}><Trash2 size={16} /></button>}
             </div>
           ))}
           {opts.length < 3 && <button className="btn sm" onClick={() => setOpts([...opts, { name: '', values: [] }])}><Plus size={14} />Add option</button>}
@@ -433,10 +492,12 @@ export function Discounts({ db, setDb }) {
       {edit && <Modal title={edit.id ? 'Edit discount' : 'Create discount'} onClose={() => setEdit(null)} footer={<>
         {edit.id && <button className="btn danger" onClick={() => { setDb((d) => { d.discounts = d.discounts.filter((x) => x.id !== edit.id); return d }); setEdit(null) }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />
-        <button className="btn primary" disabled={!edit.name.trim() || !(Number(edit.value) > 0)} onClick={() => { const v = { ...edit, value: Number(edit.value) }; setDb((d) => { if (v.id) Object.assign(d.discounts.find((x) => x.id === v.id), v); else d.discounts.push({ ...v, id: uid('d_') }); return d }); setEdit(null) }}>SAVE</button></>}>
+        <button className="btn primary" disabled={!edit.name.trim() || !(Number(edit.value) > 0) || (edit.type === 'percent' && Number(edit.value) > 100)} onClick={() => { const v = { ...edit, value: r2(Number(edit.value)) }; setDb((d) => { if (v.id) Object.assign(d.discounts.find((x) => x.id === v.id), v); else d.discounts.push({ ...v, id: uid('d_') }); return d }); setEdit(null) }}>SAVE</button></>}>
         <Field label="Name"><input autoFocus className="input caps" value={edit.name} onChange={(e) => setEdit({ ...edit, name: nameCase(db, e.target.value) })} /></Field>
         <Field label="Type"><div className="seg" style={{ alignSelf: 'flex-start' }}><button className={edit.type === 'percent' ? 'on' : ''} onClick={() => setEdit({ ...edit, type: 'percent' })}>%</button><button className={edit.type === 'amount' ? 'on' : ''} onClick={() => setEdit({ ...edit, type: 'amount' })}>{s.currency}</button></div></Field>
-        <Field label="Value"><input className="input" type="number" step="0.01" value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })} /></Field>
+        <Field label="Value"><input className="input" type="number" step="0.01" min="0.01" max={edit.type === 'percent' ? 100 : undefined} value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })} />
+          {edit.type === 'percent' && Number(edit.value) > 100 && <span className="small" style={{ color: 'var(--danger)' }}>A percentage discount can be at most 100%</span>}
+          {edit.value !== '' && !(Number(edit.value) > 0) && <span className="small" style={{ color: 'var(--danger)' }}>Enter a value above 0</span>}</Field>
         <SwitchRow label="Restricted" hint="Only staff whose role allows manager-only discounts can apply it" checked={!!edit.restricted} onChange={(v) => setEdit({ ...edit, restricted: v })} />
       </Modal>}
     </>
@@ -531,7 +592,7 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
             {count && <td className="num" style={{ color: diff == null ? undefined : diff < 0 ? 'var(--danger)' : diff > 0 ? 'var(--ok)' : undefined }}>{diff == null ? '' : (diff > 0 ? '+' : '') + diff}</td>}
             {a.reason === 'Receive items' && showCost && <td><input className="input" style={{ width: 100 }} type="number" step="0.01" placeholder={String(it?.cost)} value={l.cost} onChange={(e) => upd({ cost: e.target.value })} /></td>}
             {a.reason === 'Receive items' && <td>{it?.trackExpiry ? <input className="input" style={{ width: 140, padding: 7 }} type="date" value={l.expiry || ''} onChange={(e) => upd({ expiry: e.target.value })} /> : <span className="muted small">—</span>}</td>}
-            <td><button className="iconbtn" onClick={() => setA({ ...a, lines: a.lines.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}
+            <td><button className="iconbtn" aria-label="Remove" onClick={() => setA({ ...a, lines: a.lines.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}
           {!a.lines.length && <tr><td colSpan={5} className="muted">No items added</td></tr>}</tbody></table>
     </Modal>
   )
@@ -573,11 +634,11 @@ export function Customers({ db, setDb }) {
       {edit && <Modal title={edit.id ? edit.name : 'New customer'} onClose={() => setEdit(null)} footer={<>
         {edit.id && <button className="btn danger" onClick={async () => { if (await askConfirm('Delete customer?')) { setDb((d) => { d.customers = d.customers.filter((c) => c.id !== edit.id); return d }); setEdit(null) } }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />
-        <button className="btn primary" disabled={!edit.name.trim()} onClick={() => { const v = { ...edit, points: Math.max(0, Math.floor(Number(edit.points) || 0)), creditLimit: Math.max(0, Number(edit.creditLimit) || 0) }; setDb((d) => { if (v.id) Object.assign(d.customers.find((c) => c.id === v.id), v); else d.customers.push({ ...v, id: uid('cu_'), visits: 0, spent: 0, createdAt: Date.now() }); return d }); setEdit(null) }}>SAVE</button></>}>
+        <button className="btn primary" disabled={!edit.name.trim() || !phoneOk(edit.phone) || !emailOk(edit.email)} onClick={() => { const v = { ...edit, phone: String(edit.phone || '').trim(), email: String(edit.email || '').trim(), points: Math.max(0, Math.floor(Number(edit.points) || 0)), creditLimit: Math.max(0, Number(edit.creditLimit) || 0) }; setDb((d) => { if (v.id) Object.assign(d.customers.find((c) => c.id === v.id), v); else d.customers.push({ ...v, id: uid('cu_'), visits: 0, spent: 0, createdAt: Date.now() }); return d }); setEdit(null) }}>SAVE</button></>}>
         <Field label="Name"><input autoFocus className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
         <div className="grid2">
-          <Field label="Phone"><input className="input" value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></Field>
-          <Field label="Email"><input className="input" value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></Field>
+          <Field label="Phone"><input className="input" type="tel" value={edit.phone || ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} />{!phoneOk(edit.phone) && <span className="small" style={{ color: 'var(--danger)' }}>Use digits only, e.g. 012-345 6789</span>}</Field>
+          <Field label="Email"><input className="input" type="email" value={edit.email || ''} onChange={(e) => setEdit({ ...edit, email: e.target.value })} />{!emailOk(edit.email) && <span className="small" style={{ color: 'var(--danger)' }}>Not a valid email, e.g. name@gmail.com</span>}</Field>
         </div>
         <Field label="Member card / code (optional — scan it at the POS to add the customer)"><input className="input" value={edit.code || ''} onChange={(e) => setEdit({ ...edit, code: e.target.value.trim() })} placeholder="Scan the card barcode" /></Field>
         <div className="grid2">

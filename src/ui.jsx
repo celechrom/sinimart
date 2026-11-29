@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, useId, Children, isValidElement, cloneElement } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { money, fmtDT } from './lib'
@@ -26,8 +26,18 @@ export function Modal({ title, onClose, children, footer, wide, headExtra }) {
   )
 }
 
+// A row that acts as a button (lists of tickets, customers…): reachable with Tab and Enter, announced as a button
+export const rowButton = (fn) => ({ role: 'button', tabIndex: 0, onClick: fn, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } } })
+
+// The label is linked to the field when there is one input / select / textarea (screen readers, tap on label)
 export function Field({ label, children }) {
-  return <div className="field"><label>{label}</label>{children}</div>
+  const auto = useId()
+  const kids = Children.toArray(children)
+  const i = kids.findIndex((c) => isValidElement(c) && ['input', 'select', 'textarea'].includes(c.type))
+  const one = i >= 0 && kids.filter((c) => isValidElement(c) && ['input', 'select', 'textarea'].includes(c.type)).length === 1
+  const id = one ? kids[i].props.id || auto : null
+  if (one && !kids[i].props.id) kids[i] = cloneElement(kids[i], { id })
+  return <div className="field"><label htmlFor={id || undefined}>{label}</label>{kids}</div>
 }
 
 export function Switch({ checked, onChange }) {
@@ -54,7 +64,7 @@ export function ToastHost() {
   const [msg, setMsg] = useState(null)
   useEffect(() => { toastSetter = setMsg; return () => { toastSetter = null } }, [])
   useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), 2400); return () => clearTimeout(t) }, [msg])
-  return msg ? <div className="toast">{msg}</div> : null
+  return msg ? <div className="toast" role="status" aria-live="polite">{msg}</div> : null
 }
 
 export function ReceiptPaper({ receipt, db }) {
@@ -73,9 +83,10 @@ export function ReceiptPaper({ receipt, db }) {
       {shop && shop.name !== s.storeName && <div className="c" style={{ fontWeight: 700 }}>{shop.name}</div>}
       {(shop?.address || s.address) && <div className="c" style={{ whiteSpace: 'pre-line' }}>{shop?.address || s.address}</div>}
       {(shop?.phone || s.phone) && <div className="c">Tel: {shop?.phone || s.phone}</div>}
-      {s.receiptHeader && <div className="c" style={{ marginTop: 6 }}>{s.receiptHeader}</div>}
+      {s.receiptHeader && !refund && !(receipt.total < 0) && <div className="c" style={{ marginTop: 6 }}>{s.receiptHeader}</div>}
       <hr />
       {refund && <div className="c" style={{ fontWeight: 700 }}>*** {t('REFUND')} ***</div>}
+      {refund && receipt.refundOfNo && <div className="c">{t('Refund of receipt')} #{receipt.refundOfNo}</div>}
       {receipt.exchange && <div className="c" style={{ fontWeight: 700 }}>*** {t('EXCHANGE')} ***</div>}
       <div className="r"><span>{t('Receipt')} #{receipt.no}</span><span>{fmtDT(receipt.date)}</span></div>
       <div>{t('Cashier')}: {emp?.name || '-'}</div>
@@ -101,7 +112,7 @@ export function ReceiptPaper({ receipt, db }) {
       {!!receipt.rounding && <div className="r"><span>{t('Rounding')}</span><span>{m(receipt.rounding)}</span></div>}
       <div className="r" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}><span>{t('TOTAL')}</span><span>{m(receipt.total)}</span></div>
       <hr />
-      {receipt.payments.map((p, i) => <div className="r" key={i}><span>{p.type}{p.voucherCode ? ' ' + p.voucherCode : ''}</span><span>{m(p.amount)}</span></div>)}
+      {receipt.payments.map((p, i) => <div className="r" key={i}><span>{p.type}{p.voucherCode ? ' ' + p.voucherCode : ''}</span><span>{m(p.tendered > p.amount && receipt.change > 0 ? p.tendered : p.amount)}</span></div>)}
       {receipt.change > 0 && <div className="r"><span>{t('Change')}</span><span>{m(receipt.change)}</span></div>}
       {receipt.creditBalance != null && <div className="r"><span>{receipt.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed')}</span><span>{m(Math.abs(receipt.creditBalance))}</span></div>}
       {cust && (receipt.pointsEarned > 0 || receipt.pointsRedeemed > 0) && (
@@ -112,7 +123,7 @@ export function ReceiptPaper({ receipt, db }) {
           <div className="r"><span>{t('Points balance')}</span><span>{cust.points}</span></div>
         </>
       )}
-      {s.receiptFooter && <><hr /><div className="c">{s.receiptFooter}</div></>}
+      {s.receiptFooter && !refund && !(receipt.total < 0) && <><hr /><div className="c">{s.receiptFooter}</div></>}
     </div>
   )
 }
@@ -153,10 +164,16 @@ export function askConfirm(message, opts = {}) {
 export function ConfirmHost() {
   const [c, setC] = useState(null)
   useEffect(() => { ConfirmBus.set = setC; return () => { ConfirmBus.set = null } }, [])
+  // focus the OK button only after the key press that opened the question is over —
+  // otherwise the same Enter would answer "yes" straight away
+  const okRef = useRef(null)
+  const openedAt = useRef(0)
+  useEffect(() => { if (!c) return; openedAt.current = Date.now(); const t = setTimeout(() => okRef.current?.focus(), 150); return () => clearTimeout(t) }, [c])
   if (!c) return null
-  const done = (v) => { c.resolve(v); setC(null) }
+  // a keyboard 'click' (detail 0) right after opening is the Enter that opened it, not an answer
+  const done = (v, e) => { if (v && e && e.detail === 0 && Date.now() - openedAt.current < 400) return; c.resolve(v); setC(null) }
   return (
-    <Modal title="Please confirm" onClose={() => done(false)} footer={<><button className="btn" onClick={() => done(false)}>{c.cancel || 'Cancel'}</button><button className="btn primary" autoFocus onClick={() => done(true)}>{c.ok || 'OK'}</button></>}>
+    <Modal title="Please confirm" onClose={() => done(false)} footer={<><button className="btn" onClick={() => done(false)}>{c.cancel || 'Cancel'}</button><button className="btn primary" ref={okRef} onClick={(e) => done(true, e)}>{c.ok || 'OK'}</button></>}>
       <div>{c.message}</div>
     </Modal>
   )

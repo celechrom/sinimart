@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, Banknote, CreditCard, QrCode, Wallet, Check, Printer, Mail, Trash2, SplitSquareHorizontal, BookUser, Gift, MessageCircle, Undo2 } from 'lucide-react'
-import { money, r2, roundCash, fmtDT, waLink, openExternal } from './lib'
+import { money, r2, roundCash, fmtDT, waLink, openExternal, emailOk } from './lib'
 import { toast } from './ui'
 import { isCash, balanceOf } from './retail'
 import { printReceiptDirect, openDrawer, printerCfg } from './printer'
@@ -10,6 +10,7 @@ import { tr } from './i18n'
 import { saleQrText, qrDataUrl, shopQr } from './duitnow'
 import { useStore } from './store'
 import { Modal } from './ui'
+import { pointsFor } from './refunds'
 
 export const CREDIT = 'Credit (hutang)'
 const iconFor = (t) => (isCash(t) ? Banknote : /card|kad/i.test(t) ? CreditCard : /qr/i.test(t) ? QrCode : t === CREDIT ? BookUser : t === VOUCHER ? Gift : Wallet)
@@ -36,7 +37,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   useEffect(() => { cdsSend({ type: 'pay', total: giveBack ? 0 : remaining, currency: s.currency, qr: giveBack ? null : qrImg || null, qrText }) }, [remaining]) // eslint-disable-line
 
   const finish = (pays, round, change) => {
-    const pointsEarned = customer && s.loyaltyEnabled && !training ? Math.floor((calc.total * s.loyaltyPercent / 100) / (s.pointValue || 0.01)) : 0
+    const pointsEarned = customer && !training ? pointsFor(calc.total, s) : 0
     const receipt = onComplete({ payments: pays, rounding: round, change, pointsEarned })
     setDone({ change, receipt: receipt || null, total: r2(calc.total + round) })
     cdsSend({ type: 'done', total: r2(calc.total + round), change, saved: (calc.promos || []).reduce((a, x) => a + x.amount, 0), currency: s.currency })
@@ -66,28 +67,32 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const pay = (type) => {
     if (type === VOUCHER) { setVcode(''); return }
     const isC = isCash(type)
+    if (remaining <= 0) return
     if (type === CREDIT) {
       const want = split && Number(cash) > 0 ? r2(Number(cash)) : remaining
       if (want > creditRoom) { toast(bal < 0 && !(customer.creditLimit > 0) ? `Prepaid balance is only ${m(creditRoom)}` : `Credit limit reached — ${customer.name} can owe ${m(creditRoom)} more`); return }
     }
-    let amount
-    if (split) {
-      amount = Number(cash) > 0 ? r2(Number(cash)) : remaining
-      if (!isC && amount > remaining) amount = remaining
-    } else amount = isC ? (Number(cash) > 0 ? r2(Number(cash)) : cashDue) : remaining
-    if (amount <= 0) return
-    let round = rounding
-    let due = remaining
-    if (isC && amount >= remaining - 0.0001) {
-      // cash closes the sale: apply cash rounding
-      const extra = r2(cashDue - remaining)
-      round = r2(rounding + extra); due = cashDue
-      if (amount < due) { toast('Cash received is less than amount due'); return }
+    const typed = Number(cash) > 0 ? r2(Number(cash)) : 0
+    if (isC) {
+      // cash pays the rounded amount: RM 2.01 is settled with RM 2.00 (H6); RM 0.01–0.02 left rounds to nothing
+      const due = cashDue
+      if (due <= 0) { const round = r2(rounding - remaining); setRounding(round); finish(payments, round, 0); return }
+      const amount = typed || due
+      if (amount >= due - 0.0001) {
+        const round = r2(rounding + due - remaining)
+        setRounding(round)
+        finish([...payments, { type, amount: due, tendered: amount }], round, r2(amount - due))
+        return
+      }
+      if (!split && !payments.length) { toast(`Cash received is less than ${m(due)}`); return }
+      setPayments([...payments, { type, amount, tendered: amount }]); setCash('')
+      return
     }
-    const change = isC ? r2(Math.max(0, amount - due)) : 0
-    const applied = r2(Math.min(amount, due))
-    const pays = [...payments, { type, amount: applied, tendered: isC ? amount : applied }]
-    if (r2(due - applied) <= 0) { setRounding(round); finish(pays, round, change) }
+    // card, QR, e-wallet, credit: never more than what is left (L12)
+    if (typed > remaining + 0.0001) { toast(`${type}: the most you can charge is ${m(remaining)}`); return }
+    const amount = typed || remaining
+    const pays = [...payments, { type, amount, tendered: amount }]
+    if (r2(remaining - amount) <= 0) finish(pays, rounding, 0)
     else { setPayments(pays); setCash('') }
   }
   // exchange where the customer gets money back
@@ -100,12 +105,12 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     const receipt = done.receipt
     return (
       <div className="payscreen">
-        <div className="topbar"><div className="title">{training ? 'Training sale complete (not saved)' : 'Sale complete'}</div></div>
+        <div className="topbar"><div className="title">{training ? 'Training sale complete (not saved)' : done.total < 0 ? (calc.lines.some((l) => l.qty > 0) ? 'Exchange complete' : 'Return complete') : 'Sale complete'}</div></div>
         <div className="pay-body"><div className="pay-main">
           <div className="done-check"><Check size={48} /></div>
           <div className="grid2" style={{ marginTop: 22, width: '100%', maxWidth: 520, textAlign: 'center' }}>
             <div><div className="pay-amount tnum">{m(Math.abs(done.total))}</div><div className="muted">{done.total < 0 ? 'Given back' : 'Total paid'}</div></div>
-            <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(done.change)}</div><div className="muted">Change</div></div>
+            {done.total >= 0 && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(done.change)}</div><div className="muted">Change</div></div>}
           </div>
           <div className="pay-card">
             <div className="row">
@@ -114,7 +119,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
             </div>
             <div className="row" style={{ marginTop: 10 }}>
               <input className="input grow" type="email" placeholder="Email receipt to…" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button className="btn" disabled={!email || !receipt} onClick={() => openExternal(`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(s.storeName + ' receipt #' + receipt.no)}&body=${encodeURIComponent(receiptText(receipt, db))}`)}><Mail size={16} />Send</button>
+              <button className="btn" disabled={!email || !emailOk(email) || !receipt} onClick={() => openExternal(`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(s.storeName + ' receipt #' + receipt.no)}&body=${encodeURIComponent(receiptText(receipt, db))}`)}><Mail size={16} />Send</button>
             </div>
             <button className="btn block" style={{ marginTop: 12 }} disabled={!receipt} onClick={() => printReceiptDirect(receipt, db)}><Printer size={18} />PRINT RECEIPT</button>
           </div>
@@ -128,12 +133,12 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     return (
       <div className="payscreen">
         <div className="topbar">
-          <button className="iconbtn" onClick={onBack}><ArrowLeft size={24} /></button>
+          <button className="iconbtn" aria-label="Back" onClick={onBack}><ArrowLeft size={24} /></button>
           <div className="title">{ticket.name || (giveBack ? 'Exchange' : 'Payment')}</div>
         </div>
         <div className="pay-body"><div className="pay-main">
-          <div className="pay-amount tnum">{m(giveBack ? Math.abs(roundCash(calc.total, s.cashRounding)) : 0)}</div>
-          <div className="muted">{giveBack ? 'Give back to the customer (returned items are worth more)' : 'Nothing to pay'}</div>
+          <div className="pay-amount tnum">{m(giveBack ? Math.abs(calc.total) : 0)}</div>
+          <div className="muted">{giveBack ? <>Give back to the customer (returned items are worth more){s.cashRounding && roundCash(calc.total, s.cashRounding) !== calc.total ? ` · in cash ${m(Math.abs(roundCash(calc.total, s.cashRounding)))}` : ''}</> : 'Nothing to pay'}</div>
           <div className="pay-card">
             <div className="paytypes">
               {giveBack ? s.paymentTypes.map((t) => { const Ic = iconFor(t); return <button key={t} onClick={() => payBack(t)}><Undo2 size={22} /><Ic size={22} />{t.toUpperCase()}</button> })
@@ -146,8 +151,8 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     )
   }
 
-  const quick = (() => {
-    const base = split ? remaining : cashDue
+  const quick = split ? [...new Set([remaining, cashDue, r2(remaining / 2)].filter((v) => v > 0))].sort((a, b) => a - b) : (() => {
+    const base = cashDue
     const set = new Set([base])
     for (const n of [1, 5, 10, 20, 50, 100]) { const v = Math.ceil(base / n) * n; if (v > base) set.add(v) }
     return [...set].sort((a, b) => a - b).slice(0, 4)
@@ -156,7 +161,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   return (
     <div className="payscreen">
       <div className="topbar">
-        <button className="iconbtn" onClick={() => (payments.length ? toast('Remove split payments first') : onBack())}><ArrowLeft size={24} /></button>
+        <button className="iconbtn" aria-label="Back" onClick={() => (payments.length ? toast('Remove split payments first') : onBack())}><ArrowLeft size={24} /></button>
         <div className="title">{ticket.name || 'Payment'}</div>
         <button className="btn sm" style={{ background: split ? '#fff' : 'transparent', color: split ? 'var(--brand-700)' : '#fff', borderColor: 'rgba(255,255,255,.6)' }} onClick={() => !payments.length && setSplit(!split)}>
           <SplitSquareHorizontal size={16} />SPLIT
@@ -172,7 +177,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
             {payments.map((p, i) => (
               <div className="split-row" key={i}>
                 <span style={{ flex: 1 }}>{p.type}{p.voucherCode ? ' ' + p.voucherCode : ''}</span><b className="tnum">{m(p.amount)}</b>
-                <button className="iconbtn" onClick={() => setPayments(payments.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
+                <button className="iconbtn" aria-label={'Remove payment ' + p.type} onClick={() => setPayments(payments.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
               </div>
             ))}
           </div>
@@ -213,7 +218,7 @@ export function receiptText(r, db) {
   const shop = db.stores?.find((x) => x.id === r.storeId)
   const L = [`*${s.storeName}*`, shop && shop.name !== s.storeName ? shop.name : null, shop?.address || s.address, '', `${t('Receipt')} #${r.no}  ${fmtDT(r.date)}`].filter((x) => x !== null)
   if (r.training) L.unshift('*** TRAINING — NOT A RECEIPT ***')
-  if (r.type === 'refund') L.push('*** ' + t('REFUND') + ' ***')
+  if (r.type === 'refund') L.push('*** ' + t('REFUND') + ' ***' + (r.refundOfNo ? ` (${t('Refund of receipt')} #${r.refundOfNo})` : ''))
   L.push('')
   for (const l of r.lines) L.push(`${l.qty < 0 ? t('RETURN') + ': ' : ''}${l.name}\n  ${Math.abs(l.qty)} x ${Number(l.price).toFixed(2)} = ${Number(l.gross).toFixed(2)}`)
   L.push('', `${t('Subtotal')}: ${money(r.subtotal, s)}`)
@@ -221,9 +226,9 @@ export function receiptText(r, db) {
   for (const x of r.taxBreak || []) L.push(`${x.name}: ${money(x.amount, s)}`)
   if (r.rounding) L.push(`${t('Rounding')}: ${money(r.rounding, s)}`)
   L.push(`*${t('TOTAL')}: ${money(r.total, s)}*`)
-  for (const p of r.payments) L.push(`${p.type}${p.voucherCode ? ' ' + p.voucherCode : ''}: ${money(p.amount, s)}`)
+  for (const p of r.payments) L.push(`${p.type}${p.voucherCode ? ' ' + p.voucherCode : ''}: ${money(p.tendered > p.amount && r.change > 0 ? p.tendered : p.amount, s)}`)
   if (r.change) L.push(`${t('Change')}: ${money(r.change, s)}`)
   if (r.creditBalance != null) L.push(`${r.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed')}: ${money(Math.abs(r.creditBalance), s)}`)
-  L.push('', s.receiptFooter || '')
+  if (r.type !== 'refund' && !(r.total < 0)) L.push('', s.receiptFooter || '')
   return L.join('\n')
 }

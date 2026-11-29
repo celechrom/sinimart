@@ -2,7 +2,7 @@
 // it becomes a sale when the voucher is spent) or given away for promotions.
 import { useState } from 'react'
 import { Gift, Printer, Plus, Download, MessageCircle, Ban } from 'lucide-react'
-import { money, r2, uid, fmtDT, isoDay, toCsv, downloadFile, waLink, openExternal } from './lib'
+import { money, r2, roundCash, uid, fmtDT, isoDay, toCsv, downloadFile, waLink, openExternal } from './lib'
 import { Modal, Field, toast, printNode, askConfirm } from './ui'
 import { storeName, can } from './model'
 import { isCash, logAudit } from './retail'
@@ -34,8 +34,14 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
   const [f, setF] = useState({ value: '', count: 1, method: s.paymentTypes[0] || 'Cash', buyer: '', phone: '', note: '' })
   const [made, setMade] = useState(null)
   const value = r2(Number(f.value) || 0), count = Math.max(1, Math.min(50, Math.floor(Number(f.count) || 1)))
+  // cash for vouchers is counted in the open shift's drawer, rounded to 5 sen like any cash sale (M10)
+  const shift = db.shifts.find((x) => !x.closedAt && x.storeId === storeId)
+  const cash = isCash(f.method)
+  const collect = cash ? roundCash(value * count, s.cashRounding) : r2(value * count)
+  const blocked = cash && !shift
   const sell = () => {
     if (training) { toast('Vouchers can\'t be sold in training mode'); return }
+    if (blocked) { toast('Open a shift first — cash for vouchers is counted in the drawer'); return }
     const list = []
     setDb((d) => {
       for (let i = 0; i < count; i++) {
@@ -45,8 +51,7 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
       d.vouchers = [...(d.vouchers || []), ...list]
       const total = r2(value * count)
       const sh = d.shifts.find((x) => !x.closedAt && x.storeId === storeId)
-      if (sh && isCash(f.method)) sh.moves.push({ id: uid(), kind: 'in', amount: total, note: 'Gift voucher ' + list.map((v) => v.code).join(', '), at: Date.now(), by: user.id })
-      logAudit(d, { type: 'voucher_sold', storeId, employeeId: user.id, detail: `${count} × ${m(value)} (${f.method})`, amount: total })
+      if (sh && isCash(f.method)) sh.moves.push({ id: uid(), kind: 'in', amount: roundCash(total, d.settings.cashRounding), note: 'Gift voucher ' + list.map((v) => v.code).join(', '), at: Date.now(), by: user.id })
       return d
     })
     setMade(list)
@@ -63,7 +68,7 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
     </Modal>
   )
   return (
-    <Modal title="Sell gift voucher" onClose={onClose} footer={<button className="btn primary" disabled={!(value > 0)} onClick={sell}><Gift size={16} />SELL {count > 1 ? `${count} × ` : ''}{m(value)}{count > 1 ? ` = ${m(value * count)}` : ''}</button>}>
+    <Modal title="Sell gift voucher" onClose={onClose} footer={<button className="btn primary" disabled={!(value > 0) || blocked} onClick={sell}><Gift size={16} />SELL {count > 1 ? `${count} × ` : ''}{m(value)}{count > 1 ? ` = ${m(value * count)}` : ''}</button>}>
       <Field label="Voucher value">
         <div className="quick" style={{ marginBottom: 8 }}>{[10, 20, 30, 50, 100].map((v) => <button key={v} className={value === v ? 'on' : ''} onClick={() => setF({ ...f, value: String(v) })}>{m(v)}</button>)}</div>
         <input className="input" type="number" step="1" min="1" placeholder="Other amount" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />
@@ -74,7 +79,9 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
         <Field label="Buyer (optional)"><input className="input" value={f.buyer} onChange={(e) => setF({ ...f, buyer: e.target.value })} /></Field>
         <Field label="Note (optional)"><input className="input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Raya gift" /></Field>
       </div>
-      <div className="muted small">{expiryFrom(db) ? `Valid until ${expiryFrom(db)}. ` : ''}Cash goes into the open shift as a pay-in. It counts as a sale only when the voucher is spent.</div>
+      {blocked && <div className="rv-warn" style={{ marginBottom: 8 }}>No shift is open in this shop. Open a shift first so the cash is counted in the drawer — or choose another way to pay.</div>}
+      {cash && value > 0 && collect !== r2(value * count) && <div className="small" style={{ marginBottom: 6 }}>Collect <b>{m(collect)}</b> in cash (rounded to 5 sen).</div>}
+      <div className="muted small">{expiryFrom(db) ? `Valid until ${expiryFrom(db)}. ` : ''}{cash ? 'Cash goes into the open shift as a pay-in. ' : ''}It counts as a sale only when the voucher is spent.</div>
     </Modal>
   )
 }

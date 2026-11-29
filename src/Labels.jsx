@@ -136,7 +136,7 @@ export function LabelsPage({ db, setDb }) {
               <tr key={x.key}><td>{it?.name}</td>
                 <td><select className="input" style={{ width: 'auto', padding: 6 }} value={x.unitId} onChange={(e) => setList(list.map((y, j) => (j === k ? { ...y, unitId: e.target.value } : y)))}>{unitsOf(it).map((u) => <option key={u.id} value={u.id}>{u.name}{u.qty > 1 ? ' ' + u.qty : ''}</option>)}</select></td>
                 <td className="num"><input className="input rv-n" style={{ width: 64 }} type="number" min="1" value={x.copies} onChange={(e) => setList(list.map((y, j) => (j === k ? { ...y, copies: e.target.value } : y)))} /></td>
-                <td><button className="iconbtn" onClick={() => setList(list.filter((_, j) => j !== k))}><Trash2 size={16} /></button></td></tr>) })}
+                <td><button className="iconbtn" aria-label="Remove" onClick={() => setList(list.filter((_, j) => j !== k))}><Trash2 size={16} /></button></td></tr>) })}
               {!list.length && <tr><td colSpan={4} className="muted">Add items to print their tags. Tip: "Prices changed" lists every item whose price changed since its last tag.</td></tr>}</tbody></table>
           {queue.length > 0 && <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={async () => { if (await askConfirm('Mark all changed-price tags as printed?')) setDb((d) => { d.tagQueue = []; return d }) }}>Mark changed prices as printed</button>}
         </div>

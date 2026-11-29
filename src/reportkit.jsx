@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { startOfDay, addDays, isoDay } from './lib'
+import { startOfDay, addDays, isoDay, fmtDate } from './lib'
 import { ALL } from './model'
 
 const RANGES = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7', '7 days'], ['30', '30 days'], ['month', 'This month'], ['custom', 'Custom']]
@@ -10,6 +10,8 @@ export function useRange(initial = '7') {
   const [key, setKey] = useState(initial)
   const [from, setFrom] = useState(isoDay(addDays(new Date(), -6)))
   const [to, setTo] = useState(isoDay(new Date()))
+  const pickFrom = (v) => { if (!v) return; if (v > to) { setFrom(to); setTo(v) } else setFrom(v) }
+  const pickTo = (v) => { if (!v) return; if (v < from) { setTo(from); setFrom(v) } else setTo(v) }
   const [h1, setH1] = useState(0)
   const [h2, setH2] = useState(24)
   const today = startOfDay(new Date())
@@ -29,7 +31,7 @@ export function useRange(initial = '7') {
   const ui = (
     <>
       <div className="seg">{RANGES.map(([k, l]) => <button key={k} className={key === k ? 'on' : ''} onClick={() => setKey(k)}>{l}</button>)}</div>
-      {key === 'custom' && <><input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /><span className="muted">to</span><input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></>}
+      {key === 'custom' && <><input className="input" type="date" lang="en-GB" aria-label="From" value={from} max={to} onChange={(e) => pickFrom(e.target.value)} /><span className="muted">to</span><input className="input" type="date" lang="en-GB" aria-label="To" value={to} min={from} onChange={(e) => pickTo(e.target.value)} /><span className="small muted">{fmtDate(from + 'T00:00')} – {fmtDate(to + 'T00:00')}</span></>}
       <select className="input" value={allDay ? 'all' : 'custom'} onChange={(e) => { if (e.target.value === 'all') { setH1(0); setH2(24) } else { setH1(8); setH2(12) } }} aria-label="Time of day">
         <option value="all">All day</option><option value="custom">Time of day…</option>
       </select>

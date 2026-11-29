@@ -17,15 +17,15 @@ export function SalesByItem({ db, user }) {
   const agg = (recs) => {
     const by = {}
     for (const r of recs) {
-      const sign = r.type === 'refund' ? -1 : 1
       for (const l of r.lines) {
         const k = l.itemId || l.name
         const it = db.items.find((i) => i.id === l.itemId)
         const parent = it?.parentId ? db.items.find((i) => i.id === it.parentId) : null
         by[k] ??= { name: l.name, cat: (parent || it)?.categoryId || null, sku: it?.sku || '', qty: 0, gross: 0, disc: 0, net: 0, cost: 0 }
         const x = by[k]
-        x.qty = r2(x.qty + sign * Math.abs(l.qty)); x.gross += sign * Math.abs(l.gross); x.disc += sign * Math.abs(l.discountTotal || 0)
-        x.net += sign * Math.abs(l.net ?? l.gross); x.cost += sign * Math.abs((l.cost || 0) * l.qty)
+        // each line carries its own sign: refunds and items brought back in an exchange are negative (M6)
+        x.qty = r2(x.qty + l.qty); x.gross += l.gross; x.disc += l.discountTotal || 0
+        x.net += l.net ?? l.gross; x.cost += (l.cost || 0) * l.qty
       }
     }
     return by

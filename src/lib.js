@@ -34,16 +34,29 @@ export function migrate(db) {
 }
 
 // ---------- Money ----------
-export const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100
+// Round to sen the way people do: half a sen goes away from zero for refunds too (-17.595 → -17.60),
+// and 1.005 → 1.01 even though the computer stores it as 1.00499999…
+export const r2 = (n) => { const v = Number(n) || 0; const a = Math.round(parseFloat((Math.abs(v) * 100).toPrecision(12))) / 100; return v < 0 && a ? -a : a }
 export function money(n, settings) {
   const cur = settings?.currency ?? 'RM'
   const v = Number(n || 0)
   const s = Math.abs(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return (v < 0 ? '-' : '') + cur + ' ' + s
 }
+// Contact checks (bug report M15): a phone needs 7–15 digits and only + - ( ) and spaces; email needs name@domain.tld
+export const phoneOk = (v) => !String(v || '').trim() || (/^[+\d\s()-]+$/.test(String(v).trim()) && (String(v).replace(/\D/g, '').length >= 7) && String(v).replace(/\D/g, '').length <= 15)
+export const emailOk = (v) => !String(v || '').trim() || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v).trim())
+
+// Limits for prices typed at the counter (bug report M7): above BIG_AMOUNT the cashier confirms
+export const MAX_PRICE = 99999.99
+export const BIG_AMOUNT = 5000
+// Prices are stored in sen (2 decimals); null/'' stays null (variable price)
+export const cleanPrice = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : r2(Number(v)))
+
 export function roundCash(amount, step) {
   if (!step) return r2(amount)
-  return r2(Math.round(amount / step) * step)
+  const a = Math.abs(r2(amount)), v = r2(Math.round(parseFloat((a / step).toPrecision(12))) * step)
+  return amount < 0 && v ? -v : v
 }
 
 // ---------- Ticket calculation ----------
@@ -53,35 +66,40 @@ export function calcTicket(ticket, db, ctx = {}) {
   const discMap = Object.fromEntries(db.discounts.map((d) => [d.id, d]))
   const taxMap = Object.fromEntries(db.taxes.map((t) => [t.id, t]))
   const promo = applyPromos(ticket.lines, db, { storeId: ctx.storeId ?? ticket.storeId, member: !!ticket.customerId, now: ctx.now })
+  // Discounts never make a line or the ticket go below zero (H4): percentages stop at 100%,
+  // and returned items (negative lines, exchanges) are never discounted again (M16).
+  const pct = (d) => Math.min(100, Math.max(0, Number(d.value) || 0))
+  const amt = (d) => Math.max(0, Number(d.value) || 0)
   const lines = ticket.lines.map((l, k) => {
     const gross = r2(l.price * l.qty)
     const pd = promo.perLine[k]
     let net = gross - pd.amount
     let ld = pd.amount
-    for (const id of l.discountIds || []) {
-      const d = discMap[id]; if (!d) continue
-      const v = d.type === 'percent' ? net * d.value / 100 : Math.min(net, d.value * l.qty)
+    if (l.qty > 0) for (const id of l.discountIds || []) {
+      const d = discMap[id]; if (!d || net <= 0) continue
+      const v = d.type === 'percent' ? net * pct(d) / 100 : Math.min(net, amt(d) * l.qty)
       ld += v; net -= v
     }
     return { ...l, gross, lineDiscount: r2(ld), promoDiscount: pd.amount, promo: pd.promo, net1: net }
   })
   const subtotal = r2(lines.reduce((s, l) => s + l.gross, 0))
-  const afterLine = lines.reduce((s, l) => s + l.net1, 0)
-  let remaining = afterLine
+  const saleBase = lines.reduce((s, l) => s + (l.qty > 0 ? Math.max(0, l.net1) : 0), 0)
+  const returned = lines.reduce((s, l) => s + (l.qty > 0 ? 0 : l.net1), 0)
+  let remaining = saleBase
   let ticketDisc = 0
   for (const id of ticket.discountIds || []) {
-    const d = discMap[id]; if (!d) continue
-    const v = d.type === 'percent' ? remaining * d.value / 100 : Math.min(remaining, d.value)
+    const d = discMap[id]; if (!d || remaining <= 0) continue
+    const v = d.type === 'percent' ? remaining * pct(d) / 100 : Math.min(remaining, amt(d))
     ticketDisc += v; remaining -= v
   }
   const pts = Math.max(0, Math.min(remaining, ticket.pointsRedeemed || 0))
   ticketDisc += pts; remaining -= pts
-  // exchanges can make the ticket negative (customer gets money back)
-  const ratio = afterLine !== 0 ? remaining / afterLine : 1
+  // ticket discounts are shared over the items being bought; returned items keep their value
+  const ratio = saleBase > 0 ? remaining / saleBase : 1
   let taxIncluded = 0, taxAdded = 0
   const taxBreak = {}
   const out = lines.map((l) => {
-    const net = l.net1 * ratio
+    const net = l.qty > 0 ? Math.max(0, l.net1) * ratio : l.net1
     const taxes = (l.taxIds || []).map((id) => taxMap[id]).filter((t) => t && t.enabled !== false)
     const inclRate = taxes.filter((t) => t.inclusive).reduce((s, t) => s + t.rate, 0)
     const base = inclRate ? net / (1 + inclRate / 100) : net
@@ -92,6 +110,7 @@ export function calcTicket(ticket, db, ctx = {}) {
     }
     return { ...l, net: r2(net), discountTotal: r2(l.gross - net) }
   })
+  remaining += returned
   const discountTotal = r2(lines.reduce((s, l) => s + l.lineDiscount, 0) + ticketDisc)
   const total = r2(remaining + taxAdded)
   return {

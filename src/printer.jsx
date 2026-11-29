@@ -48,9 +48,10 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   e.bold(false)
   for (const l of String(shop?.address || s.address || '').split('\n').filter(Boolean)) e.line(l)
   if (shop?.phone || s.phone) e.line('Tel: ' + (shop?.phone || s.phone))
-  if (s.receiptHeader) e.line(s.receiptHeader)
+  const back = r.type === 'refund' || r.total < 0
+  if (s.receiptHeader && !back) e.line(s.receiptHeader)
   e.align('left').hr()
-  if (r.type === 'refund') e.align('center').bold(true).line('*** ' + t('REFUND') + ' ***').bold(false).align('left')
+  if (r.type === 'refund') { e.align('center').bold(true).line('*** ' + t('REFUND') + ' ***').bold(false); if (r.refundOfNo) e.line(t('Refund of receipt') + ' #' + r.refundOfNo); e.align('left') }
   if (r.exchange) e.align('center').bold(true).line('*** ' + t('EXCHANGE') + ' ***').bold(false).align('left')
   e.lr(t('Receipt') + ' #' + r.no, fmtDT(r.date))
   const emp = db.employees.find((x) => x.id === r.employeeId)
@@ -70,11 +71,11 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   for (const x of r.taxBreak || []) e.lr(`${x.name} ${x.rate}%`, m(x.amount))
   if (r.rounding) e.lr(t('Rounding'), m(r.rounding))
   e.bold(true).big(true).lr(t('TOTAL'), m(r.total)).big(false).bold(false).hr()
-  for (const p of r.payments) e.lr(p.type + (p.voucherCode ? ' ' + p.voucherCode : ''), m(p.amount))
+  for (const p of r.payments) e.lr(p.type + (p.voucherCode ? ' ' + p.voucherCode : ''), m(p.tendered > p.amount && r.change > 0 ? p.tendered : p.amount))
   if (r.change) e.lr(t('Change'), m(r.change))
   if (r.promos?.length) { const saved = r.promos.reduce((a, x) => a + x.amount, 0); e.align('center').line(`${t('You saved')} ${m(saved)}!`).align('left') }
   if (r.creditBalance != null) e.lr(r.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed'), m(Math.abs(r.creditBalance)))
-  if (s.receiptFooter) e.hr().align('center').line(s.receiptFooter)
+  if (s.receiptFooter && !back) e.hr().align('center').line(s.receiptFooter)
   e.feed(4).cut()
   return e.bytes()
 }
@@ -119,9 +120,9 @@ export function shiftBytes(db, sh, width = printerCfg().width) {
   e.bold(true).line(sh.closedAt ? 'SHIFT CLOSED (Z)' : 'SHIFT REPORT (X)').bold(false).align('left').hr()
   e.line('Opened ' + fmtDT(sh.openedAt) + ' ' + emp(sh.openedBy))
   if (sh.closedAt) e.line('Closed ' + fmtDT(sh.closedAt) + ' ' + emp(sh.closedBy))
-  e.hr().lr('Starting cash', m(sh.startCash)).lr('Cash payments', m(x.cashSales)).lr('Cash refunds', '-' + m(x.cashRefunds)).lr('Paid in', m(x.payIn)).lr('Paid out', '-' + m(x.payOut))
+  e.hr().lr('Starting cash', m(sh.startCash)).lr('Cash payments', m(x.cashSales)).lr('Cash refunds', (x.cashRefunds ? '-' : '') + m(x.cashRefunds)).lr('Paid in', m(x.payIn)).lr('Paid out', (x.payOut ? '-' : '') + m(x.payOut))
   e.bold(true).lr('Expected cash', m(x.expected)).bold(false)
-  if (sh.closedAt) { e.lr('Counted cash', m(sh.actualCash)); e.bold(true).lr('Difference', m(r2(sh.actualCash - x.expected))).bold(false) }
+  if (sh.closedAt) { e.lr('Counted cash', m(sh.actualCash)); { const df = r2(sh.actualCash - x.expected); e.bold(true).lr('Difference', (df > 0.004 ? '+' : '') + m(df)).bold(false) } }
   if (sh.counts) { e.hr(); for (const d of DENOMS) if (sh.counts[d]) e.lr(`RM${d >= 1 ? d : d.toFixed(2)} x ${sh.counts[d]}`, m(d * sh.counts[d])) }
   e.hr().lr('Gross sales', m(x.gross)).lr('Returns', '-' + m(x.returns)).lr('Discounts', '-' + m(x.disc)).bold(true).lr('Net sales', m(x.net)).bold(false).lr('Receipts', String(x.count))
   e.hr(); for (const [k, v] of Object.entries(x.byPay)) e.lr(k, m(v))
