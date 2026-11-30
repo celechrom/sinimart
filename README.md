@@ -83,3 +83,20 @@ Updates install over the old app only when signed with the same key. For a perma
 - model.js — shops, per-shop stock/prices, variants, roles & permissions · store.jsx — current shop
 - POS.jsx, Payment.jsx — selling · BackOffice.jsx, Manage.jsx, Reports.jsx, reportkit.jsx — back office
 - Purchasing.jsx — purchase orders & transfers · Receive.jsx + ocr/ — invoice scanning · TimeClock.jsx · Admin.jsx (roles, shops)
+
+## AI assistant (Claude)
+
+Uses the monthly API credit that comes with Claude Max. The Claude key is kept in
+Supabase only (never in the app). One-time setup (owner):
+
+1. claude.ai (web) → Settings → Billing → API credits → Link a Claude Console organisation.
+2. platform.claude.com → API keys → Create key.
+3. Supabase → Edge Functions → Deploy a new function → Via Editor, name `ai`, paste
+   `supabase/functions/ai/index.ts`, Deploy. Turn **off** "Verify JWT" for it.
+4. Edge Functions → Secrets → `ANTHROPIC_API_KEY` = the key.
+5. SQL Editor → run `supabase/setup.sql` again (adds the AI report function and the 7:00 schedule).
+6. Back Office → AI assistant → What AI can do → Check connection.
+
+Where things are: AI assistant (Ask AI, Morning report, Item check-up), Receive stock → READ WITH AI,
+Items → FROM PHOTO, Items → Posters, Inventory → Expiry → SUGGEST CLEARANCE, Reports → Shifts
+(why is the cash off), Reports → Expenses / Profit & loss, Settings → Owner alerts (Telegram + WhatsApp via CallMeBot).

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Menu, BarChart3, ReceiptText, Clock, Package, Layers, Tag, Boxes, Users, UserCog, Settings, Download, Printer, Undo2, Search, ScanLine, ClipboardList, Truck, ShieldCheck, Timer, Store, ListOrdered, Percent, Megaphone, Tags, Factory, TrendingUp, CalendarClock, BookUser, ShieldAlert, Repeat, MessageCircle, CalendarRange, Snail, FileSpreadsheet, Gift, MonitorSmartphone, Rocket } from 'lucide-react'
+import { Menu, BarChart3, ReceiptText, Clock, Package, Layers, Tag, Boxes, Users, UserCog, Settings, Download, Printer, Undo2, Search, ScanLine, ClipboardList, Truck, ShieldCheck, Timer, Store, ListOrdered, Percent, Megaphone, Tags, Factory, TrendingUp, CalendarClock, BookUser, ShieldAlert, Repeat, MessageCircle, CalendarRange, Snail, FileSpreadsheet, Gift, MonitorSmartphone, Rocket, Sparkles, Sunrise, ListChecks, Wallet, Scale, Image as ImageIcon } from 'lucide-react'
 import { money, r2, uid, fmtDT, fmtDate, fmtTime, addDays, toCsv, downloadFile, buildReceipt, waLink, openExternal } from './lib'
 import { Modal, Field, printNode, toast, askConfirm } from './ui'
 import { ReceiptView } from './TicketLog'
@@ -9,6 +9,9 @@ import { printerReady, sendBytes, shiftBytes, printerCfg, printReceiptDirect } f
 import { MonthlyReport, SlowMovers, AccountingExport } from './Insights'
 import { VouchersPage } from './Vouchers'
 import { GoLive, DevicesPage } from './Setup'
+import { AiHome, AskAi, MorningReport, ItemCheckup, ShiftCashAi } from './AiAssistant'
+import { Expenses, ProfitLoss } from './Expenses'
+import { Posters } from './Posters'
 import { Items, Categories, Discounts, Inventory, Customers, Employees, SettingsPage } from './Manage'
 import ReceiveStock from './Receive'
 import { PurchaseOrders, Transfers } from './Purchasing'
@@ -26,8 +29,9 @@ import { planRefund, refundableLeft, pointsForRefund, applyRefundPoints, addRefu
 
 // [key, label, icon, permission]
 const SECTIONS = [
-  ['Reports', [['dashboard', 'Sales summary', BarChart3, 'bo.reports'], ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports'], ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports'], ['discountsreport', 'Discounts & promos', Percent, 'bo.reports'], ['receipts', 'Receipts', ReceiptText, 'bo.reports'], ['shift', 'Shifts', Clock, 'bo.reports'], ['audit', 'Void log', ShieldAlert, 'bo.reports'], ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports']]],
-  ['Items', [['items', 'Item list', Package, 'bo.items'], ['categories', 'Categories', Layers, 'bo.items'], ['discounts', 'Discounts', Tag, 'bo.items'], ['promotions', 'Promotions', Megaphone, 'bo.promotions'], ['pricing', 'Bulk pricing', TrendingUp, 'bo.items'], ['labels', 'Price tags', Tags, 'bo.items']]],
+  ['Reports', [['dashboard', 'Sales summary', BarChart3, 'bo.reports'], ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports'], ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports'], ['discountsreport', 'Discounts & promos', Percent, 'bo.reports'], ['receipts', 'Receipts', ReceiptText, 'bo.reports'], ['shift', 'Shifts', Clock, 'bo.reports'], ['audit', 'Void log', ShieldAlert, 'bo.reports'], ['expenses', 'Expenses', Wallet, 'bo.expenses'], ['pl', 'Profit & loss', Scale, 'bo.expenses'], ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports']]],
+  ['AI assistant', [['ai', 'What AI can do', Sparkles, 'bo.ai'], ['ask', 'Ask AI', MessageCircle, 'bo.ai'], ['morning', 'Morning report', Sunrise, 'bo.ai'], ['checkup', 'Item check-up', ListChecks, 'bo.items']]],
+  ['Items', [['items', 'Item list', Package, 'bo.items'], ['categories', 'Categories', Layers, 'bo.items'], ['discounts', 'Discounts', Tag, 'bo.items'], ['promotions', 'Promotions', Megaphone, 'bo.promotions'], ['pricing', 'Bulk pricing', TrendingUp, 'bo.items'], ['labels', 'Price tags', Tags, 'bo.items'], ['posters', 'Posters', ImageIcon, 'bo.promotions']]],
   ['Inventory', [['receive', 'Receive stock', ScanLine, 'bo.approveStock'], ['purchase', 'Purchase orders', ClipboardList, 'bo.inventory'], ['transfers', 'Transfers', Truck, 'bo.inventory'], ['inventory', 'Stock & valuation', Boxes, 'bo.inventory'], ['expiry', 'Expiry dates', CalendarClock, 'bo.inventory'], ['slow', 'Slow-moving stock', Snail, 'bo.inventory'], ['suppliers', 'Suppliers', Factory, 'bo.inventory']]],
   ['People', [['customers', 'Customers', Users, 'bo.customers'], ['credit', 'Credit & prepaid', BookUser, 'bo.customers'], ['vouchers', 'Gift vouchers', Gift, 'bo.customers'], ['employees', 'Employees', UserCog, 'bo.employees'], ['roles', 'Roles & access', ShieldCheck, 'bo.employees'], ['timecards', 'Timecards', Timer, 'bo.employees']]],
   ['Settings', [['settings', 'Settings', Settings, 'bo.settings'], ['shops', 'Shops', Store, 'bo.settings'], ['devices', 'Devices', MonitorSmartphone, 'bo.settings'], ['golive', 'Go live', Rocket, 'bo.settings']]],
@@ -95,6 +99,13 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
               {sec === 'vouchers' && <VouchersPage {...props} />}
               {sec === 'devices' && <DevicesPage {...props} />}
               {sec === 'golive' && <GoLive {...props} />}
+              {sec === 'ai' && <AiHome {...props} go={setSection} />}
+              {sec === 'ask' && <AskAi {...props} />}
+              {sec === 'morning' && <MorningReport {...props} go={setSection} />}
+              {sec === 'checkup' && <ItemCheckup {...props} go={setSection} />}
+              {sec === 'expenses' && <Expenses {...props} />}
+              {sec === 'pl' && <ProfitLoss {...props} />}
+              {sec === 'posters' && <Posters {...props} />}
             </>
           )}
         </main>
@@ -476,7 +487,7 @@ function ShiftSlip({ db, sh }) {
     <hr /><div className="c">Printed {fmtDT(Date.now())}</div>
   </>
 }
-export function Shifts({ db, setDb, user }) {
+export function Shifts({ db, setDb, user, cloud }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
@@ -499,6 +510,7 @@ export function Shifts({ db, setDb, user }) {
         <Row l="Starting cash" v={m(sh.startCash)} /><Row l="Cash payments" v={m(x.cashSales)} /><Row l="Cash refunds" v={minus(m, x.cashRefunds)} />
         <Row l="Paid in" v={m(x.payIn)} /><Row l="Paid out" v={minus(m, x.payOut)} /><Row l="Expected cash amount" v={m(x.expected)} b />
         {sh.closedAt && <><Row l="Actual cash amount" v={m(sh.actualCash)} /><Row l="Difference (over + / short -)" v={signed(m, r2(sh.actualCash - x.expected))} b /></>}
+        <ShiftCashAi db={db} cloud={cloud} sh={sh} />
         {sh.counts && <div className="small muted" style={{ padding: '6px 0' }}>Counted: {DENOMS.filter((d) => sh.counts[d]).map((d) => `RM${d >= 1 ? d : d.toFixed(2)}×${sh.counts[d]}`).join(' · ')}</div>}
         <h4 style={{ marginTop: 18 }}>Sales summary</h4>
         <Row l="Gross sales" v={m(x.gross)} />{x.returns > 0 && <Row l="Returns & exchanges" v={'-' + m(x.returns)} />}<Row l="Discounts" v={m(x.disc)} /><Row l="Net sales" v={m(x.net)} b /><Row l="Taxes" v={m(x.tax)} /><Row l="Receipts" v={x.count} />

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useMore } from './more'
 import { matchOrder } from './sorted'
-import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste } from 'lucide-react'
+import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste, Sparkles } from 'lucide-react'
 import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, emailOk } from './lib'
 import { Modal, Field, SwitchRow, toast, initials, askConfirm } from './ui'
 import { stockOf, setStock, addStock, priceOf, storeName, nameCase, can, ALL } from './model'
@@ -13,6 +13,7 @@ import { CloudSync } from './Cloud'
 import { hashPin, hasPin, pinInUse, WEAK_PINS } from './pins'
 import { DeviceSettings } from './Devices'
 import { DuitNowCard, PriceLevelsCard, AlertsCard, PosOptionsCard } from './Setup'
+import { NewItemFromPhoto } from './AiAssistant'
 import { mapHeaders, previewItemImport, importItemRows, warningGroups, packGroups, packFactors, sureSizes } from './itemImport'
 
 const Toolbar = ({ children }) => <div className="toolbar">{children}</div>
@@ -90,7 +91,7 @@ function PackSizes({ preview, onChange }) {
 }
 
 // ---------------- Items ----------------
-export function Items({ db, setDb, user }) {
+export function Items({ db, setDb, user, cloud }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
@@ -100,6 +101,7 @@ export function Items({ db, setDb, user }) {
   const [cat, setCat] = useState('all')
   const [stock, setStockF] = useState('all')
   const [edit, setEdit] = useState(null)
+  const [fromPhoto, setFromPhoto] = useState(false)
   const [open, setOpen] = useState({})
   const fileRef = useRef()
   const st = (i) => stockOf(i, storeId)
@@ -232,6 +234,7 @@ export function Items({ db, setDb, user }) {
     <>
       {busy && <div className="busy" role="status" aria-live="polite"><div className="card busy-card"><span className="spinner" />{busy}</div></div>}
       <Toolbar>
+        {canEdit && <button className="btn" onClick={() => setFromPhoto(true)} title="AI fills in the item from a photo"><Sparkles size={16} />FROM PHOTO</button>}
         {canEdit && <button className="btn primary" onClick={() => setEdit(newItem())}><Plus size={16} />ADD ITEM</button>}
         <select className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select className="input" value={stock} onChange={(e) => setStockF(e.target.value)}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select>
@@ -272,6 +275,7 @@ export function Items({ db, setDb, user }) {
           {res.warnings.length > 0 && <div className="pay-card"><b>Imported with a change</b><ul className="small" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{warningGroups(res.warnings).map((g) => <li key={g.kind}><b>{g.list.length}</b> item{g.list.length > 1 ? 's' : ''} with {g.text} — e.g. {g.list.slice(0, 3).map((w) => `${w.name} (${w.detail})`).join('; ')}</li>)}</ul></div>}
         </Modal>
       })()}
+      {fromPhoto && <NewItemFromPhoto db={db} cloud={cloud} onClose={() => setFromPhoto(false)} onUse={(x) => { setFromPhoto(false); setEdit({ ...newItem(), ...x }) }} />}
       {edit && <ItemModal db={db} item={edit} onClose={() => setEdit(null)} onSave={save} onDelete={() => remove(edit)} showCost={showCost} />}
     </>
   )

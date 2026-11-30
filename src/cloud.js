@@ -11,7 +11,7 @@ import { migrate, seedDb, r2, uid } from './lib'
 export const DEFAULT_URL = 'https://pspmhzseebgskmmxdvkh.supabase.co'
 export const DEFAULT_KEY = 'sb_publishable_wDts5Dor3ya0Mv0s1aN38A_A9Rfnf_g'
 
-export const ARRAY_COLLS = ['stores', 'items', 'categories', 'discounts', 'taxes', 'customers', 'employees', 'roles', 'suppliers', 'promotions', 'purchaseOrders', 'transfers', 'receivings', 'openTickets', 'shifts', 'timecards', 'receipts', 'stockMoves', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages']
+export const ARRAY_COLLS = ['stores', 'items', 'categories', 'discounts', 'taxes', 'customers', 'employees', 'roles', 'suppliers', 'promotions', 'purchaseOrders', 'transfers', 'receivings', 'openTickets', 'shifts', 'timecards', 'receipts', 'stockMoves', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses']
 export const META = ['settings', 'counters']
 // history collections: only recent rows are kept on each device (all stay in the cloud)
 const HEAVY = { receipts: 'date', stockMoves: 'date', timecards: 'in', shifts: 'openedAt', receivings: 'createdAt', transfers: 'createdAt', auditLog: 'at', priceHistory: 'at', batches: 'receivedAt' }

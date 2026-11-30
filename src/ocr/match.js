@@ -106,6 +106,10 @@ export function inferPack(row, item, learnedPack) {
 import { parseInvoice } from './parse'
 export function buildDraft(pages, db) {
   const { header, rows } = parseInvoice(pages, db.suppliers || [])
+  return draftFromRows(header, rows, db)
+}
+// header { supplier, invoiceNo, date, total } + rows { desc, code, barcode, qty, unitPrice, amount, packSize, packHints } → draft
+export function draftFromRows(header, rows, db) {
   const known = (db.suppliers || []).find((s) => normText(s.name) === normText(header.supplier))
   const supplier = known ? known.name : header.supplier
   const out = rows.map((r, i) => {

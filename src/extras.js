@@ -137,10 +137,13 @@ export function shiftText(db, sh) {
   return L.join('\n')
 }
 
-// ----- owner alerts by Telegram -----
-// settings.telegram = { token, chatId, shift, lowStock, refunds, noSale }
+// ----- owner alerts by Telegram and/or WhatsApp (CallMeBot) -----
+// settings.telegram = { token, chatId, shift, lowStock, refunds, noSale, crash }  (the on/off switches live here)
+// settings.whatsapp = { phone, apikey }
 const TGQ = 'sinimart-tg-queue'
-export function alertsOn(db, kind) { const t = db?.settings?.telegram; return !!(t?.token && t?.chatId && (kind === 'test' || t[kind] !== false)) }
+const tgOn = (s) => !!(s?.telegram?.token && s?.telegram?.chatId)
+const waOn = (s) => !!(s?.whatsapp?.phone && s?.whatsapp?.apikey)
+export function alertsOn(db, kind) { const s = db?.settings; return !!((tgOn(s) || waOn(s)) && (kind === 'test' || s.telegram?.[kind] !== false)) }
 export async function sendTelegram(token, chatId, text) {
   const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`
   const body = new URLSearchParams({ chat_id: String(chatId), text: String(text).slice(0, 4000), disable_web_page_preview: 'true' })
@@ -156,21 +159,32 @@ export async function sendTelegram(token, chatId, text) {
     return true
   }
 }
+// CallMeBot (free, to your own number). The browser can't read its answer, so this is fire-and-forget.
+export async function sendWhatsApp(phone, apikey, text) {
+  const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(String(phone).replace(/[^+\d]/g, ''))}&apikey=${encodeURIComponent(apikey)}&text=${encodeURIComponent(String(text).slice(0, 1500))}`
+  await fetch(url, { mode: 'no-cors' })
+  return true
+}
+async function sendOne(s, item) {
+  const ch = typeof item === 'string' ? 'tg' : item.ch, msg = typeof item === 'string' ? item : item.msg
+  if (ch === 'wa') { if (waOn(s)) await sendWhatsApp(s.whatsapp.phone, s.whatsapp.apikey, msg) } else if (tgOn(s)) await sendTelegram(s.telegram.token, s.telegram.chatId, msg)
+}
 function queue() { try { return JSON.parse(localStorage.getItem(TGQ) || '[]') } catch { return [] } }
 function saveQueue(q) { try { localStorage.setItem(TGQ, JSON.stringify(q.slice(-50))) } catch { /* */ } }
 export async function flushAlerts(db) {
-  const t = db?.settings?.telegram; if (!t?.token || !t?.chatId) return
+  const s = db?.settings; if (!tgOn(s) && !waOn(s)) return
   const q = queue(); if (!q.length || navigator.onLine === false) return
   const left = []
-  for (const msg of q) { try { await sendTelegram(t.token, t.chatId, msg) } catch { left.push(msg) } }
+  for (const it of q) { try { await sendOne(s, it) } catch { left.push(it) } }
   saveQueue(left)
 }
 export function notify(db, kind, text) {
   if (!alertsOn(db, kind)) return
-  const t = db.settings.telegram
-  const msg = `🟠 ${db.settings.storeName || 'Sini Mart'}\n${text}`
-  if (navigator.onLine === false) { saveQueue([...queue(), msg]); return }
-  sendTelegram(t.token, t.chatId, msg).catch(() => saveQueue([...queue(), msg]))
+  const s = db.settings
+  const msg = `🟠 ${s.storeName || 'Sini Mart'}\n${text}`
+  const items = [...(tgOn(s) ? [{ ch: 'tg', msg }] : []), ...(waOn(s) ? [{ ch: 'wa', msg }] : [])]
+  if (navigator.onLine === false) { saveQueue([...queue(), ...items]); return }
+  for (const it of items) sendOne(s, it).catch(() => saveQueue([...queue(), it]))
 }
 if (typeof window !== 'undefined') window.addEventListener('online', () => { try { const db = window.__smDb?.(); if (db) flushAlerts(db) } catch { /* */ } })
 // low stock: each item once a day per shop

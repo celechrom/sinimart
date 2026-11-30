@@ -8,6 +8,7 @@ import { useStore } from './store'
 import { fmtQty } from './retail'
 import { soldQty, lastSold, daysLeft, dailySalesRows, dailySalesCsv, purchaseRows, isBundle } from './extras'
 import { cloudReport, localSince } from './cloud'
+import { expensesCsv, expensesIn, plCsv, profitLoss } from './Expenses'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -19,7 +20,7 @@ async function cloudDaily(cloud, a, b, storeId) {
   for (const p of pays) { (pay[key(p)] ??= {})[p.type] = Number(p.amount) }
   return days.map((x) => ({ day: String(x.day).slice(0, 10), storeId: x.store_id, receipts: Number(x.receipts), gross: Number(x.gross), returns: Number(x.returns), disc: Number(x.discounts), net: Number(x.net), rounding: Number(x.rounding), total: Number(x.total), cost: Number(x.cost), pay: pay[key(x)] || {} }))
 }
-function useDaily(db, cloud, a, b, storeId) {
+export function useDaily(db, cloud, a, b, storeId) {
   const since = localSince(cloud)
   const needCloud = !!cloud?.cfg?.orgId && a < since
   const [st, setSt] = useState({ rows: null, err: null, loading: false, n: 0 })
@@ -151,6 +152,8 @@ export function AccountingExport({ db, cloud }) {
     ['Purchases', 'Stock received from suppliers (scanned invoices and purchase orders)', () => downloadFile(`purchases-${tag}.csv`, toCsv([['Date', 'Shop', 'Supplier', 'Invoice / PO', 'Source', 'Amount'], ...purchases.map((x) => [x.date, storeName(db, x.storeId), x.supplier, x.ref, x.source, x.amount])])), false],
     ['Cash in / out', 'Pay-ins and pay-outs from the cash drawer (supplier payments, top ups, voucher sales)', () => downloadFile(`cash-movements-${tag}.csv`, toCsv([['Date & time', 'Shop', 'In / out', 'Amount', 'Note', 'By'], ...cash.map((x) => [fmtDT(x.at), storeName(db, x.storeId), x.kind === 'in' ? 'In' : 'Out', x.kind === 'in' ? x.amount : -x.amount, x.note, db.employees.find((e) => e.id === x.by)?.name || ''])])), false],
     ['Credit & prepaid', 'Customer accounts: sales on credit, payments and top ups', () => downloadFile(`customer-accounts-${tag}.csv`, toCsv([['Date & time', 'Shop', 'Customer', 'Type', 'Receipt', 'Method', 'Amount'], ...credit.map((t) => [fmtDT(t.at), t.storeId ? storeName(db, t.storeId) : '', db.customers.find((c) => c.id === t.customerId)?.name || '', t.type === 'payment' ? (t.note === 'Top up' ? 'Top up' : 'Payment') : 'Credit sale', t.receiptNo || '', t.method || '', t.type === 'payment' ? -t.amount : t.amount])])), false],
+    ['Expenses', 'Bills paid: rent, utilities, wages, repairs… (Reports → Expenses)', () => downloadFile(`expenses-${tag}.csv`, expensesCsv(db, expensesIn(db, a, b, storeId))), !expensesIn(db, a, b, storeId).length],
+    ['Profit & loss', 'Net sales, cost of goods, gross profit, expenses and net profit per shop', () => downloadFile(`profit-and-loss-${tag}.csv`, plCsv(db, profitLoss(db, rows, expensesIn(db, a, b, ALL), db.stores))), !rows],
     ['Gift vouchers', 'Vouchers sold (money owed to customers) and vouchers spent', () => downloadFile(`gift-vouchers-${tag}.csv`, toCsv([['Date & time', 'Shop', 'Voucher', 'Type', 'Paid by', 'Receipt', 'Amount'], ...vouchersSold.map((v) => [fmtDT(v.issuedAt), v.storeId ? storeName(db, v.storeId) : '', v.code, v.paid ? 'Sold' : 'Free', v.method, '', v.paid ? v.value : 0]), ...vouchersUsed.map((t) => [fmtDT(t.at), t.storeId ? storeName(db, t.storeId) : '', (db.vouchers || []).find((v) => v.id === t.voucherId)?.code || '', t.amount < 0 ? 'Spent' : 'Refunded to voucher', '', t.receiptNo || '', -t.amount])])), false],
   ]
   return (

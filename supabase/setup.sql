@@ -196,3 +196,137 @@ do $$ begin
 end $$;
 -- the member list is looked up by sign-in account
 create index if not exists members_user on public.members (user_id);
+
+-- =====================================================================
+-- AI assistant (Claude). The Claude key lives only in Supabase
+-- (Edge Functions → Secrets), never in the app. Safe to re-run.
+-- =====================================================================
+-- a number from text, or null (item fields can be '' or text)
+create or replace function public.num_or_null(t text) returns numeric
+language sql immutable as $$ select case when t ~ '^\s*-?[0-9]+(\.[0-9]+)?\s*$' then t::numeric end $$;
+
+-- private values only the database itself reads (the morning-report schedule uses this token)
+create table if not exists public.ai_private (k text primary key, v text not null);
+alter table public.ai_private enable row level security;
+revoke all on public.ai_private from anon, authenticated;
+insert into public.ai_private (k, v) values ('cron_token', md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text))
+  on conflict (k) do nothing;
+
+create or replace function public.ai_allowed(p_org uuid, p_token text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(p_token = (select v from public.ai_private where k = 'cron_token'), false)
+      or (p_org is not null and public.is_member(p_org))
+$$;
+
+-- all organisations, for the scheduled morning report
+create or replace function public.ai_orgs(p_token text) returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select id from public.orgs where public.ai_allowed(null, p_token)
+$$;
+
+-- Everything the AI needs to write a report for a period (p_from..p_to, epoch ms).
+create or replace function public.ai_report_data(p_org uuid, p_from bigint, p_to bigint, p_token text default null)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare
+  d28 bigint := 28::bigint * 86400000;
+  wk bigint := 7::bigint * 86400000;
+  len bigint := greatest(p_to - p_from, 1);
+  res jsonb;
+begin
+  if not public.ai_allowed(p_org, p_token) then raise exception 'Not allowed'; end if;
+
+  create temp table if not exists _rc (store_id text, ts bigint, data jsonb) on commit drop;
+  truncate _rc;
+  insert into _rc select store_id, ts, data from public.docs
+    where org_id = p_org and coll = 'receipts' and not deleted and ts >= least(p_from, p_to - d28) - d28 and ts < p_to;
+
+  create temp table if not exists _ln (store_id text, ts bigint, item_id text, name text, qty numeric, net numeric, cost numeric, emp text) on commit drop;
+  truncate _ln;
+  insert into _ln select r.store_id, r.ts, x->>'itemId', x->>'name',
+      coalesce(public.num_or_null(x->>'qty'), 0) * coalesce(public.num_or_null(x->>'unitQty'), 1),
+      coalesce(public.num_or_null(x->>'net'), public.num_or_null(x->>'gross'), 0),
+      coalesce(public.num_or_null(x->>'cost'), 0) * coalesce(public.num_or_null(x->>'qty'), 0),
+      r.data->>'employeeId'
+    from _rc r, jsonb_array_elements(case when jsonb_typeof(r.data->'lines') = 'array' then r.data->'lines' else '[]'::jsonb end) x;
+
+  create temp table if not exists _it (id text, name text, cost numeric, price numeric, low numeric, low_by jsonb, track boolean, cat text) on commit drop;
+  truncate _it;
+  insert into _it select id, data->>'name', public.num_or_null(data->>'cost'), public.num_or_null(data->>'price'),
+      coalesce(public.num_or_null(data->>'lowStock'), 0), coalesce(data->'lowBy', '{}'::jsonb),
+      coalesce((data->>'trackStock')::boolean, false), data->>'categoryId'
+    from public.docs where org_id = p_org and coll = 'items' and not deleted;
+
+  create temp table if not exists _sk (item_id text, store_id text, qty numeric, sold28 numeric, low numeric) on commit drop;
+  truncate _sk;
+  insert into _sk
+    select coalesce(s.item_id, v.item_id), coalesce(s.store_id, v.store_id), coalesce(s.qty, 0), coalesce(v.sold, 0), 0
+    from (select data->>'itemId' as item_id, data->>'storeId' as store_id, sum(coalesce(public.num_or_null(data->>'qty'), 0)) as qty
+          from public.docs where org_id = p_org and coll = 'stockMoves' and not deleted group by 1, 2) s
+    full join (select item_id, store_id, sum(qty) as sold from _ln where ts >= p_to - d28 group by 1, 2) v
+      on v.item_id = s.item_id and v.store_id = s.store_id;
+  update _sk k set low = coalesce(public.num_or_null(i.low_by->>k.store_id), i.low) from _it i where i.id = k.item_id;
+
+  select jsonb_build_object(
+    'settings', (select jsonb_build_object('storeName', data->>'storeName', 'currency', coalesce(data->>'currency', 'RM'),
+        'telegram', data->'telegram', 'whatsapp', data->'whatsapp', 'ai', data->'ai')
+      from public.docs where org_id = p_org and coll = 'settings' and id = 'main'),
+    'stores', (select coalesce(jsonb_agg(jsonb_build_object(
+        'id', s.id, 'name', s.data->>'name',
+        'receipts', (select count(*) from _rc where store_id = s.id and ts >= p_from and data->>'type' = 'sale'),
+        'net', (select round(coalesce(sum(public.num_or_null(data->>'subtotal') - coalesce(public.num_or_null(data->>'discountTotal'), 0)), 0), 2) from _rc where store_id = s.id and ts >= p_from),
+        'cost', (select round(coalesce(sum(public.num_or_null(data->>'costTotal')), 0), 2) from _rc where store_id = s.id and ts >= p_from),
+        'discounts', (select round(coalesce(sum(public.num_or_null(data->>'discountTotal')), 0), 2) from _rc where store_id = s.id and ts >= p_from),
+        'refunds', (select count(*) from _rc where store_id = s.id and ts >= p_from and data->>'type' = 'refund'),
+        'refundAmount', (select round(coalesce(sum(abs(public.num_or_null(data->>'total'))), 0), 2) from _rc where store_id = s.id and ts >= p_from and data->>'type' = 'refund'),
+        'netSamePeriodLastWeek', (select round(coalesce(sum(public.num_or_null(data->>'subtotal') - coalesce(public.num_or_null(data->>'discountTotal'), 0)), 0), 2) from _rc where store_id = s.id and ts >= p_from - wk and ts < p_to - wk),
+        'netAvgPrev4Weeks', (select round(coalesce(sum(public.num_or_null(data->>'subtotal') - coalesce(public.num_or_null(data->>'discountTotal'), 0)), 0) * len / d28, 2) from _rc where store_id = s.id and ts >= p_from - d28 and ts < p_from),
+        'payments', (select coalesce(jsonb_object_agg(t, a), '{}'::jsonb) from (select p->>'type' as t, round(sum(public.num_or_null(p->>'amount')), 2) as a from _rc r, jsonb_array_elements(case when jsonb_typeof(r.data->'payments') = 'array' then r.data->'payments' else '[]'::jsonb end) p where r.store_id = s.id and r.ts >= p_from group by 1) q),
+        'outOfStockItems', (select count(*) from _sk k join _it i on i.id = k.item_id where k.store_id = s.id and i.track and k.qty <= 0 and k.sold28 > 0),
+        'negativeStockItems', (select count(*) from _sk k where k.store_id = s.id and k.qty < 0)
+      ) order by s.data->>'name'), '[]'::jsonb) from public.docs s where s.org_id = p_org and s.coll = 'stores' and not s.deleted),
+    'topItems', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (select max(name) as name, round(sum(qty), 2) as qty, round(sum(net), 2) as net, round(sum(net) - sum(cost), 2) as profit
+        from _ln where ts >= p_from group by item_id order by sum(net) desc limit 12) q),
+    'lowStock', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (select i.name as item, k.store_id as shop, round(k.qty, 2) as stock, k.low as "alertAt", round(k.sold28 / 28.0, 2) as "perDay"
+        from _sk k join _it i on i.id = k.item_id where i.track and k.qty <= k.low and (k.low > 0 or k.sold28 > 0) order by k.sold28 desc limit 40) q),
+    'reorderSoon', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (select i.name as item, k.store_id as shop, round(k.qty, 2) as stock, round(k.sold28 / 28.0, 2) as "perDay", round(k.qty / (k.sold28 / 28.0), 1) as "daysLeft"
+        from _sk k join _it i on i.id = k.item_id where i.track and k.sold28 > 0 and k.qty > k.low and k.qty / (k.sold28 / 28.0) < 7 order by k.qty / (k.sold28 / 28.0) limit 30) q),
+    'slowMovers', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (select i.name as item, k.store_id as shop, round(k.qty, 2) as stock, round(k.qty * coalesce(i.cost, 0), 2) as "stockValue"
+        from _sk k join _it i on i.id = k.item_id where k.qty > 0 and k.sold28 = 0 order by k.qty * coalesce(i.cost, 0) desc limit 15) q),
+    'sellingBelowCost', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (select name as item, price, cost from _it where price > 0 and cost > price order by cost - price desc limit 15) q),
+    'staff', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (select coalesce((select data->>'name' from public.docs where org_id = p_org and coll = 'employees' and id = r.data->>'employeeId'), r.data->>'employeeId', '?') as name,
+        r.store_id as shop, count(*) filter (where r.data->>'type' = 'sale') as sales,
+        round(coalesce(sum(public.num_or_null(r.data->>'subtotal') - coalesce(public.num_or_null(r.data->>'discountTotal'), 0)) filter (where r.data->>'type' = 'sale'), 0), 2) as net,
+        count(*) filter (where r.data->>'type' = 'refund') as refunds,
+        round(coalesce(sum(abs(public.num_or_null(r.data->>'total'))) filter (where r.data->>'type' = 'refund'), 0), 2) as "refundAmount",
+        round(coalesce(sum(public.num_or_null(r.data->>'discountTotal')), 0), 2) as discounts
+        from _rc r where r.ts >= p_from group by 1, 2 order by 1) q),
+    'auditEvents', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (select coalesce((select data->>'name' from public.docs where org_id = p_org and coll = 'employees' and id = a.data->>'employeeId'), a.data->>'employeeId', '?') as name,
+        a.data->>'storeId' as shop, a.data->>'type' as event, count(*) as times, round(coalesce(sum(public.num_or_null(a.data->>'amount')), 0), 2) as amount
+        from public.docs a where a.org_id = p_org and a.coll = 'auditLog' and not a.deleted and coalesce(a.ts, public.num_or_null(a.data->>'at')) >= p_from and coalesce(a.ts, public.num_or_null(a.data->>'at')) < p_to
+        group by 1, 2, 3 order by 4 desc limit 40) q),
+    'expenses', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (select coalesce(data->>'category', 'Other') as category, data->>'storeId' as shop, round(sum(public.num_or_null(data->>'amount')), 2) as amount
+        from public.docs where org_id = p_org and coll = 'expenses' and not deleted and public.num_or_null(data->>'date') >= p_from and public.num_or_null(data->>'date') < p_to group by 1, 2) q)
+  ) into res;
+  return res;
+end $$;
+grant execute on function public.ai_report_data(uuid, bigint, bigint, text) to anon, authenticated;
+grant execute on function public.ai_orgs(text) to anon, authenticated;
+grant execute on function public.num_or_null(text) to anon, authenticated;
+
+-- Morning report at 7:00 Malaysia time (23:00 UTC), sent by the "ai" Edge Function.
+-- Needs the pg_cron and pg_net extensions (both come with Supabase); skipped quietly elsewhere.
+do $$
+begin
+  begin
+    execute 'create extension if not exists pg_cron with schema pg_catalog';
+    execute 'create extension if not exists pg_net with schema extensions';
+    begin execute $q$ select cron.unschedule('sinimart-ai-morning') $q$; exception when others then null; end;
+    execute $q$ select cron.schedule('sinimart-ai-morning', '0 23 * * *', $job$
+      select net.http_post(
+        url := 'https://pspmhzseebgskmmxdvkh.supabase.co/functions/v1/ai',
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', (select v from public.ai_private where k = 'cron_token')),
+        body := '{"job":"morning"}'::jsonb, timeout_milliseconds := 120000)
+    $job$) $q$;
+  exception when others then raise notice 'Morning report schedule not set up: %', sqlerrm;
+  end;
+end $$;

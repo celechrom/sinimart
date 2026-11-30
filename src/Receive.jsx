@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
-import { ScanLine, Camera, FilePlus2, ArrowLeft, Check, X, Trash2, Plus, Search, AlertTriangle, CircleCheck, Images, Pencil } from 'lucide-react'
+import { ScanLine, Camera, FilePlus2, ArrowLeft, Check, X, Trash2, Plus, Search, AlertTriangle, CircleCheck, Images, Pencil, Sparkles } from 'lucide-react'
 import { money, r2, uid, fmtDT } from './lib'
 import { Modal, Field, toast, askConfirm } from './ui'
 import { normText } from './ocr/parse'
-import { buildDraft, makeRow, nameScore, MATCH_OK } from './ocr/match'
+import { buildDraft, draftFromRows, makeRow, nameScore, MATCH_OK } from './ocr/match'
+import { aiCall, aiReady, photoForAi } from './ai'
 import { ItemModal } from './Manage'
 import { addStock, stockOf, storeName, nameCase, ALL } from './model'
 import { useStore } from './store'
@@ -72,7 +73,7 @@ export function findPO(db, supplier, storeId, rows) {
 }
 
 // ---------- list screen ----------
-export default function ReceiveStock({ db, setDb, user, isManager }) {
+export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
@@ -105,6 +106,30 @@ export default function ReceiveStock({ db, setDb, user, isManager }) {
     } finally { setScan(null) }
   }
 
+  // AI reading (Claude): much better on handwriting, faded thermal paper and odd layouts
+  const aiRef = useRef()
+  const runAi = async (files) => {
+    if (!files.length) return
+    setScan({ page: 1, pages: files.length, status: 'Reading with AI', progress: 0.3 })
+    try {
+      const shots = []
+      for (const f of files.slice(0, 6)) shots.push(await photoForAi(f))
+      const r = await aiCall(cloud, 'invoice', { images: shots.map(({ data, mediaType }) => ({ data, mediaType })), suppliers: (db.suppliers || []).map((x) => x.name) })
+      const rows = (r.rows || []).map((x) => {
+        const qty = Number(x.qty) || 0, unitPrice = x.unitPrice == null ? null : Number(x.unitPrice), amount = x.amount == null ? null : Number(x.amount)
+        const mathOk = unitPrice != null && amount != null ? Math.abs(qty * unitPrice - amount) <= Math.max(0.05, amount * 0.02) : null
+        return { desc: x.desc || '', code: x.code || '', barcode: (x.barcode || '').replace(/\D/g, ''), qty, unitPrice, amount, packSize: Number(x.packSize) > 1 ? Number(x.packSize) : 1, packHints: Number(x.packSize) > 1 ? [Number(x.packSize)] : [], uom: x.uom || '', raw: [x.code, x.desc, x.uom].filter(Boolean).join(' '), mathOk }
+      })
+      const d = draftFromRows({ supplier: r.supplier || '', invoiceNo: r.invoiceNo || '', date: r.date || '', total: r.total ?? null }, rows, db)
+      setDraft({
+        poId: findPO(db, d.supplier, storeId, d.rows), storeId,
+        id: uid('rv_'), createdAt: Date.now(), createdBy: user.id, status: 'new', source: 'ai',
+        ...d, images: shots.map((p) => p.thumb), previews: shots.map((p) => p.preview), updateCost: true, note: '',
+      })
+      if (!d.rows.length) toast('No item lines found — retake the photo or enter manually')
+    } catch (e) { toast(e.message) } finally { setScan(null) }
+  }
+
   if (draft) return <Review db={db} setDb={setDb} user={user} isManager={isManager} draft={draft} key={draft.id} onClose={() => setDraft(null)} />
 
   return (
@@ -117,7 +142,9 @@ export default function ReceiveStock({ db, setDb, user, isManager }) {
         </div>
         <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { runScan([...e.target.files]); e.target.value = '' }} />
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { runScan([...e.target.files]); e.target.value = '' }} />
-        <button className="btn primary" onClick={() => camRef.current.click()}><Camera size={18} />SCAN INVOICE</button>
+        <input ref={aiRef} type="file" accept="image/*" multiple hidden onChange={(e) => { runAi([...e.target.files]); e.target.value = '' }} />
+        {aiReady(cloud) && <button className="btn primary" onClick={() => aiRef.current.click()} title="Claude reads the photos — best for handwriting and faded paper"><Sparkles size={18} />READ WITH AI</button>}
+        <button className={'btn' + (aiReady(cloud) ? '' : ' primary')} onClick={() => camRef.current.click()}><Camera size={18} />SCAN INVOICE</button>
         <button className="btn" onClick={() => fileRef.current.click()}><Images size={18} />Upload pages</button>
         <button className="btn" onClick={() => setDraft({ storeId, poId: null, id: uid('rv_'), createdAt: Date.now(), createdBy: user.id, status: 'new', source: 'manual', supplier: '', invoiceNo: '', invoiceDate: '', invoiceTotal: null, rows: [], images: [], previews: [], updateCost: true, note: '' })}><FilePlus2 size={18} />Enter manually</button>
       </div>

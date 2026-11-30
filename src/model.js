@@ -81,6 +81,8 @@ export const BO_PERMS = [
   ['promotions', 'Manage promotions'],
   ['employees', 'Manage employees, roles & timecards'],
   ['settings', 'Change settings, shops, payment types, taxes'],
+  ['expenses', 'Record expenses, see profit & loss'],
+  ['ai', 'Use the AI assistant (ask, morning report)'],
 ]
 const allOn = (list) => Object.fromEntries(list.map(([k]) => [k, true]))
 export const DEFAULT_ROLES = [
@@ -136,7 +138,7 @@ export function migrateMulti(db) {
     delete e.role
     e.storeIds = e.storeIds || []
   }
-  for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages']) db[k] = db[k] || []
+  for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses']) db[k] = db[k] || []
   // permissions added later: managers get them, cashiers can sell vouchers
   if (db.settings && !db.settings.permsV2) {
     for (const r of db.roles) {
