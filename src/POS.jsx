@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { matchOrder } from './sorted'
 import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History, Pencil, Check, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Layers, MessageSquare, Rows3, Columns3, Settings2 } from 'lucide-react'
 import { calcTicket, money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, emailOk } from './lib'
 import { Modal, Field, initials, toast, askConfirm, rowButton } from './ui'
@@ -69,7 +70,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     if (cat !== 'all' && cat !== 'discounts' && db.categories.some((c) => c.id === cat)) list = list.filter((i) => i.categoryId === cat)
     if (q.trim()) {
       const t = q.toLowerCase()
-      list = shopItems.filter((i) => !i.hasVariants && i.available !== false && (i.name.toLowerCase().includes(t) || (i.sku || '').toLowerCase().includes(t) || codesOf(i).some((c) => c.includes(t))))
+      list = shopItems.filter((i) => !i.hasVariants && i.available !== false && (i.name.toLowerCase().includes(t) || (i.sku || '').toLowerCase().includes(t) || codesOf(i).some((c) => c.includes(t)))).sort(matchOrder(t))
     }
     return list
   }, [shopItems, cat, q])

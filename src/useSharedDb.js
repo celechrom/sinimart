@@ -6,6 +6,7 @@ import { plainPins, applyPinHashes } from './pins'
 import { readRaw, writeRaw, onOtherTabChange } from './persist'
 import { Cloud, loadCfg, saveCfg, diffDb, applyRow, applyStockLevels, prune } from './cloud'
 import { toast } from './ui'
+import { sortedView } from './sorted'
 
 setAutoFreeze(false)
 const asRow = (c) => ({ coll: c.coll, id: c.id, data: c.data, deleted: !c.data })
@@ -133,5 +134,6 @@ export function useSharedDb(app) {
     disconnect: async () => { const c0 = cloud.current; c0?.stop(); cloud.current = null; try { await c0?.client?.auth.signOut() } catch { /* */ } const c = loadCfg() || {}; saveCfg({ device: c.device, seq: c.seq }); try { localStorage.removeItem('sinimart-outbox') } catch { /* */ } setCloudStatus(null) },
     syncNow: () => { cloud.current?.flush(); cloud.current?.pull(); cloud.current?.refreshStock() },
   }
-  return [db, setDb, cloudApi]
+  // screens see every list A–Z (sorted.js); writes still go to the data as it is
+  return [sortedView(db), setDb, cloudApi]
 }

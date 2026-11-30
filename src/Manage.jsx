@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { matchOrder } from './sorted'
 import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste } from 'lucide-react'
 import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, emailOk } from './lib'
 import { Modal, Field, SwitchRow, toast, initials, askConfirm } from './ui'
@@ -527,7 +528,7 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
   const [a, setA] = useState(adj)
   const [q, setQ] = useState('')
   const tracked = db.items.filter((i) => i.trackStock && !i.hasVariants)
-  const matches = q ? tracked.filter((i) => (i.name + i.sku + codesOf(i).join(' ')).toLowerCase().includes(q.toLowerCase()) && !a.lines.some((l) => l.itemId === i.id)).slice(0, 6) : []
+  const matches = q ? tracked.filter((i) => (i.name + i.sku + codesOf(i).join(' ')).toLowerCase().includes(q.toLowerCase()) && !a.lines.some((l) => l.itemId === i.id)).sort(matchOrder(q)).slice(0, 6) : []
   const add = (i) => { setA({ ...a, lines: [...a.lines, { itemId: i.id, qty: '', cost: '' }] }); setQ('') }
   const count = a.reason === 'Inventory count'
   const qtyLabel = count ? 'Counted' : a.reason === 'Receive items' ? 'Add qty' : 'Remove qty'

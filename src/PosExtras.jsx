@@ -1,5 +1,6 @@
 // POS extras: price check (handy on the Sunmi V3 Plus scanner)
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { matchOrder } from './sorted'
 import { ScanSearch, Package, CalendarClock } from 'lucide-react'
 import { money } from './lib'
 import { viewItems, stockOf, storeName, can } from './model'
@@ -14,7 +15,7 @@ export function PriceCheck({ db, storeId, user }) {
   const [hit, setHit] = useState(null)
   const ref = useRef()
   const items = useMemo(() => viewItems(db, storeId).filter((i) => !i.hasVariants), [db, storeId])
-  const matches = q.trim().length >= 2 && !/^\d{6,}$/.test(q.trim()) ? items.filter((i) => (i.name + ' ' + (i.sku || '') + ' ' + codesOf(i).join(' ')).toLowerCase().includes(q.trim().toLowerCase())).slice(0, 8) : []
+  const matches = q.trim().length >= 2 && !/^\d{6,}$/.test(q.trim()) ? items.filter((i) => (i.name + ' ' + (i.sku || '') + ' ' + codesOf(i).join(' ')).toLowerCase().includes(q.trim().toLowerCase())).sort(matchOrder(q)).slice(0, 8) : []
   // keep the box focused so the scanner always types into it
   useEffect(() => { const t = setInterval(() => { if (document.activeElement?.tagName !== 'INPUT' && !document.querySelector('.modal-wrap')) ref.current?.focus() }, 800); return () => clearInterval(t) }, [])
   const look = (code) => {

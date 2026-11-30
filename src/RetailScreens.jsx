@@ -1,5 +1,6 @@
 // Back Office screens: promotions, suppliers, bulk pricing, customer credit, expiry, void log
 import { useMemo, useState } from 'react'
+import { matchOrder } from './sorted'
 import { CreditHistory } from './TicketLog'
 import { Plus, Trash2, Download, Send, Copy, AlertTriangle, TrendingUp, CalendarClock, Percent, PackageX } from 'lucide-react'
 import { money, r2, uid, fmtDT, fmtDate, isoDay, toCsv, downloadFile, addDays } from './lib'
@@ -38,7 +39,7 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
   const [p, setP] = useState(init)
   const [q, setQ] = useState('')
   const items = db.items.filter((i) => !i.parentId)
-  const matches = q ? items.filter((i) => i.name.toLowerCase().includes(q.toLowerCase()) && !p.itemIds.includes(i.id)).slice(0, 6) : []
+  const matches = q ? items.filter((i) => i.name.toLowerCase().includes(q.toLowerCase()) && !p.itemIds.includes(i.id)).sort(matchOrder(q)).slice(0, 6) : []
   const valid = p.name.trim() && (p.itemIds.length || p.categoryIds.length) && (p.type === 'percent' ? p.percent > 0 && p.percent < 100 : Number(p.price) > 0) && (p.type !== 'multibuy' || p.qty >= 2)
   return (
     <Modal wide title={p.id ? 'Edit promotion' : 'New promotion'} onClose={onClose} footer={<>

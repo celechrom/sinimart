@@ -1,6 +1,7 @@
 // Price tags (shelf) and barcode stickers: label printers, A4 sticker sheets,
 // or the receipt printer (printed as an image, e.g. Sunmi built-in printers).
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { matchOrder } from './sorted'
 import { createPortal } from 'react-dom'
 import JsBarcode from 'jsbarcode'
 import { Printer, Search, Plus, Trash2, Tags, X } from 'lucide-react'
@@ -67,7 +68,7 @@ export function LabelsPage({ db, setDb }) {
   useEffect(() => { try { localStorage.setItem('sm-label-kind', kind); localStorage.setItem('sm-label-size', size) } catch { /* */ } }, [kind, size])
 
   const sellable = db.items.filter((i) => !i.hasVariants)
-  const matches = q ? sellable.filter((i) => (i.name + ' ' + (i.sku || '') + ' ' + (i.barcode || '')).toLowerCase().includes(q.toLowerCase())).slice(0, 8) : []
+  const matches = q ? sellable.filter((i) => (i.name + ' ' + (i.sku || '') + ' ' + (i.barcode || '')).toLowerCase().includes(q.toLowerCase())).sort(matchOrder(q)).slice(0, 8) : []
   const add = (itemId, unitId = 'base', copies = 1) => setList((L) => L.some((x) => x.itemId === itemId && x.unitId === unitId) ? L : [...L, { key: itemId + unitId, itemId, unitId, copies }])
   const queue = (db.tagQueue || []).filter((t) => db.items.some((i) => i.id === t.id && !i.hasVariants))
   const recent = useMemo(() => { const since = Date.now() - 7 * 86400000; const ids = new Set(); for (const r of db.receivings) if (r.status === 'accepted' && (r.acceptedAt || 0) >= since && (r.storeId === shop)) for (const row of r.rows) if (row.include && row.itemId) ids.add(row.itemId); return [...ids] }, [db.receivings, shop])
