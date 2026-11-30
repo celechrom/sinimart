@@ -176,3 +176,23 @@ do $$ begin
     end;
   end if;
 end $$;
+
+-- ---------- Checks on what the cloud accepts (safe to re-run) ----------
+-- Every record must be a JSON object of a sane size, in a named collection with a short id;
+-- anything else is refused by the database itself, whatever a device sends.
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'docs_data_is_object') then
+    alter table public.docs add constraint docs_data_is_object check (jsonb_typeof(data) = 'object') not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'docs_data_size') then
+    alter table public.docs add constraint docs_data_size check (pg_column_size(data) <= 2097152) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'docs_coll_name') then
+    alter table public.docs add constraint docs_coll_name check (coll ~ '^[A-Za-z_]{1,40}$') not valid;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'docs_id_length') then
+    alter table public.docs add constraint docs_id_length check (char_length(id) between 1 and 200) not valid;
+  end if;
+end $$;
+-- the member list is looked up by sign-in account
+create index if not exists members_user on public.members (user_id);

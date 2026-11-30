@@ -1,7 +1,10 @@
 :root {
-  --brand: #ff7518;
-  --brand-600: #e8640c;
-  --brand-700: #c45208;
+  /* Sini Mart orange #ff7518 is too light for white text (2.7:1). Buttons, bars and orange text use the
+     brightest shade of it that reads clearly (4.6:1, WCAG AA); the bright orange stays for highlights. */
+  --brand-bright: #ff7518;
+  --brand: #c65000;
+  --brand-600: #ab4500;
+  --brand-700: #9a3e00;
   --brand-50: #fff3ea;
   --brand-100: #ffe2cc;
   --bg: #f3f3f3;
@@ -10,9 +13,10 @@
   --line: #e4e4e4;
   --text: #222222;
   --muted: #6b6b6b;
-  --danger: #d32f2f;
+  --danger: #c62828;
   --ok: #2e7d32;
-  --warn: #b26a00;
+  --warn: #995b00;
+  --focus: #1a1a1a;
   --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
   --radius: 10px;
   font-family: 'Inter', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
@@ -23,6 +27,7 @@
 :root.dark {
   --bg: #121212; --surface: #1e1e1e; --surface-2: #252525; --line: #333; --text: #ececec; --muted: #a0a0a0;
   --brand-50: #2a1c12; --brand-100: #3a2414;
+  --brand-600: #ff9a55; --brand-700: #ffab70; --danger: #ef6b6b; --ok: #5cbf63; --warn: #e0a040; --focus: #ffffff;
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -499,4 +504,37 @@ img, video, canvas { max-width: 100%; }
 .tile .unitpill { top: 26px; }
 @media (max-width: 900px) { .shelf-area { padding-bottom: 78px; } }
 .pack-note { color: var(--muted); margin: 2px 0 4px 26px; }
-.pack-note.warn { color: #b26a00; font-weight: 600; }
+.pack-note.warn { color: var(--warn); font-weight: 600; }
+
+/* ---------- Touch and keyboard (go-live check) ---------- */
+/* every button is at least 44 × 44 px to tap; on touch screens chips, small buttons and fields are too */
+.iconbtn { min-width: 44px; min-height: 44px; }
+.shelfname { min-height: 44px; }
+.ticket-actions button { min-height: 44px; }
+@media (pointer: coarse) {
+  .btn, .btn.sm, .cattabs button, .seg button, .shelfmenu button, .list-item, .irow, select.input, input.input, .quick button, .paytypes button { min-height: 44px; }
+  .btn.sm { padding-left: 12px; padding-right: 12px; }
+  .cattabs { max-height: 104px; }
+}
+/* a clear ring shows where the keyboard is (not shown for taps and clicks) */
+:where(button, a, select, summary, [role=button], [tabindex]):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.input:focus-visible { box-shadow: 0 0 0 3px var(--brand-100), 0 0 0 5px var(--focus); }
+:where(.topbar, .login, .drawer-head, .cds-side, .splash) :focus-visible { outline-color: #fff; }
+.more-row { display: flex; justify-content: center; padding: 12px; }
+.crash { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg); }
+.crash-card { max-width: 420px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+.crash-card h2 { margin: 0; font-size: 20px; }
+.crash-card p { margin: 0; color: var(--muted); line-height: 1.5; }
+.crash-card pre { white-space: pre-wrap; font-size: 12px; color: var(--muted); }
+.busy { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; }
+.busy-card { display: flex; align-items: center; gap: 12px; padding: 18px 22px; font-weight: 600; }
+.spinner { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--brand-100); border-top-color: var(--brand); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg) } }
+.charge:disabled { background: #e2e2e2; color: #4a4a4a; opacity: 1; }
+:root.dark .charge:disabled { background: #2c2c2c; color: #c8c8c8; }
+.tile .stockpill { background: rgba(0,0,0,.62); }
+.topbar .search { min-height: 44px; }
+.btn.primary:disabled { background: #e2e2e2; border-color: #e2e2e2; color: #4a4a4a; }
+:root.dark .btn.primary:disabled { background: #2c2c2c; border-color: #2c2c2c; color: #c8c8c8; }
+:root.dark .badge.amber, :root.dark .rv-warn { background: #3a2a10; }

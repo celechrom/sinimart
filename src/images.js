@@ -47,11 +47,12 @@ export function useImage(key) {
   }, [key])
   return url
 }
-// Resize a photo to a small square-ish JPEG for tiles (≈10–20 KB)
+// Resize a photo to a small square for tiles: WebP (≈6–12 KB), or JPEG where the browser can't write WebP
 export async function photoToDataUrl(file, size = 320) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
   const s = Math.min(bmp.width, bmp.height)
   const c = document.createElement('canvas'); c.width = size; c.height = size
   c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, size, size)
-  return c.toDataURL('image/jpeg', 0.75)
+  const webp = c.toDataURL('image/webp', 0.75)
+  return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/jpeg', 0.75)
 }

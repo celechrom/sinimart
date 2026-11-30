@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useMore } from './more'
 import { matchOrder } from './sorted'
 import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste } from 'lucide-react'
 import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, emailOk } from './lib'
@@ -52,7 +53,7 @@ function PackSizes({ preview, onChange }) {
   const toCheck = groups.filter((g) => draft[g.handle]?.on !== false && /check|guess|teka|semak/i.test(g.note || '')).length
   return (
     <div className="pay-card packs">
-      <div className="row"><b className="grow">Pack sizes — {groups.length} items sold in more than one size</b><span className="small muted">{done} ready{toCheck ? <> · <b style={{ color: '#b26a00' }}>{toCheck} to check</b></> : null}</span></div>
+      <div className="row"><b className="grow">Pack sizes — {groups.length} items sold in more than one size</b><span className="small muted">{done} ready{toCheck ? <> · <b style={{ color: 'var(--warn)' }}>{toCheck} to check</b></> : null}</span></div>
       <div className="small muted" style={{ margin: '4px 0 8px' }}>Each becomes ONE item: every size is sold from the same stock. Choose the size the stock is counted in, then what each other size holds. Items you leave unfinished are imported as separate items, each with its own stock.</div>
       {groups.map((g) => {
         const a = draft[g.handle] || {}
@@ -113,6 +114,8 @@ export function Items({ db, setDb, user }) {
     if (stock === 'out' && !group.some(outOf)) return false
     return matchQ(i) || group.some(matchQ)
   })
+  const [shownRows, moreRows] = useMore(rows, [q, cat, stock, storeId, db.items.length].join('|'))
+
   const catName = (id) => db.categories.find((c) => c.id === id)?.name || '—'
 
   const exportCsv = () => downloadFile('items.csv', toCsv([
@@ -133,13 +136,17 @@ export function Items({ db, setDb, user }) {
   // every import is shown first: what will be added/updated, which rows are skipped and why, which shop gets the stock
   const [preview, setPreview] = useState(null)
   const recheck = useRef(null)
+  // big files take a few seconds: show what is happening (the screen paints first, then the work runs)
+  const [busy, setBusy] = useState(null)
+  const later = (label, fn) => { setBusy(label); requestAnimationFrame(() => setTimeout(() => { try { fn() } finally { setBusy(null) } }, 30)) }
   const packsOf = (groups, answers) => Object.fromEntries(groups.map((g) => [g, packFactors(g, answers[g.handle])]).filter(([g, f]) => f && answers[g.handle]?.on !== false).map(([g, f]) => [g.handle, { base: answers[g.handle].base, factors: f }]))
   const runImport = ({ rows, target, groups, answers }) => {
     const res = importItemRows(db, setDb, rows, target, packsOf(groups, answers))
     if (res.error) return toast(res.error)
     toast(`Import done: ${res.added} added, ${res.updated} updated${res.problems.length ? `, ${res.problems.length} skipped` : ''}${res.warnings.length ? `, ${res.warnings.length} changed (see the check)` : ''}`)
   }
-  const importRows = (rows) => {
+  const importRows = (rows) => later(`Checking ${Math.max(0, rows.length - 1)} rows…`, () => checkRows(rows))
+  const checkRows = (rows) => {
     const target = storeId === ALL ? db.stores[0].id : storeId
     const groups = packGroups(db, rows)
     const answers = Object.fromEntries(groups.map((g) => [g.handle, { ...g.answers, on: true }]))
@@ -223,6 +230,7 @@ export function Items({ db, setDb, user }) {
 
   return (
     <>
+      {busy && <div className="busy" role="status" aria-live="polite"><div className="card busy-card"><span className="spinner" />{busy}</div></div>}
       <Toolbar>
         {canEdit && <button className="btn primary" onClick={() => setEdit(newItem())}><Plus size={16} />ADD ITEM</button>}
         <select className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
@@ -237,9 +245,10 @@ export function Items({ db, setDb, user }) {
       <div className="card tbl-wrap">
         <table className="tbl">
           <thead><tr><th>Item name</th><th className="hide-sm">Category</th><th className="num">Price</th>{showCost && <th className="num hide-sm">Cost</th>}{showCost && <th className="num hide-sm">Margin</th>}<th className="num">Stock · {storeName(db, storeId)}</th></tr></thead>
-          <tbody>{rows.map((i) => [<ItemRow key={i.id} i={i} />, ...(i.hasVariants && open[i.id] ? kids(i.id).map((v) => <ItemRow key={v.id} i={v} child />) : [])])}
+          <tbody>{shownRows.map((i) => [<ItemRow key={i.id} i={i} />, ...(i.hasVariants && open[i.id] ? kids(i.id).map((v) => <ItemRow key={v.id} i={v} child />) : [])])}
             {!rows.length && <tr><td colSpan={6} className="muted">No items</td></tr>}</tbody>
         </table>
+        {moreRows}
       </div>
       <div className="muted small">{rows.length} items · Import reads columns such as Name, Category, SKU, Barcode, Price, Cost, Stock (English or Malay headings, Loyverse exports too), plus "Stock: &lt;shop name&gt;" and "Price: &lt;shop name&gt;"</div>
       {paste != null && <Modal wide title="Paste items from Excel or Google Sheets" onClose={() => setPaste(null)} footer={<button className="btn primary" disabled={!paste.trim()} onClick={() => { importRows(parseTable(paste)); setPaste(null) }}>CHECK & IMPORT</button>}>
@@ -251,7 +260,7 @@ export function Items({ db, setDb, user }) {
         const res = preview.res
         const hasStock = res.stockRows > 0
         return <Modal wide title="Check the import" onClose={() => setPreview(null)} footer={<><div className="grow small muted">{res.problems.length ? `${res.problems.length} row${res.problems.length > 1 ? 's are' : ' is'} skipped — fix them and import again later.` : 'No problems found.'}</div>
-          <button className="btn primary" disabled={!(res.added + res.updated)} onClick={() => { runImport(preview); setPreview(null) }}>IMPORT {res.added + res.updated} ITEM{res.added + res.updated === 1 ? '' : 'S'}</button></>}>
+          <button className="btn primary" disabled={!(res.added + res.updated)} onClick={() => { const p = preview; setPreview(null); later(`Importing ${res.added + res.updated} items…`, () => runImport(p)) }}>IMPORT {res.added + res.updated} ITEM{res.added + res.updated === 1 ? '' : 'S'}</button></>}>
           <div className="kpis-row"><b>{res.added}</b> new · <b>{res.updated}</b> updated · <b>{res.problems.length}</b> skipped · {res.rows} rows{res.merged ? <> · <b>{res.merged}</b> with pack sizes</> : ''}</div>
           {hasStock && <Field label="Stock in the file goes to">{storeId === ALL ? <select className="input" value={preview.target} onChange={(e) => setPreview({ ...preview, target: e.target.value, res: previewItemImport(db, preview.rows, e.target.value, packsOf(preview.groups, preview.answers)) })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select> : <b>{storeName(db, preview.target)}</b>}<span className="small muted">Columns named "Stock: shop name" go to that shop.</span></Field>}
           {preview.groups.length > 0 && <PackSizes db={db} preview={preview} onChange={(answers) => {
@@ -471,6 +480,7 @@ export function Inventory({ db, setDb, user }) {
   const [adj, setAdj] = useState(null)
   const one = storeId !== ALL
   const tracked = db.items.filter((i) => i.trackStock && !i.hasVariants).map((i) => ({ ...i, stock: stockOf(i, storeId), price: storeId === ALL ? i.price : priceOf(i, storeId) }))
+  const [shownTracked, moreTracked] = useMore(tracked, [storeId, db.items.length].join('|'))
   const low = tracked.filter((i) => i.stock <= (one ? lowLevel(i, storeId) : i.lowStock)).sort((a, b) => a.stock - b.stock)
   const val = r2(tracked.reduce((a, i) => a + Math.max(0, i.stock) * i.cost, 0))
   const retail = r2(tracked.reduce((a, i) => a + Math.max(0, i.stock) * (i.price || 0), 0))
@@ -493,7 +503,7 @@ export function Inventory({ db, setDb, user }) {
           <div className="kpi"><div className="l">Margin</div><div className="v">{retail ? Math.round((1 - val / retail) * 100) : 0}%</div></div>
         </div>}
         <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Item</th>{!one && db.stores.map((x) => <th key={x.id} className="num hide-sm">{x.name.replace(/^sini mart /i, '')}</th>)}<th className="num">In stock</th>{showCost && <><th className="num">Cost</th><th className="num">Inventory value</th></>}<th className="num hide-sm">Retail value</th></tr></thead>
-          <tbody>{tracked.map((i) => <tr key={i.id}><td>{i.name}</td>{!one && db.stores.map((x) => <td key={x.id} className="num hide-sm">{stockOf(db.items.find((y) => y.id === i.id), x.id)}</td>)}<td className="num"><b>{i.stock}</b></td>{showCost && <><td className="num">{m(i.cost)}</td><td className="num">{m(Math.max(0, i.stock) * i.cost)}</td></>}<td className="num hide-sm">{m(Math.max(0, i.stock) * (i.price || 0))}</td></tr>)}</tbody></table></div>
+          <tbody>{shownTracked.map((i) => <tr key={i.id}><td>{i.name}</td>{!one && db.stores.map((x) => <td key={x.id} className="num hide-sm">{stockOf(db.items.find((y) => y.id === i.id), x.id)}</td>)}<td className="num"><b>{i.stock}</b></td>{showCost && <><td className="num">{m(i.cost)}</td><td className="num">{m(Math.max(0, i.stock) * i.cost)}</td></>}<td className="num hide-sm">{m(Math.max(0, i.stock) * (i.price || 0))}</td></tr>)}</tbody></table>{moreTracked}</div>
       </>}
       {tab === 'low' && <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Item</th><th className="num">In stock</th><th className="num">Alert at</th><th /></tr></thead>
         <tbody>{low.map((i) => <tr key={i.id}><td><AlertTriangle size={14} color={i.stock <= 0 ? 'var(--danger)' : 'var(--warn)'} /> {i.name}</td><td className="num" style={{ color: i.stock <= 0 ? 'var(--danger)' : 'var(--warn)', fontWeight: 700 }}>{i.stock}</td><td className="num">{i.lowStock}</td>
@@ -562,6 +572,7 @@ export function Customers({ db, setDb }) {
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState(null)
   const list = db.customers.filter((c) => !q || (c.name + ' ' + c.phone + ' ' + c.email).toLowerCase().includes(q.toLowerCase()))
+  const [shownCustomers, moreCustomers] = useMore(list, [q, db.customers.length].join('|'))
   return (
     <>
       <Toolbar>
@@ -585,8 +596,8 @@ export function Customers({ db, setDb }) {
         <button className="btn" onClick={() => downloadFile('customers.csv', toCsv([['Name', 'Phone', 'Email', 'Points', 'Visits', 'Total spent', 'Note'], ...db.customers.map((c) => [c.name, c.phone, c.email, c.points, c.visits, c.spent, c.note])]))}><Download size={16} />Export</button>
       </Toolbar>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Customer</th><th className="hide-sm">Contacts</th><th className="num">Visits</th><th className="num hide-sm">Last visit</th><th className="num">Total spent</th><th className="num">Points</th></tr></thead>
-        <tbody>{list.map((c) => <tr key={c.id} className="click" onClick={() => setEdit(c)}><td>{c.name}</td><td className="hide-sm muted">{[c.phone, c.email].filter(Boolean).join(' · ') || '—'}</td><td className="num">{c.visits}</td><td className="num hide-sm">{c.lastVisit ? fmtDT(c.lastVisit) : '—'}</td><td className="num">{m(c.spent)}</td><td className="num">{c.points}</td></tr>)}
-          {!list.length && <tr><td colSpan={6} className="muted">No customers</td></tr>}</tbody></table></div>
+        <tbody>{shownCustomers.map((c) => <tr key={c.id} className="click" onClick={() => setEdit(c)}><td>{c.name}</td><td className="hide-sm muted">{[c.phone, c.email].filter(Boolean).join(' · ') || '—'}</td><td className="num">{c.visits}</td><td className="num hide-sm">{c.lastVisit ? fmtDT(c.lastVisit) : '—'}</td><td className="num">{m(c.spent)}</td><td className="num">{c.points}</td></tr>)}
+          {!list.length && <tr><td colSpan={6} className="muted">No customers</td></tr>}</tbody></table>{moreCustomers}</div>
       {edit && <Modal title={edit.id ? edit.name : 'New customer'} onClose={() => setEdit(null)} footer={<>
         {edit.id && <button className="btn danger" onClick={async () => { if (await askConfirm('Delete customer?')) { setDb((d) => { d.customers = d.customers.filter((c) => c.id !== edit.id); return d }); setEdit(null) } }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />

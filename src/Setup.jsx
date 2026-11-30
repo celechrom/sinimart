@@ -314,6 +314,7 @@ export function AlertsCard({ db, setDb }) {
         <SwitchRow label="Low stock" hint="Once a day per item, when it drops to its alert level" checked={t.lowStock !== false} onChange={(v) => set({ lowStock: v })} />
         <SwitchRow label="Refunds & exchanges" hint="When money is given back" checked={t.refunds !== false} onChange={(v) => set({ refunds: v })} />
         <SwitchRow label="Drawer opened without a sale, training mode" checked={t.noSale !== false} onChange={(v) => set({ noSale: v })} />
+        <SwitchRow label="App errors" hint="If a till or the Back Office hits a bug: what broke and where (once an hour per error)" checked={t.crash !== false} onChange={(v) => set({ crash: v })} />
         <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
           <button className="btn" onClick={async () => { try { await sendTelegram(t.token, t.chatId, `🟠 ${db.settings.storeName}\n` + daySummaryText(db, db.stores.map((x) => x.id))); toast('Sent') } catch (e) { toast(e.message) } }}><Send size={16} />Send today's sales now</button>
           <button className="btn ghost" onClick={() => setDb((d) => { delete d.settings.telegram; return d })}>Turn off</button>

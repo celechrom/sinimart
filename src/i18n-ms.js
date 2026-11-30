@@ -148,6 +148,8 @@ export const MS = {
   'Back to the shelves': 'Kembali ke rak', 'Find any item, category or discount': 'Cari barang, kategori atau diskaun', 'Empty square': 'Petak kosong',
   'Not enough squares — remove some tiles first': 'Petak tidak cukup — buang beberapa petak dahulu', 'this shop only': 'kedai ini sahaja', PACKS: 'PEK',
   'Add the items first, then the discount': 'Masukkan barang dahulu, kemudian diskaun',
+  'Something went wrong on this screen': 'Ada masalah pada skrin ini', RELOAD: 'MUAT SEMULA', 'Details for support': 'Butiran untuk sokongan',
+  'The ticket you were working on, your sales and your settings are saved on this device. Reload to carry on.': 'Tiket yang sedang dibuat, jualan dan tetapan anda tersimpan di peranti ini. Muat semula untuk teruskan.',
 }
 
 // Text with numbers or names inside
@@ -168,7 +170,7 @@ export const MS_PATTERNS = [
   [/^SHOW DUITNOW QR(.*)$/, 'TUNJUK QR DUITNOW$1'], [/^Scan to pay (RM.+)$/, 'Imbas untuk bayar $1'],
   [/^from (RM.+)$/, 'dari $1'], [/^· cash (.+)$/, '· tunai $1'], [/^You saved (.+) today 🎉$/, 'Anda jimat $1 hari ini 🎉'],
   [/^(.+) prices$/, 'Harga $1'], [/^(.+) price$/, 'Harga $1'], [/^Redeem points \(1 pt = (.+)\)$/, 'Tebus mata (1 mata = $1)'],
-  [/^Limit (.+)$/, 'Had $1'], [/^Shelf: (.+)$/, 'Rak: $1'], [/^Delete shelf (.+)\? Items themselves are not deleted\.$/, 'Padam rak $1? Barang itu sendiri tidak dipadam.'], [/^(\d+) of (\d+)$/, '$1 daripada $2'], [/^Credit limit (.+)$/, 'Had kredit $1'], [/^Opened (.+) by (.+)$/, 'Dibuka $1 oleh $2'], [/^since (.+)$/, 'sejak $1'],
+  [/^Limit (.+)$/, 'Had $1'], [/^Show more \((\d+) more\)$/, 'Tunjuk lagi ($1 lagi)'], [/^Shelf: (.+)$/, 'Rak: $1'], [/^Delete shelf (.+)\? Items themselves are not deleted\.$/, 'Padam rak $1? Barang itu sendiri tidak dipadam.'], [/^(\d+) of (\d+)$/, '$1 daripada $2'], [/^Credit limit (.+)$/, 'Had kredit $1'], [/^Opened (.+) by (.+)$/, 'Dibuka $1 oleh $2'], [/^since (.+)$/, 'sejak $1'],
   [/^(\d+) returned · (\d+) new items$/, '$1 dipulangkan · $2 barang baharu'], [/^Prepaid balance is only (.+)$/, 'Baki prabayar hanya $1'],
   [/^Credit limit reached — (.+) can owe (.+) more$/, 'Had kredit dicapai — $1 hanya boleh berhutang $2 lagi'],
 ]

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMore } from './more'
 import { matchOrder } from './sorted'
 import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History, Pencil, Check, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Layers, MessageSquare, Rows3, Columns3, Settings2 } from 'lucide-react'
 import { calcTicket, money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, emailOk } from './lib'
@@ -74,6 +75,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     }
     return list
   }, [shopItems, cat, q])
+  const [shownItems, moreItems] = useMore(items, [cat, q, storeId, searching ? 1 : 0].join('|'))
   const kidsOf = (id) => shopItems.filter((i) => i.parentId === id && i.available !== false)
   const promoCache = useMemo(() => new Map(), [db.promotions, storeId]) // eslint-disable-line
   const promoOf = (it) => { if (!db.promotions?.length || it.price == null) return null; if (!promoCache.has(it.id)) promoCache.set(it.id, promoPriceFor(db, it, storeId, it.price)); return promoCache.get(it.id) }
@@ -309,7 +311,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
                       </button>
                     )
                   })
-                ) : items.length ? items.map((it) => (itemLayout === 'list' ? itemRow(it) : itemTile(it, it.id))) : <div className="empty" style={{ gridColumn: '1/-1' }}><Search size={36} />{!db.items.length ? `No items yet${can(db, user, 'bo.items') ? ' — add them in Back Office → Item list' : ''}` : q ? `No items match "${q}"` : 'No items in this category'}</div>}
+                ) : items.length ? [...shownItems.map((it) => (itemLayout === 'list' ? itemRow(it) : itemTile(it, it.id))), moreItems] : <div className="empty" style={{ gridColumn: '1/-1' }}><Search size={36} />{!db.items.length ? `No items yet${can(db, user, 'bo.items') ? ' — add them in Back Office → Item list' : ''}` : q ? `No items match "${q}"` : 'No items in this category'}</div>}
               </div>
             </>
           ) : (
@@ -727,7 +729,14 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
 function TileArt({ item, color }) {
   const img = useImage(item.image)
   if (img) return <div className="photo" style={{ backgroundImage: `url(${img})` }} />
-  return <div className="swatch" style={{ background: color }}>{initials(item.name)}</div>
+  return <div className="swatch" style={{ background: color, color: inkOn(color) }} aria-hidden="true">{initials(item.name)}</div>
+}
+// white letters on dark tiles, dark letters on light ones (yellow, lime…), so they stay readable
+export function inkOn(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#fff'
+  const [r, g, b] = [0, 2, 4].map((i) => { const v = parseInt(m[1].slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 })
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  return (1.05 / (L + 0.05)) >= 3 ? '#fff' : '#1a1a1a'
 }
 
 // Open tickets: search, sort, comment, assign to staff, merge, delete
