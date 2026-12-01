@@ -211,6 +211,7 @@ async function decodeQrFile(file) {
 export function DuitNowCard({ db, setDb }) {
   const s = db.settings
   const [test, setTest] = useState(null) // store id
+  const [testPoi, setTestPoi] = useState(s.duitnowPoi === '12' ? '12' : '11')
   const [paste, setPaste] = useState(null) // { storeId, text }
   const save = (storeId, text, preview) => {
     const d0 = describeQr(text)
@@ -249,7 +250,9 @@ export function DuitNowCard({ db, setDb }) {
       {s.duitnowQr && <div className="small muted" style={{ marginTop: 6 }}>An older business-wide QR is also saved and is used by shops without their own. <button className="btn sm ghost" onClick={() => setDb((d) => { d.settings.duitnowQr = null; d.settings.duitnowPayload = null; return d })}>Remove it</button></div>}
       {any && <SwitchRow label="Put the sale amount in the QR" hint="Customers scan and the amount is already filled in. Payment still goes to the shop's account; the cashier checks it arrived. Test each shop's QR with a few banking apps first." checked={!!s.duitnowAmount} onChange={(v) => setDb((d) => { d.settings.duitnowAmount = v; return d })} />}
       {testShop && <Modal title={`Test ${testShop.name}: scan and pay RM 0.10`} onClose={() => setTest(null)}>
-        <div style={{ textAlign: 'center' }}><img src={qrDataUrl(withAmount(testShop.duitnowPayload, 0.1), 300)} alt="" style={{ width: 280, height: 280 }} /></div>
+        <div className="seg" style={{ marginBottom: 8, justifyContent: 'center' }}>{[['11', 'Version A (as the bank made it)'], ['12', 'Version B (marked as an amount QR)']].map(([k, l]) => <button key={k} className={testPoi === k ? 'on' : ''} onClick={() => setTestPoi(k)}>{l}</button>)}</div>
+        <div style={{ textAlign: 'center' }}><img src={qrDataUrl(withAmount(testShop.duitnowPayload, 0.1, testPoi), 300)} alt="" style={{ width: 280, height: 280 }} /></div>
+        <div className="small" style={{ textAlign: 'center', margin: '8px 0' }}>{(s.duitnowPoi === '12' ? '12' : '11') === testPoi ? 'This version is the one customers get now.' : <button className="btn sm primary" onClick={() => { setDb((d) => { d.settings.duitnowPoi = testPoi; return d }); toast('Customers now get this version') }}>Use this version for customers</button>}</div>
         <ol className="small" style={{ lineHeight: 1.8 }}><li>Scan with your phone's banking app (try Public Bank, Maybank, CIMB, TNG eWallet).</li><li>The amount should show <b>RM 0.10</b> already filled in, paid to <b>{describeQr(testShop.duitnowPayload).name}</b>.</li><li>Pay, and check the money arrived in this shop's Public Bank account.</li><li>If an app refuses the QR, turn the switch off — the normal QR keeps working.</li></ol>
       </Modal>}
       {paste && <Modal title={`Paste the DuitNow QR text — ${storeName(db, paste.storeId)}`} onClose={() => setPaste(null)} footer={<button className="btn primary" disabled={!paste.text.trim()} onClick={() => { if (save(paste.storeId, paste.text.trim(), qrDataUrl(paste.text.trim(), 300))) setPaste(null) }}>SAVE</button>}>

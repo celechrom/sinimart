@@ -159,7 +159,7 @@ export function rasterBytes(bits, wBytes, h, width) { return new Esc(width).alig
 // ---- transports ----
 let usbDev = null, serialPort = null
 async function sendUsb(bytes) {
-  if (!navigator.usb) throw new Error('This browser has no USB printing — use Chrome or Edge')
+  if (!navigator.usb) throw new Error("This browser can't do USB printing — use the Sini Mart Android app for the built-in printer")
   if (!usbDev) { const devs = await navigator.usb.getDevices(); usbDev = devs[0] || await navigator.usb.requestDevice({ filters: [{ classCode: 7 }] }) }
   if (!usbDev.opened) await usbDev.open()
   if (usbDev.configuration === null) await usbDev.selectConfiguration(1)
@@ -196,6 +196,6 @@ export async function openDrawer() {
   return false
 }
 export async function connectPrinter(kind) {
-  if (kind === 'usb') { if (!navigator.usb) throw new Error('USB printing needs Chrome or Edge'); usbDev = await navigator.usb.requestDevice({ filters: [{ classCode: 7 }] }) }
+  if (kind === 'usb') { if (!navigator.usb) throw new Error("This browser can't do USB printing. The iMin / Sunmi built-in printer is not a USB printer — it works through the Sini Mart Android app (SiniMart.apk). Open the app and leave Print with on Built-in printer."); usbDev = await navigator.usb.requestDevice({ filters: [{ classCode: 7 }] }) }
   if (kind === 'serial') { if (!navigator.serial) throw new Error('Serial printing needs Chrome or Edge on a PC'); serialPort = await navigator.serial.requestPort() }
 }

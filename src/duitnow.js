@@ -49,10 +49,11 @@ export function describeQr(str) {
   }
 }
 // Same QR with this sale's amount
-export function withAmount(str, amount) {
+// poi '12' also marks the QR as dynamic (EMVCo: a QR that carries an amount); '11' leaves it as the bank made it
+export function withAmount(str, amount, poi = '11') {
   const t = parseEmv(str)
   if (!t || !(amount > 0)) return str
-  const body = t.filter((x) => x.id !== '63' && x.id !== '54')
+  const body = t.filter((x) => x.id !== '63' && x.id !== '54').map((x) => (poi === '12' && x.id === '01' ? { ...x, value: '12' } : x))
   const amt = { id: '54', value: Number(amount).toFixed(2) }
   // keep the usual order: tag 54 right after the currency (53)
   const at = body.findIndex((x) => Number(x.id) > 54)
@@ -83,5 +84,5 @@ export function shopQr(db, storeId) {
 export function saleQrText(db, storeId, amount) {
   const q = shopQr(db, storeId)
   if (!q.payload || !db.settings.duitnowAmount || !(amount > 0)) return null
-  return withAmount(q.payload, amount)
+  return withAmount(q.payload, amount, db.settings.duitnowPoi === '12' ? '12' : '11')
 }

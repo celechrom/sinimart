@@ -5,6 +5,19 @@ import { cdsListen } from './cds'
 import mascot from './assets/mascot.png'
 import { qrDataUrl } from './duitnow'
 
+// the welcome screen changes language every 3 seconds, to catch people's eye
+const HELLO = [
+  { lang: 'ms', hello: 'Selamat datang!', sub: 'Selamat datang ke Sini Mart' },
+  { lang: 'en', hello: 'Welcome!', sub: 'Welcome to Sini Mart' },
+  { lang: 'ar', dir: 'rtl', hello: 'أهلاً وسهلاً!', sub: 'مرحباً بكم في سيني مارت' },
+  { lang: 'zh', hello: '欢迎光临！', sub: '欢迎来到 Sini Mart' },
+]
+function Welcome() {
+  const [i, setI] = useState(0)
+  useEffect(() => { const t = setInterval(() => setI((n) => (n + 1) % HELLO.length), 3000); return () => clearInterval(t) }, [])
+  const h = HELLO[i]
+  return <div className="cds-center" key={i} lang={h.lang} dir={h.dir || 'ltr'} style={{ animation: 'cdsFade .6s ease' }}><div className="cds-hello">{h.hello}</div><div className="cds-sub">{h.sub}</div></div>
+}
 const fmt = (n, cur = 'RM') => `${cur} ${Number(n || 0).toFixed(2)}`
 export default function CdsApp() {
   const [msg, setMsg] = useState({ type: 'idle' })
@@ -26,7 +39,7 @@ export default function CdsApp() {
         <div className="cds-date">{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       </aside>
       <main className="cds-main">
-        {(msg.type === 'idle' || empty) && <div className="cds-center"><div className="cds-hello">Selamat datang!</div><div className="cds-sub">Welcome to Sini Mart</div></div>}
+        {(msg.type === 'idle' || empty) && <Welcome />}
         {msg.type === 'ticket' && !empty && <>
           {msg.customer && <div className="cds-cust">Hi, {msg.customer}!</div>}
           <div className="cds-lines">{lines.map((l, i) => (

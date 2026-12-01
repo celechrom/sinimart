@@ -628,3 +628,6 @@ img, video, canvas { max-width: 100%; }
 /* M5 (round 4): Back Office lock keeps the screen underneath */
 .lock-overlay { position: fixed; inset: 0; z-index: 500; background: var(--bg, #f4f4f4); overflow: auto; }
 .lock-warn { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 450; background: #5a3d00; color: #fff; padding: 10px 16px; border-radius: 8px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+
+@keyframes cdsFade { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { .cds-center { animation: none !important } }
