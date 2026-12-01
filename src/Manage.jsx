@@ -291,14 +291,15 @@ export function Items({ db, setDb, user, cloud }) {
         </Modal>
       })()}
       {fromPhoto && <NewItemFromPhoto db={db} cloud={cloud} onClose={() => setFromPhoto(false)} onUse={(x) => { setFromPhoto(false); setEdit({ ...newItem(), ...x }) }} />}
-      {edit && <ItemModal db={db} item={edit} onClose={() => setEdit(null)} onSave={save} onDelete={() => remove(edit)} showCost={showCost} />}
+      {edit && <ItemModal db={db} setDb={setDb} item={edit} onClose={() => setEdit(null)} onSave={save} onDelete={() => remove(edit)} showCost={showCost} />}
     </>
   )
 }
 
 // ---------- Item editor: per-shop stock & price, variants, photo ----------
 const comb = (opts) => opts.filter((o) => o.name.trim() && o.values.length).reduce((acc, o) => acc.flatMap((a) => o.values.map((v) => [...a, v])), [[]]).filter((x) => x.length)
-export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true, allowVariants = true, stockNote = '' }) {
+export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost = true, allowVariants = true, stockNote = '' }) {
+  const [newCat, setNewCat] = useState(null) // a name being typed for a new category, or null
   const [id] = useState(() => item.id || uid('i_'))
   const [f, setF] = useState(() => ({ ...item, id, stockBy: { ...(item.stockBy || {}) }, priceBy: { ...(item.priceBy || {}) }, lowBy: { ...(item.lowBy || {}) }, levelPrices: { ...(item.levelPrices || {}) }, units: (item.units || []).map((u) => ({ ...u })), unitName: item.unitName || 'PCS', barcodesText: (item.barcodes || []).join(', '), bundle: (item.bundle || []).map((c) => ({ ...c })) }))
   const [bq, setBq] = useState('')
@@ -363,7 +364,15 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
         <div style={{ flex: 1 }}>
           <div className="grid2">
             <Field label="Name"><input autoFocus className="input caps" maxLength={ITEM_NAME_MAX} value={f.name} onChange={(e) => setF({ ...f, name: nameCase(db, e.target.value) })} /></Field>
-            <Field label="Category"><select className="input" value={f.categoryId || ''} onChange={set('categoryId')}><option value="">No category</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+            <Field label="Category"><select className="input" value={f.categoryId || ''} onChange={(e) => { if (e.target.value === '__new') setNewCat(''); else set('categoryId')(e) }}><option value="">No category</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}{setDb && <option value="__new">+ New category…</option>}</select></Field>
+            {newCat !== null && (() => {
+              const nm = newCat.trim(), dup = db.categories.find((c) => sameName(c.name, nm)), why = !nm ? 'Type a name' : nm.length > NAME_MAX ? `At most ${NAME_MAX} characters` : ''
+              const save = () => { if (why) return; if (dup) { setF((x) => ({ ...x, categoryId: dup.id })); setNewCat(null); return } const id = uid('c_'); setDb((d) => { d.categories.push({ id, name: nm }); return d }); setF((x) => ({ ...x, categoryId: id })); setNewCat(null); toast('Category added') }
+              return <Modal title="New category" onClose={() => setNewCat(null)} onEnter={save} footer={<>{why && <span className="why">{why}</span>}<button className="btn primary" disabled={!!why} onClick={save}>{dup ? 'USE EXISTING' : 'ADD'}</button></>}>
+                <Field label="Name"><input autoFocus className="input caps" maxLength={NAME_MAX} value={newCat} onChange={(e) => setNewCat(nameCase(db, e.target.value))} /></Field>
+                {dup && <div className="small muted">There is already a category called {dup.name} — it will be used.</div>}
+              </Modal>
+            })()}
           </div>
           <Field label="Description (optional)"><input className="input" value={f.description || ''} onChange={set('description')} /></Field>
         </div>

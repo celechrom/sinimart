@@ -336,7 +336,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
           onPick={(itemId) => { upd(pick, { itemId, confirmed: true, score: 1, how: 'manual' }); setPick(null) }}
           onCreate={() => { setNewItem(row); setPick(null) }} />
       })()}
-      {newItem && <ItemModal db={db} allowVariants={false} stockNote="from this delivery" item={{ id: null, name: nameCase(db, titleCase(newItem.desc)), categoryId: null, description: '', price: newItem.unitCost ? Math.ceil(newItem.unitCost * 1.25 * 10) / 10 : '', cost: newItem.unitCost ? r2(newItem.unitCost) : '', sku: newItem.code || '', barcode: newItem.barcode || '', trackStock: true, stockBy: {}, priceBy: {}, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, image: null }}
+      {newItem && <ItemModal db={db} setDb={setDb} allowVariants={false} stockNote="from this delivery" item={{ id: null, name: nameCase(db, titleCase(newItem.desc)), categoryId: null, description: '', price: newItem.unitCost ? Math.ceil(newItem.unitCost * 1.25 * 10) / 10 : '', cost: newItem.unitCost ? r2(newItem.unitCost) : '', sku: newItem.code || '', barcode: newItem.barcode || '', trackStock: true, stockBy: {}, priceBy: {}, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, image: null }}
         onClose={() => setNewItem(null)}
         onSave={(it) => {
           const id = it.id
