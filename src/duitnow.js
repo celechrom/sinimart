@@ -39,13 +39,16 @@ export function describeQr(str) {
   const t = parseEmv(str)
   if (!t) return { ok: false, why: 'This is not a DuitNow / EMV payment QR' }
   const get = (id) => t.find((x) => x.id === id)?.value
-  const acct = t.find((x) => Number(x.id) >= 26 && Number(x.id) <= 51 && /A0000006150001|DUITNOW/i.test(x.value))
+  const merchantTags = t.filter((x) => Number(x.id) >= 26 && Number(x.id) <= 51)
+  const acct = merchantTags.find((x) => /A0000006150001|DUITNOW/i.test(x.value)) || merchantTags[0]
+  const isDuitnow = !!merchantTags.find((x) => /A0000006150001|DUITNOW/i.test(x.value))
   const sub = acct ? parseEmv(acct.value) || [] : []
   return {
-    ok: crcOk(str) && !!acct, crc: crcOk(str), duitnow: !!acct,
+    ok: crcOk(str) && !!acct, crc: crcOk(str), duitnow: isDuitnow,
     name: get('59') || '', city: get('60') || '', mcc: get('52') || '', currency: get('53'), country: get('58'),
     static: get('01') !== '12', hasAmount: !!get('54'), acquirer: sub.find((x) => x.id === '01')?.value || '', merchantId: sub.find((x) => x.id === '02')?.value || '',
-    why: !acct ? 'This QR is not a DuitNow QR' : !crcOk(str) ? 'The QR checksum is wrong — scan the QR again' : '',
+    note: acct && !isDuitnow ? 'Not marked as DuitNow (another bank\'s own QR) — test it with a banking app before using it' : '',
+    why: !acct ? 'This QR has no payment account in it' : !crcOk(str) ? 'The QR checksum is wrong — scan the QR again' : '',
   }
 }
 // Same QR with this sale's amount
@@ -84,5 +87,5 @@ export function shopQr(db, storeId) {
 export function saleQrText(db, storeId, amount) {
   const q = shopQr(db, storeId)
   if (!q.payload || !db.settings.duitnowAmount || !(amount > 0)) return null
-  return withAmount(q.payload, amount, db.settings.duitnowPoi === '12' ? '12' : '11')
+  return withAmount(q.payload, amount, db.settings.duitnowPoi === '11' ? '11' : '12')
 }
