@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { produce, setAutoFreeze } from 'immer'
-import { migrate, seedDb, uid } from './lib'
+import { migrate, seedDb, uid, autoSkus } from './lib'
 import { demoDb } from './demo'
 import { plainPins, applyPinHashes } from './pins'
 import { readRaw, writeRaw, onOtherTabChange } from './persist'
@@ -67,7 +67,7 @@ export function useSharedDb(app) {
   const setDb = useCallback((fn) => {
     const base = cur.current
     if (!base) return
-    const next = typeof fn === 'function' ? produce(base, (draft) => { const r = fn(draft); return r === draft ? undefined : r }) : fn
+    const next = typeof fn === 'function' ? produce(base, (draft) => { const r = fn(draft); autoSkus(r === undefined ? draft : r); return r === draft ? undefined : r }) : fn
     commit(next)
   }, [commit])
 
@@ -100,6 +100,7 @@ export function useSharedDb(app) {
       show(d)
       if (!raw || raw._stamp !== d._stamp) await writeRaw(d)
       if (cfg?.orgId) startCloud(cfg)
+      if (d.items?.some((i) => !i.sku)) setDb(() => {}) // items without a SKU get one now
     })()
     // another app on this device saved: take its copy (our own unsaved changes are merged on flush)
     const off = onOtherTabChange(async (st) => {

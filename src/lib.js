@@ -36,6 +36,18 @@ export function migrate(db) {
 // ---------- Money ----------
 // Round to sen the way people do: half a sen goes away from zero for refunds too (-17.595 → -17.60),
 // and 1.005 → 1.01 even though the computer stores it as 1.00499999…
+// Every item gets an automatic SKU: yymmdd (the day it was added) + a 6-digit running number — e.g. 261201000042.
+// Items that already have a SKU keep it. The running number carries on from the highest one in use.
+export function autoSkus(d) {
+  const items = d?.items
+  if (!items || !items.some((i) => !i.sku)) return false
+  let max = 0
+  for (const i of items) if (/^\d{12}$/.test(String(i.sku || ''))) max = Math.max(max, Number(String(i.sku).slice(6)))
+  const now = new Date(), p = (n) => String(n).padStart(2, '0')
+  const ymd = p(now.getFullYear() % 100) + p(now.getMonth() + 1) + p(now.getDate())
+  for (const i of items) if (!i.sku) i.sku = ymd + String(++max).padStart(6, '0')
+  return true
+}
 export const r2 = (n) => { const v = Number(n) || 0; const a = Math.round(parseFloat((Math.abs(v) * 100).toPrecision(12))) / 100; return v < 0 && a ? -a : a }
 export function money(n, settings) {
   const cur = settings?.currency ?? 'RM'
