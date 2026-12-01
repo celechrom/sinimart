@@ -9,6 +9,8 @@ import { POS_PERMS, BO_PERMS, stockOf } from './model'
 export function Roles({ db, setDb }) {
   const [edit, setEdit] = useState(null)
   const count = (id) => db.employees.filter((e) => e.roleId === id).length
+  // M11: role names are unique, and 'Owner' belongs to the owner role only
+  const roleWhy = !edit ? '' : !edit.name.trim() ? 'Type the role name' : /^owners?$/i.test(edit.name.trim()) ? '"Owner" is kept for the owner role' : db.roles.some((r) => r.id !== edit.id && r.name.trim().toLowerCase() === edit.name.trim().toLowerCase()) ? `There is already a role called ${edit.name.trim()}` : ''
   const access = (r) => [r.pos && 'POS', r.backOffice && 'Back Office'].filter(Boolean).join(' + ') || 'No access'
   return (
     <>
@@ -24,8 +26,9 @@ export function Roles({ db, setDb }) {
             setDb((d) => { d.roles = d.roles.filter((r) => r.id !== edit.id); return d }); setEdit(null)
           }}><Trash2 size={16} />Delete</button>}
           <div style={{ flex: 1 }} />
-          <button className="btn primary" disabled={!edit.name.trim()} onClick={() => { setDb((d) => { if (edit.id) Object.assign(d.roles.find((r) => r.id === edit.id), edit); else d.roles.push({ ...edit, id: uid('r_') }); return d }); setEdit(null); toast('Role saved') }}>SAVE</button></>}>
-          <Field label="Role name"><input autoFocus className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="e.g. Supervisor, Stock keeper" /></Field>
+          {roleWhy && <span className="why">{roleWhy}</span>}
+          <button className="btn primary" disabled={!!roleWhy} onClick={() => { const v = { ...edit, name: edit.name.trim() }; setDb((d) => { if (v.id) Object.assign(d.roles.find((r) => r.id === v.id), v); else d.roles.push({ ...v, id: uid('r_') }); return d }); setEdit(null); toast('Role saved') }}>SAVE</button></>}>
+          <Field label="Role name" error={edit.name.trim() ? roleWhy : ''}><input maxLength={NAME_MAX} autoFocus className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="e.g. Supervisor, Stock keeper" /></Field>
           <div className="grid2" style={{ alignItems: 'start' }}>
             <div>
               <SwitchRow label="POS" hint="Signs in to the POS with their PIN" checked={edit.pos} onChange={(v) => setEdit({ ...edit, pos: v })} />
@@ -50,7 +53,7 @@ export function Shops({ db, setDb }) {
       <div className="toolbar"><button className="btn primary" onClick={() => setEdit({ id: null, name: 'SINI MART ', address: '', phone: '', receiptHeader: '' })}><Plus size={16} />ADD SHOP</button></div>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Shop</th><th className="hide-sm">Address</th><th className="num">Items in stock</th><th className="num">Staff</th></tr></thead>
         <tbody>{db.stores.map((s) => <tr key={s.id} className="click" onClick={() => setEdit({ ...s })}><td><Store size={14} color="var(--brand)" /> <b style={{ fontWeight: 600 }}>{s.name}</b></td><td className="hide-sm muted">{s.address || '—'}</td>
-          <td className="num">{db.items.filter((i) => i.trackStock && stockOf(i, s.id) > 0).length}</td><td className="num">{db.employees.filter((e) => !e.storeIds?.length || e.storeIds.includes(s.id)).length}</td></tr>)}</tbody></table></div>
+          <td className="num">{db.items.filter((i) => i.trackStock && !i.hasVariants && stockOf(i, s.id) > 0).length}{(() => { const n = db.items.filter((i) => i.trackStock && !i.hasVariants && stockOf(i, s.id) < 0).length; return n ? <div className="small" style={{ color: 'var(--danger)' }}>{n} below zero</div> : null })()}</td><td className="num">{db.employees.filter((e) => !e.storeIds?.length || e.storeIds.includes(s.id)).length}</td></tr>)}</tbody></table></div>
       {edit && (
         <Modal title={edit.id ? 'Edit shop' : 'Add shop'} onClose={() => setEdit(null)} footer={<>
           {edit.id && db.stores.length > 1 && <button className="btn danger" onClick={async () => {

@@ -5,23 +5,20 @@
   "type": "module",
   "scripts": {
     "dev": "vite --open /pos.html",
-    "build": "rm -rf dist && vite build --mode pos && vite build --mode backoffice && vite build --mode cds && node scripts/build-ocr-assets.mjs && mkdir -p dist/supabase && cp supabase/setup.sql dist/supabase/",
+    "build": "rm -rf dist && vite build --mode pos && vite build --mode backoffice && vite build --mode cds && mkdir -p dist/supabase && cp supabase/setup.sql dist/supabase/",
     "build:demo": "SINIMART_DEMO=1 npm run build",
     "lint": "oxlint",
     "preview": "vite preview"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
-    "@tesseract.js-data/eng": "^1.0.0",
     "immer": "^11.2.13",
     "jsbarcode": "^3.12.3",
     "jsqr": "^1.4.0",
     "lucide-react": "^1.83.0",
     "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "tesseract.js": "^7.0.0",
-    "tesseract.js-core": "^7.0.0"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",

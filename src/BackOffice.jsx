@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Menu, BarChart3, ReceiptText, Clock, Package, Layers, Tag, Boxes, Users, UserCog, Settings, Download, Printer, Undo2, Search, ScanLine, ClipboardList, Truck, ShieldCheck, Timer, Store, ListOrdered, Percent, Megaphone, Tags, Factory, TrendingUp, CalendarClock, BookUser, ShieldAlert, Repeat, MessageCircle, CalendarRange, Snail, FileSpreadsheet, Gift, MonitorSmartphone, Rocket, Sparkles, Sunrise, ListChecks, Wallet, Scale, Image as ImageIcon, ChevronDown, ChevronRight } from 'lucide-react'
-import { cashOk } from './valid'
-import { money, r2, uid, fmtDT, fmtDate, fmtTime, addDays, toCsv, downloadFile, buildReceipt, waLink, openExternal } from './lib'
+import { cashOk, clip } from './valid'
+import { money, r2, uid, fmtDT, fmtDate, fmtTime, addDays, toCsv, downloadFile, buildReceipt, waLink, openExternal, takeReceiptNo } from './lib'
 import { Modal, Field, printNode, toast, askConfirm } from './ui'
 import { ReceiptView } from './TicketLog'
 import { receiptText } from './Payment'
@@ -26,7 +26,7 @@ import { useStore, RequireStore } from './store'
 import { loadCfg, nextDeviceNo } from './cloud'
 import { CREDIT } from './Payment'
 import { addCredit, logAudit } from './retail'
-import { planRefund, refundableLeft, pointsForRefund, applyRefundPoints, addRefunded } from './refunds'
+import { planRefund, refundableLeft, pointsForRefund, applyRefundPoints, addRefunded, returnCredit } from './refunds'
 
 // [key, label, icon, permission]
 const SECTIONS = [
@@ -69,6 +69,7 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
               ))}
             </div>
           ))}
+          <div className="muted small" style={{ padding: '14px 12px' }}>Build: {versionText()}</div>
         </nav>
         <main className="bo-main" onClick={() => nav && setNav(false)}>
           {!cur ? <div className="empty">Your role has no Back Office access</div> : (
@@ -120,6 +121,8 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
 }
 
 import { useRange, filterReceipts, Delta } from './reportkit'
+import { versionText } from './channel'
+import { bigMoneyOk } from './ManagerPin'
 
 const minus = (m, v) => (v ? '-' + m(v) : m(0))
 const signed = (m, v) => (v > 0.004 ? '+' + m(v) : m(v))
@@ -176,7 +179,7 @@ function Dashboard({ db, user }) {
       const k = l.itemId || l.name
       byItem[k] ??= { name: l.name, qty: 0, net: 0, profit: 0 }
       const ln = l.net ?? l.gross
-      byItem[k].qty = r2(byItem[k].qty + l.qty); byItem[k].net += ln; byItem[k].profit += ln - (l.cost || 0) * l.qty
+      byItem[k].qty = r2(byItem[k].qty + l.qty * (l.unitQty || 1)); byItem[k].net += ln; byItem[k].profit += ln - (l.cost || 0) * l.qty
       const c = itemCat[l.itemId] || 'none'
       byCat[c] = (byCat[c] || 0) + ln
     }
@@ -336,7 +339,8 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
   const refundPlan = (qtys) => {
     const orig = selR
     const lines = orig.lines.map((l, i) => ({ ...l, idx: i, rq: Math.min(qtys[i] || 0, l.qty - (l.refundedQty || 0)) })).filter((l) => l.rq > 0)
-    const rl = lines.map(({ idx: _i, rq, refundedQty: _r, ...l }) => { const f = rq / l.qty; return { ...l, qty: -rq, gross: -r2(l.gross * f), net: -r2(l.net * f), discountTotal: -r2(l.discountTotal * f) } })
+    // multi-buy lines are re-priced for what the customer keeps (M8)
+    const rl = lines.map(({ idx: _i, rq, refundedQty: _r, refundedNet: _n, ...l }) => { const f = rq / l.qty; const back = returnCredit(db, { ...l, refundedQty: _r, refundedNet: _n }, rq); return { ...l, qty: -rq, gross: -r2(Math.max(l.gross * f, back)), net: -back, discountTotal: -r2(Math.max(l.gross * f, back) - back) } })
     const sub = r2(rl.reduce((a, l) => a + l.gross, 0))
     const net = r2(rl.reduce((a, l) => a + l.net, 0))
     const share = orig.subtotal - orig.discountTotal ? net / (orig.subtotal - orig.discountTotal) : 0
@@ -372,9 +376,9 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
       extra: { refundOfNo: orig.no, ...(pts.back ? { pointsReversed: pts.back } : {}), ...(pts.restore ? { pointsRestored: pts.restore } : {}) },
     })
     setDb((d) => {
-      if (!loadCfg()?.orgId) d.settings.nextReceiptNo++
+      if (!loadCfg()?.orgId) rec.no = takeReceiptNo(d)
       const o = d.receipts.find((r) => r.id === orig.id)
-      p.lines.forEach((l) => { const ol = o.lines[l.idx]; ol.refundedQty = r2((ol.refundedQty || 0) + l.rq) })
+      p.lines.forEach((l, k) => { const ol = o.lines[l.idx]; ol.refundedNet = r2((ol.refundedNet ?? (ol.net ?? ol.gross) * (ol.refundedQty || 0) / ol.qty) - p.rl[k].net); ol.refundedQty = r2((ol.refundedQty || 0) + l.rq) })
       o.refunded = o.lines.every((l) => l.qty <= 0 || (l.refundedQty || 0) >= l.qty)
       addRefunded(d, orig.id, amount)
       // cash given back comes out of the drawer of the shop's open shift
@@ -410,9 +414,9 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
           <tbody>
             {list.slice(0, 300).map((r) => (
               <tr key={r.id} className="click" onClick={() => setSel(r.id)}>
-                <td>#{r.no}</td><td>{fmtDT(r.date)}</td>{storeId === ALL && <td className="hide-sm">{storeName(db, r.storeId)}</td>}
-                <td className="hide-sm">{db.employees.find((e) => e.id === r.employeeId)?.name}</td>
-                <td className="hide-sm">{db.customers.find((c) => c.id === r.customerId)?.name || '—'}</td>
+                <td className="nowrap">#{r.no}</td><td className="nowrap">{fmtDT(r.date)}</td>{storeId === ALL && <td className="hide-sm"><div className="cell-clip">{storeName(db, r.storeId)}</div></td>}
+                <td className="hide-sm"><div className="cell-clip" title={db.employees.find((e) => e.id === r.employeeId)?.name}>{db.employees.find((e) => e.id === r.employeeId)?.name}</div></td>
+                <td className="hide-sm"><div className="cell-clip">{db.customers.find((c) => c.id === r.customerId)?.name || '—'}</div></td>
                 <td>{r.type === 'refund' ? <span className="badge red">Refund</span> : r.total < 0 ? <span className="badge red">{r.lines.some((l) => l.qty > 0) ? 'Exchange' : 'Return'}</span> : r.refunded ? <span className="badge gray">Refunded</span> : (r.refundedAmount > 0 || r.lines.some((l) => l.refundedQty > 0)) ? <span className="badge amber">Part refunded</span> : r.exchange ? <span className="badge green">Exchange</span> : <span className="badge green">Sale</span>}</td>
                 <td className="num">{m(r.total)}</td>
               </tr>
@@ -448,7 +452,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
             const whole = db.items.find((it) => it.id === l.itemId)?.soldBy !== 'weight'
             return (
               <div key={i} className="split-row">
-                <div style={{ flex: 1, minWidth: 0 }} className="clip-cell">{l.name}<div className="small muted">{m(l.price)} each · {left} of {l.qty} can come back</div></div>
+                <div style={{ flex: 1, minWidth: 0 }} className="clip-cell">{l.name}<div className="small muted">{(() => { const q = Number(refunding[i]) || 0; const paid = l.qty > 0 ? r2((l.net ?? l.gross) / l.qty) : l.price; return q > 0 ? `${m(r2(returnCredit(db, l, q) / q))} back each (paid ${m(paid)} each)` : `paid ${m(paid)} each${paid !== l.price ? ' (' + m(l.price) + ' before discount)' : ''}` })()} · {left} of {l.qty} can come back</div></div>
                 <input className="input" style={{ width: 90 }} type="number" min="0" max={left} step={whole ? 1 : 'any'} disabled={left <= 0} value={refunding[i]} onChange={(e) => { const v = [...refunding]; const n = Number(e.target.value) || 0; v[i] = Math.max(0, Math.min(left, whole ? Math.floor(n) : n)); setRefunding(v); setSplit(null) }} />
               </div>
             )
@@ -489,7 +493,7 @@ function ShiftSlip({ db, sh }) {
     <div className="c" style={{ fontWeight: 700, fontSize: 15 }}>{s.storeName}</div>
     <div className="c">{storeName(db, sh.storeId)}</div>
     <div className="c" style={{ fontWeight: 700, marginTop: 6 }}>{sh.closedAt ? 'SHIFT CLOSED (Z)' : 'SHIFT REPORT (X)'}</div>
-    <hr /><div>Opened {fmtDT(sh.openedAt)} · {emp(sh.openedBy)}</div>{sh.closedAt && <div>Closed {fmtDT(sh.closedAt)} · {emp(sh.closedBy)}</div>}<hr />
+    <hr /><div className="clip">Opened {fmtDT(sh.openedAt)} · {clip(emp(sh.openedBy) || '', 24)}</div>{sh.closedAt && <div className="clip">Closed {fmtDT(sh.closedAt)} · {clip(emp(sh.closedBy) || '', 24)}</div>}<hr />
     <R l="Starting cash" v={m(sh.startCash)} /><R l="Cash payments" v={m(x.cashSales)} /><R l="Cash refunds" v={minus(m, x.cashRefunds)} /><R l="Paid in" v={m(x.payIn)} /><R l="Paid out" v={minus(m, x.payOut)} />
     <R l="Expected cash" v={m(x.expected)} b />
     {sh.closedAt && <><R l="Counted cash" v={m(sh.actualCash)} /><R l="Difference" v={signed(m, r2(sh.actualCash - x.expected))} b /></>}
@@ -520,7 +524,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
     const Row = ({ l, v, b }) => <div className="row" style={{ padding: '7px 0', borderBottom: '1px solid var(--line)', fontWeight: b ? 700 : 400 }}><span className="grow">{l}</span><span className="tnum">{v}</span></div>
     return (
       <>
-        <div className="muted small" style={{ marginBottom: 10 }}>Opened {fmtDT(sh.openedAt)} by {db.employees.find((e) => e.id === sh.openedBy)?.name}{sh.closedAt ? ` · closed ${fmtDT(sh.closedAt)}` : ''}</div>
+        <div className="muted small clip" style={{ marginBottom: 10 }}>Opened {fmtDT(sh.openedAt)} by {clip(db.employees.find((e) => e.id === sh.openedBy)?.name || '', 24)}{sh.closedAt ? ` · closed ${fmtDT(sh.closedAt)}` : ''}</div>
         <h4>Cash drawer</h4>
         <Row l="Starting cash" v={m(sh.startCash)} /><Row l="Cash payments" v={m(x.cashSales)} /><Row l="Cash refunds" v={minus(m, x.cashRefunds)} />
         <Row l="Paid in" v={m(x.payIn)} /><Row l="Paid out" v={minus(m, x.payOut)} /><Row l="Expected cash amount" v={m(x.expected)} b />
@@ -590,10 +594,14 @@ export function Shifts({ db, setDb, user, cloud, training }) {
         const over = mv.kind === 'out' && Number(mv.amount) > summarize(cur).expected + 0.004
         const err = mv.amount === '' ? '' : !(Number(mv.amount) > 0) ? 'Enter an amount above 0' : cashErr(mv.amount) || (over ? `The drawer should only have ${m(summarize(cur).expected)}` : '')
         const ok = mv.amount !== '' && !err
-        const saveMv = () => {
+        const saveMv = async () => {
           if (!ok) return
           if (training) { toast('Training mode: practice only — nothing saved'); setMv(null); return }
-          setDb((d) => { d.shifts.find((x) => x.id === cur.id).moves.push({ id: uid(), kind: mv.kind, amount: r2(Number(mv.amount)), note: mv.note, at: Date.now(), by: user.id }); return d }); setMv(null)
+          const amt = r2(Number(mv.amount))
+          // big pay outs need a manager (Settings → manager approval limit)
+          const by = mv.kind === 'out' ? await bigMoneyOk(db, user, amt, `Paying out ${m(amt)}`) : user; if (!by) return
+          setDb((d) => { d.shifts.find((x) => x.id === cur.id).moves.push({ id: uid(), kind: mv.kind, amount: amt, note: mv.note, at: Date.now(), by: user.id, ...(by.id !== user.id ? { approvedBy: by.id } : {}) }); return d }); setMv(null)
+          toast(`${mv.kind === 'in' ? 'Pay in' : 'Pay out'} ${m(amt)} saved`)
         }
         return (
           <Modal title={(mv.kind === 'in' ? 'Pay in' : 'Pay out') + (training ? ' (training)' : '')} onClose={() => setMv(null)} footer={<button className="btn primary" disabled={!ok} onClick={saveMv}>SAVE</button>}>
@@ -614,7 +622,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
             if (training) { toast('Training mode: practice only — turn training off to close the real shift'); setClosing(null); return }
             const diff = r2(actual - exp)
             const parked = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
-            const owners = [...new Set(parked.map((t) => db.employees.find((e) => e.id === t.employeeId)?.name || '?'))]
+            const owners = [...new Set(parked.map((t) => clip(db.employees.find((e) => e.id === t.employeeId)?.name || '?', 20)))]
             if (await askConfirm(<><b>Close the shift?</b><p>Counted {m(actual)} · expected {m(exp)} · {Math.abs(diff) < 0.005 ? 'no difference' : diff > 0 ? `${m(diff)} over` : `${m(-diff)} short`}. The shift can't be opened again.</p>
               {parked.length > 0 && <p className="why">⚠️ {parked.length} parked ticket{parked.length === 1 ? '' : 's'} still open ({owners.join(', ')}). They are not paid and not in this shift's cash.</p>}</>, { ok: 'CLOSE SHIFT' })) closeNow()
           }}>CLOSE SHIFT & PRINT</button>}>

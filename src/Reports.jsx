@@ -21,10 +21,11 @@ export function SalesByItem({ db, user }) {
         const k = l.itemId || l.name
         const it = db.items.find((i) => i.id === l.itemId)
         const parent = it?.parentId ? db.items.find((i) => i.id === it.parentId) : null
-        by[k] ??= { name: l.name, cat: (parent || it)?.categoryId || null, sku: it?.sku || '', qty: 0, gross: 0, disc: 0, net: 0, cost: 0 }
+        by[k] ??= { name: (it && !l.unitQty ? it.name : null) || l.name, cat: (parent || it)?.categoryId || null, sku: it?.sku || '', qty: 0, gross: 0, disc: 0, net: 0, cost: 0 }
         const x = by[k]
         // each line carries its own sign: refunds and items brought back in an exchange are negative (M6)
-        x.qty = r2(x.qty + l.qty); x.gross += l.gross; x.disc += l.discountTotal || 0
+        // quantities in the unit stock is counted in: a carton of 24 counts as 24 (M4)
+        x.qty = r2(x.qty + l.qty * (l.unitQty || 1)); x.gross += l.gross; x.disc += l.discountTotal || 0
         x.net += l.net ?? l.gross; x.cost += (l.cost || 0) * l.qty
       }
     }

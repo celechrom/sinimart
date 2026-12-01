@@ -4,7 +4,7 @@
 import { money, fmtDT, r2 } from './lib'
 import { printReceipt as browserPrint, toast, printNode } from './ui'
 import { summarizeShift, DENOMS } from './extras'
-import { tr } from './i18n'
+import { tr, getLang } from './i18n'
 import { clip } from './valid'
 
 const KEY = 'sinimart-printer'
@@ -39,7 +39,7 @@ class Esc {
 
 export function receiptBytes(r, db, width = printerCfg().width) {
   const s = db.settings
-  const t = (k) => tr(k, s.receiptLang || 'en')
+  const t = (k) => tr(k, s.receiptLang || getLang())
   const shop = db.stores?.find((x) => x.id === r.storeId)
   const m = (n) => money(n, s)
   const e = new Esc(width)

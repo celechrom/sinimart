@@ -37,7 +37,7 @@ export function AiHome({ db, cloud, go }) {
     ['ask', MessageCircle, 'Ask AI', 'Ask about sales, stock, staff or expenses in plain words — English or Malay.', 'AI assistant → Ask AI'],
     ['morning', Sunrise, 'Morning report', 'Every day at 7 am on Telegram and WhatsApp: yesterday\'s sales, problems to look at, what to order.', 'AI assistant → Morning report'],
     ['checkup', ListChecks, 'Item check-up', 'Same item entered twice, missing categories, selling below cost, cost rises, items bought together.', 'AI assistant → Item check-up'],
-    ['receive', ScanLine, 'Read supplier invoices', 'Photo of an invoice or DO → item lines filled in for you to check.', 'Inventory → Receive stock → READ WITH AI'],
+    ['receive', ScanLine, 'Read supplier invoices', 'Photo of an invoice or DO → item lines filled in for you to check.', 'Inventory → Receive stock → SCAN INVOICE (POS: menu → Receive stock)'],
     ['expenses', Wallet, 'Bills & expenses', 'Photo of a bill (TNB, rent, repairs…) → expense filled in.', 'Reports → Expenses → PHOTO OF BILL'],
     ['pl', Scale, 'Profit & loss', 'Each shop\'s profit after expenses, with AI comments. Month-end files for your accountant.', 'Reports → Profit & loss / Accounting export'],
     ['items', Package, 'New item from photo', 'Photo of the product and barcode → name, size, category filled in, prices of similar items shown.', 'Items → Item list → FROM PHOTO'],
@@ -215,7 +215,7 @@ export function ItemCheckup({ db, setDb, cloud, go }) {
   const applyCats = () => {
     const chosen = (cats || []).filter((x) => pick[x.id])
     setDb((d) => { for (const x of chosen) { const it = d.items.find((i) => i.id === x.id); if (it) it.categoryId = x.categoryId } return d })
-    setCats((cats || []).filter((x) => !pick[x.id])); setPick({}); toast(`${chosen.length} items sorted`)
+    setCats((cats || []).filter((x) => !pick[x.id])); setPick({}); toast(`${chosen.length} item${chosen.length === 1 ? '' : 's'} sorted`)
   }
   const bundleIdeas = async () => {
     setIdeas('…')
@@ -229,7 +229,7 @@ export function ItemCheckup({ db, setDb, cloud, go }) {
 
       {tab === 'dupes' && <div className="card card-pad">
         <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 10 }}><div className="grow small muted">The AI reads every item name, category by category, and lists ones that look like the same product typed twice. Nothing is changed — open the items to fix them.</div>
-          <button className="btn primary" disabled={!!prog || !aiReady(cloud)} onClick={findDupes}><Sparkles size={16} />Check {items.length} items</button></div>
+          <button className="btn primary" disabled={!!prog || !aiReady(cloud)} onClick={findDupes}><Sparkles size={16} />Check {items.length} item{items.length === 1 ? '' : 's'}</button></div>
         {dupes && !dupes.length && !prog && <div className="empty">No duplicates found 🎉</div>}
         {dupes?.map((g, i) => <div key={i} className="dupe-group">
           {g.ids.map((id) => { const it = byId[id]; return <div key={id} className="row small" style={{ gap: 8 }}><b className="grow">{it.name}</b><span>{m(it.price)}</span><span className="muted">stock {stockOf(it)}</span><span className="muted hide-sm">{it.barcode}</span></div> })}
@@ -239,7 +239,7 @@ export function ItemCheckup({ db, setDb, cloud, go }) {
       </div>}
 
       {tab === 'cats' && <div className="card card-pad">
-        <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 10 }}><div className="grow small muted">{noCat.length} items have no category. The AI suggests one from your existing categories; you choose which to apply.</div>
+        <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 10 }}><div className="grow small muted">{noCat.length} item{noCat.length === 1 ? '' : 's'} have no category. The AI suggests one from your existing categories; you choose which to apply.</div>
           <button className="btn primary" disabled={!!prog || !noCat.length || !aiReady(cloud)} onClick={sortCats}><Sparkles size={16} />Suggest categories</button></div>
         {cats?.length > 0 && <>
           <table className="tbl"><tbody>{cats.map((x) => <tr key={x.id}><td style={{ width: 36 }}><input type="checkbox" checked={!!pick[x.id]} onChange={(e) => setPick({ ...pick, [x.id]: e.target.checked })} aria-label="Apply" /></td><td>{byId[x.id]?.name}</td><td><select className="input" value={x.categoryId} onChange={(e) => setCats(cats.map((y) => (y.id === x.id ? { ...y, categoryId: e.target.value } : y)))}>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></td></tr>)}</tbody></table>

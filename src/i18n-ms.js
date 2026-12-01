@@ -1,6 +1,11 @@
 // English → Bahasa Melayu for the POS app, customer display and receipts.
 // Exact text on screen (trimmed). ALL-CAPS buttons also match their normal-case key.
 export const MS = {
+  // ----- round 3 leftovers -----
+  'Already refunded': 'Sudah dipulangkan', 'can still be given back.': 'masih boleh dipulangkan.', OUT: 'HABIS', 
+  'Update ready — tap to reload': 'Versi baharu sedia — tekan untuk muat semula', 
+  'Balance after': 'Baki selepas', 'paid in': 'dibayar masuk', 'taken back': 'ditarik balik', 'on account': 'atas akaun', 'off the bill': 'tolak bil', settled: 'selesai',
+  'Type the amount': 'Taip jumlah', 'Cash goes in 5 sen steps': 'Tunai mengikut 5 sen', 'Whole sen only': 'Sen penuh sahaja', 'Not enough stock': 'Stok tidak mencukupi', 'Add the customer to the ticket first': 'Tambah pelanggan ke tiket dahulu',
   'Refund of receipt': 'Pemulangan bagi resit', 'Add to Home Screen': 'Tambah ke Skrin Utama', 'Tap': 'Tekan', 'Share': 'Kongsi',
   ". It then opens full screen, keeps working offline and keeps this device's data safe.": '. Selepas itu ia dibuka skrin penuh, berfungsi tanpa internet dan data peranti ini kekal selamat.',
   'iPhone / iPad: receipts print through AirPrint (the print dialog) — choose': 'iPhone / iPad: resit dicetak melalui AirPrint (tetingkap cetak) — pilih',
@@ -255,6 +260,10 @@ export const MS = {
 const MONTH_MS = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ogo', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Dis' }
 // Text with numbers or names inside
 export const MS_PATTERNS = [
+  [/^(\d+) FOR (RM ?[\d.]+)$/, '$1 UNTUK $2'], [/^(\d+) for (RM ?[\d.]+)$/, '$1 untuk $2'], [/^(\d+)% OFF$/, '$1% DISKAUN'],
+  [/^Stock updated \((\d+) items?\)$/, 'Stok dikemas kini ($1 barang)'], [/^(\d+) returned · (\d+) new items?$/, '$1 dipulangkan · $2 barang baharu'], [/^(\d+) returned$/, '$1 dipulangkan'],
+  [/^(\d+) · (\d+) back$/, '$1 · $2 pulang'], [/^(.+) back each \(paid (.+) each\)$/, '$1 dipulangkan setiap satu (dibayar $2 seunit)'], [/^paid (.+) each$/, 'dibayar $1 seunit'],
+  [/^(.+) of (.+) can come back$/, '$1 daripada $2 boleh dipulangkan'], [/^Build: (.+)$/, 'Binaan: $1'], [/^Reverse last (top up|payment) \((.+)\)$/, 'Batalkan $1 terakhir ($2)'],
   [/^Added (.+) × (-?[\d.]+) @ (.+)$/, 'Tambah $1 × $2 @ $3'], [/^Added (.+) × (-?[\d.]+)$/, 'Tambah $1 × $2'],
   [/^Took back (.+) × ([\d.]+)(.*)$/, 'Terima pulangan $1 × $2$3'], [/^Removed (.+) × ([\d.]+)$/, 'Buang $1 × $2'],
   [/^Changed quantity of (.+): (.+) → (.+)$/, 'Tukar kuantiti $1: $2 → $3'], [/^Changed price of (.+): (.+) → (.+)$/, 'Tukar harga $1: $2 → $3'],

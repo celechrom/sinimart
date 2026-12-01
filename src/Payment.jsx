@@ -6,9 +6,9 @@ import { isCash, balanceOf } from './retail'
 import { printReceiptDirect, openDrawer, printerCfg } from './printer'
 import { cdsSend } from './cds'
 import { VOUCHER, findVoucher, voucherState, voucherBalance } from './extras'
-import { tr } from './i18n'
+import { tr, getLang } from './i18n'
 import { saleQrText, qrDataUrl, shopQr } from './duitnow'
-import { clip } from './valid'
+import { clip, RESERVED_PAY } from './valid'
 import { useStore } from './store'
 import { Modal } from './ui'
 import { pointsFor } from './refunds'
@@ -51,8 +51,10 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const bal = customer ? balanceOf(db, customer.id) : 0
   const creditRoom = customer && canCredit && s.creditEnabled !== false ? Math.max(0, r2((Number(customer.creditLimit) || 0) - bal)) : 0
   const hasVouchers = (db.vouchers || []).length > 0
-  const payTypes = [...s.paymentTypes, ...(creditRoom > 0 ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]
-  const label = (t) => (t === CREDIT ? (bal < 0 && !(customer?.creditLimit > 0) ? `PREPAID (${m(-bal)})` : 'CREDIT (HUTANG)') : t === VOUCHER ? 'GIFT VOUCHER' : t.toUpperCase())
+  // built-in buttons (credit, voucher) never come from the payment type list a second time (M2)
+  const payTypes = [...s.paymentTypes.filter((t) => !RESERVED_PAY.test(t)), ...(creditRoom > 0 ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]
+  // the credit button says how much can still go on the account (prepaid money first)
+  const label = (t) => (t === CREDIT ? (bal < 0 && !(customer?.creditLimit > 0) ? `PREPAID (${m(-bal)})` : bal < 0 ? `PREPAID ${m(-bal)} + CREDIT` : `CREDIT (HUTANG) · ${m(creditRoom)} left`) : t === VOUCHER ? 'GIFT VOUCHER' : t.toUpperCase())
 
   const applyVoucher = (code) => {
     const v = findVoucher(db, code)
@@ -71,6 +73,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     const isC = isCash(type)
     if (remaining <= 0) return
     if (type === CREDIT) {
+      if (!customer) { toast('Add the customer to the ticket first'); return }
       const want = split && Number(cash) > 0 ? r2(Number(cash)) : remaining
       if (want > creditRoom) { toast(bal < 0 && !(customer.creditLimit > 0) ? `Prepaid balance is only ${m(creditRoom)}` : `Credit limit reached — ${customer.name} can owe ${m(creditRoom)} more`); return }
     }
@@ -151,7 +154,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
                 : <button onClick={() => finish([{ type: s.paymentTypes[0] || 'Cash', amount: 0, tendered: 0 }], 0, 0)}><Check size={26} />COMPLETE</button>}
             </div>
           </div>
-          <div className="muted small" style={{ marginTop: 14 }}>{calc.lines.filter((l) => l.qty < 0).length} returned{pureReturn ? '' : ` · ${calc.lines.filter((l) => l.qty > 0).length} new item${calc.lines.filter((l) => l.qty > 0).length === 1 ? '' : 's'}`}</div>
+          <div className="muted small" style={{ marginTop: 14 }}>{(() => { const u = (l) => (Number.isInteger(l.qty) ? Math.abs(l.qty) : 1); const back = calc.lines.filter((l) => l.qty < 0).reduce((x, l) => x + u(l), 0), now = calc.lines.filter((l) => l.qty > 0).reduce((x, l) => x + u(l), 0); return `${back} returned${pureReturn ? '' : ` · ${now} new item${now === 1 ? '' : 's'}`}` })()}</div>
         </div></div>
       </div>
     )
@@ -221,7 +224,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
 // Plain-text receipt (WhatsApp / email), in the receipt language
 // plain: no WhatsApp *bold* marks (for email)
 export function receiptText(r, db, plain = false) {
-  const s = db.settings, L0 = s.receiptLang || 'en', t = (k) => tr(k, L0)
+  const s = db.settings, L0 = s.receiptLang || getLang(), t = (k) => tr(k, L0)
   const b = (x) => (plain ? x : `*${x}*`)
   const shop = db.stores?.find((x) => x.id === r.storeId)
   const emp = db.employees.find((e) => e.id === r.employeeId)

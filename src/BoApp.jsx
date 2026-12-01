@@ -2,10 +2,12 @@
 import { useEffect, useState } from 'react'
 import { Lock, ExternalLink } from 'lucide-react'
 import { ToastHost, PrintHost, ConfirmHost, Modal } from './ui'
+import { ManagerPinHost, ReasonHost } from './ManagerPin'
+import { UpdateBanner } from './Update'
 import { useSharedDb } from './useSharedDb'
 import Login from './Login'
 import BackOffice, { BO_SECTION_KEYS } from './BackOffice'
-import { ALL, canBackOffice, roleOf, userStores } from './model'
+import { ALL, canBackOffice, roleOf, userStores, lockMinutes } from './model'
 import { StoreCtx, StoreSwitch, loadDeviceStore, saveDeviceStore } from './store'
 import { SyncDot, CloudSync } from './Cloud'
 import { useDeviceHeartbeat, wasRemoved, RemovedScreen } from './Setup'
@@ -25,7 +27,7 @@ export default function BoApp() {
   useDeviceHeartbeat(db, setDb, cloud, 'bo', null)
   // auto-lock (same setting as the POS)
   useEffect(() => {
-    const min = Number(db?.settings.autoLockMin) || 0
+    const min = lockMinutes(db?.settings)
     if (!user || !min) return
     let last = Date.now()
     const bump = () => { last = Date.now() }
@@ -59,7 +61,7 @@ export default function BoApp() {
             <a className="applink" href="./pos.html" target="_blank" rel="noopener"><ExternalLink size={14} /><span className="hide-sm">Open </span>POS</a>
             <button className="iconbtn" title="Lock" onClick={() => setUser(null)}><Lock size={20} /></button>
           </>} />
-        <ToastHost /><PrintHost /><ConfirmHost />
+        <ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost /><UpdateBanner />
       </div>
     </StoreCtx.Provider>
   )

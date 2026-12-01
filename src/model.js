@@ -90,6 +90,9 @@ export const DEFAULT_ROLES = [
   { id: 'r_manager', name: 'Manager', pos: true, backOffice: true, posPerms: allOn(POS_PERMS), boPerms: { ...allOn(BO_PERMS), employees: false, settings: false } },
   { id: 'r_cashier', name: 'Cashier', pos: true, backOffice: false, posPerms: { acceptPayments: true, reprint: true, shift: true, receiveStock: true, credit: true, labels: true, vouchers: true }, boPerms: {} },
 ]
+// auto-lock minutes: 'Never' only when someone chose it on purpose; old data with no choice locks after 5 min
+export const lockMinutes = (st) => Number(st?.autoLockMin) || (st?.autoLockNeverOk ? 0 : 5)
+
 export function roleOf(db, user) {
   return db.roles?.find((r) => r.id === user?.roleId) || DEFAULT_ROLES.find((r) => r.id === user?.roleId) || DEFAULT_ROLES[2]
 }

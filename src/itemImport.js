@@ -56,7 +56,9 @@ export function parseNum(v) {
   if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(x)) x = x.replace(/,/g, '')
   else if (/^-?\d+,\d{1,2}$/.test(x)) x = x.replace(',', '.')
   else if (x.includes(',')) return undefined
-  return isNaN(Number(x)) ? undefined : Number(x)
+  // plain digits only: "1e3", "0x10" or "Infinity" are not prices or stock (Low)
+  if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(x)) return undefined
+  return Number(x)
 }
 
 // every stock change goes through the stock history (needed for multi-shop sync)
@@ -212,6 +214,8 @@ export function runItemImport(d, rows, target, packs = {}, opts = {}) {
     if (key) { if (seen[key]) return bad(`${name}: same Handle as row ${seen[key]} — skipped`); seen[key] = rowNo }
     const sku = g('sku'), bc = g('barcode')
     if (!hasHandle) { for (const [kind, v] of [['barcode', bc], ['SKU', sku]]) if (v) { const kk = kind + ':' + v; if (seen[kk]) return bad(`${name}: same ${kind} ${v} as row ${seen[kk]} — skipped`); seen[kk] = rowNo } }
+    // the same name twice in one file (without a Handle to tell them apart) would make two items
+    if (!key) { const kn = 'name:' + lc(name); if (seen[kn]) return bad(`${name}: same name as row ${seen[kn]} — skipped`); seen[kn] = rowNo }
     else if (bc) { const kk = 'barcode:' + bc; if (seen[kk]) warn('dupBarcode', name, `barcode ${bc} is also on row ${seen[kk]}`); else seen[kk] = rowNo }
     const weight = yes(gw, false)
     const stocks = []

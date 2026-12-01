@@ -90,3 +90,19 @@ export function pointsFor(total, s) {
   const per = Math.round((Number(s.pointValue) || 0.01) * 100) || 1
   return Math.max(0, Math.floor(sen / per + 1e-9))
 }
+
+// M8: what one line gives back when `q` of it are returned. A line sold in a multi-buy ("2 for RM 1")
+// is re-priced for the units the customer keeps: keeping 2 of 3 MILO keeps the deal, so the third is
+// credited at its full price; keeping 1 means that one is no longer in a deal.
+export function returnCredit(db, l, q) {
+  if (!(q > 0) || !(l.qty > 0)) return 0
+  const net = l.net ?? l.gross
+  const left = r2(l.qty - (l.refundedQty || 0))
+  const paidLeft = r2(net - (l.refundedNet != null ? l.refundedNet : net * (l.refundedQty || 0) / l.qty))
+  const plain = r2(Math.min(paidLeft, net / l.qty * q))
+  const promo = l.promo && (db.promotions || []).find((p) => p.name === l.promo && p.type === 'multibuy' && Number(p.qty) >= 2 && Number(p.price) > 0)
+  if (!promo || (l.unitQty || 1) !== 1) return Math.max(0, plain)
+  const keep = Math.max(0, left - q)
+  const kept = Math.min(keep * l.price, Math.floor(keep / promo.qty) * Number(promo.price) + (keep % promo.qty) * l.price)
+  return Math.max(0, Math.min(paidLeft, r2(paidLeft - kept)))
+}

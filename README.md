@@ -8,7 +8,6 @@ Two React apps from one codebase. Brand colour #ff7518. Version 0.9.0-beta — a
 | `backoffice.html` | Owner/managers: reports, items, inventory, purchase orders, transfers, approvals, staff, roles, settings, cloud sync |
 | `cds.html` | Customer display (second screen) |
 | `index.html` | Launcher |
-| `ocr-assets.js` | Offline invoice reader (loaded on demand) — keep in the same folder |
 | `supabase/setup.sql` | One-time cloud database setup |
 
 ## Shops
@@ -74,7 +73,7 @@ Updates install over the old app only when signed with the same key. For a perma
 
 ## Build
     npm install
-    npm run build        # dist/: index.html, pos.html, backoffice.html, cds.html, ocr-assets.js — clean, no demo data
+    npm run build        # dist/: index.html, pos.html, backoffice.html, cds.html — clean, no demo data
     npm run build:demo   # same, but a new install gets practice data (for automated tests only)
 
 ## Source map

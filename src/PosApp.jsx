@@ -3,7 +3,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X } from 'lucide-react'
 import { askManagerPin, ManagerPinHost, ReasonHost } from './ManagerPin'
 import { LangToggle } from './LangToggle'
-import { uid, buildReceipt, r2 } from './lib'
+import { UpdateBanner } from './Update'
+import { versionText } from './channel'
+import { uid, buildReceipt, r2, takeReceiptNo } from './lib'
 import { ToastHost, PrintHost, ConfirmHost, toast, askConfirm } from './ui'
 import { useSharedDb } from './useSharedDb'
 import Login from './Login'
@@ -11,7 +13,7 @@ import POS, { loadDraft, saveDraft, emptyTicket } from './POS'
 import { Receipts, Shifts } from './BackOffice'
 import ReceiveStock from './Receive'
 import mascot from './assets/mascot.png'
-import { can, canBackOffice, roleOf, userStores, storeName } from './model'
+import { can, canBackOffice, roleOf, userStores, storeName, lockMinutes } from './model'
 import { StoreCtx, StorePicker, loadDeviceStore, saveDeviceStore } from './store'
 import { ClockInOut } from './TimeClock'
 import { LabelsPage } from './Labels'
@@ -24,7 +26,7 @@ import { addCredit, balanceOf, logAudit } from './retail'
 import { lineCost, stockForLine, levelsOf, addVoucherTx, lowStockAlert, notify } from './extras'
 import { PriceCheck } from './PosExtras'
 import { withLog, withLogs } from './TicketLog'
-import { refundableLeft, pointsForRefund, applyRefundPoints, addRefunded } from './refunds'
+import { refundableLeft, pointsForRefund, applyRefundPoints, addRefunded, returnCredit } from './refunds'
 import { SellVoucher } from './Vouchers'
 import { Modal } from './ui'
 import { useDeviceHeartbeat, wasRemoved, RemovedScreen } from './Setup'
@@ -58,7 +60,7 @@ export default function PosApp() {
   useDeviceHeartbeat(db, setDb, cloud, 'pos', storeId)
   // lock the POS after a few idle minutes (never in the middle of a payment)
   useEffect(() => {
-    const min = Number(db?.settings.autoLockMin) || 0
+    const min = lockMinutes(db?.settings)
     if (!user || !min) return
     let last = Date.now()
     const bump = () => { last = Date.now() }
@@ -70,11 +72,14 @@ export default function PosApp() {
 
   const completeSale = useCallback(({ ticket, calc, payments, rounding, change, pointsEarned }) => {
     const lines = calc.lines.map((l) => ({ ...l, cost: lineCost(db, l) }))
+    // H2: only the points this bill actually used are taken from the customer
+    const pv = Number(db.settings.pointValue) || 0.01
+    const ptsUsed = Math.min(ticket.pointsRedeemedPts || 0, Math.ceil((calc.pointsUsed || 0) / pv - 1e-9))
     const level = levelsOf(db).find((x) => x.id === ticket.priceLevelId)
     const receipt = buildReceipt({
       no: db.settings.nextReceiptNo, date: Date.now(), lines, calc, discountIds: ticket.discountIds,
       customerId: ticket.customerId, employeeId: user.id, payments, rounding, change, pointsEarned,
-      pointsRedeemed: ticket.pointsRedeemedPts || 0, ticketName: ticket.name, shiftId: currentShift?.id, storeId,
+      pointsRedeemed: ptsUsed, ticketName: ticket.name, shiftId: currentShift?.id, storeId,
       extra: { ...(ticket.ageOk ? { ageChecked: true } : {}), ...(level ? { priceLevel: level.name } : {}), ...(lines.some((l) => l.qty < 0) ? { exchange: true } : {}),
         // ticket history (staff only): who started it, added items, took payment
         log: [...(ticket.log || []), { at: Date.now(), by: user.id, type: 'pay', total: r2(calc.total + (rounding || 0)), payments: payments.map((p) => ({ type: p.type, amount: p.amount })) }] },
@@ -86,7 +91,7 @@ export default function PosApp() {
     setDb((d) => {
       // receipt number taken from the freshest copy (back office may have issued refunds)
       if (cloud.cfg?.orgId) receipt.no = nextDeviceNo('receipt')
-      else { receipt.no = String(d.settings.nextReceiptNo).padStart(5, '0'); d.settings.nextReceiptNo++ }
+      else receipt.no = takeReceiptNo(d)
       for (const l of lines) touched.push(...stockForLine(d, l, storeId, { date: receipt.date, note: '#' + receipt.no, by: user.id }))
       // items brought back from an earlier receipt (exchange)
       const backBy = {}
@@ -94,7 +99,7 @@ export default function PosApp() {
         if (!l.returnOf) continue
         const o = d.receipts.find((r) => r.id === l.returnOf.receiptId)
         const ol = o?.lines[l.returnOf.idx]
-        if (ol) { ol.refundedQty = r2((ol.refundedQty || 0) + Math.abs(l.qty)); o.refunded = o.lines.every((x) => x.qty < 0 || (x.refundedQty || 0) >= x.qty) }
+        if (ol) { ol.refundedNet = r2((ol.refundedNet ?? (ol.net ?? ol.gross) * (ol.refundedQty || 0) / ol.qty) + Math.abs(l.price * l.qty)); ol.refundedQty = r2((ol.refundedQty || 0) + Math.abs(l.qty)); o.refunded = o.lines.every((x) => x.qty < 0 || (x.refundedQty || 0) >= x.qty) }
         if (o) backBy[o.id] = r2((backBy[o.id] || 0) + Math.abs(l.net))
       }
       // the returned value counts against what the customer paid on that receipt; its points are taken back
@@ -109,7 +114,7 @@ export default function PosApp() {
       if (noRec.length) logAudit(d, { type: 'return_no_receipt', storeId, employeeId: user.id, detail: `#${receipt.no}: ` + noRec.map((l) => `${Math.abs(l.qty)} × ${l.name}`).join(', ') + (ticket.returnReason ? ` — ${ticket.returnReason}` : '') + (ticket.returnApprovedBy && ticket.returnApprovedBy !== user.id ? ` (approved by ${d.employees.find((e) => e.id === ticket.returnApprovedBy)?.name || '?'})` : ''), amount: r2(noRec.reduce((a, l) => a + l.net, 0)) })
       if (ticket.customerId) {
         const c = d.customers.find((x) => x.id === ticket.customerId)
-        if (c) { c.points = Math.max(0, c.points - (ticket.pointsRedeemedPts || 0) + pointsEarned); c.visits++; c.spent = r2(c.spent + receipt.total); c.lastVisit = receipt.date }
+        if (c) { c.points = Math.max(0, c.points - ptsUsed + pointsEarned); c.visits++; c.spent = r2(c.spent + receipt.total); c.lastVisit = receipt.date }
       }
       // credit (hutang) / prepaid part of the payment goes on the customer's account
       const owed = r2(payments.filter((p) => p.type === CREDIT).reduce((a, p) => a + p.amount, 0))
@@ -131,7 +136,7 @@ export default function PosApp() {
   // exchange: returned items go into the sales ticket as RETURN lines
   const startExchange = (rec, qtys) => {
     const lines = rec.lines.map((l, idx) => ({ l, idx, q: Number(qtys[idx]) || 0 })).filter((x) => x.q > 0 && x.l.qty > 0).map(({ l, idx, q }) => ({
-      key: uid(), itemId: l.itemId, name: l.name, price: r2((l.net ?? l.gross) / l.qty), qty: -q, discountIds: [], taxIds: [], cost: l.cost, noPromo: true,
+      key: uid(), itemId: l.itemId, name: l.name, price: r2(returnCredit(db, l, q) / q), qty: -q, discountIds: [], taxIds: [], cost: l.cost, noPromo: true,
       returnOf: { receiptId: rec.id, idx, no: rec.no }, maxQty: r2(l.qty - (l.refundedQty || 0)),
       ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}),
     }))
@@ -181,7 +186,7 @@ export default function PosApp() {
           {can(db, user, 'pos.shift') && <Shifts db={db} setDb={setDb} user={user} isManager={isManager} posMode training={training} />}
         </main>
       </div>
-      <ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost />
+      <ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost /><UpdateBanner />
     </StoreCtx.Provider>
   )
 
@@ -189,7 +194,7 @@ export default function PosApp() {
   const nav = [['pos', 'Sales', ShoppingBasket], ['receipts', 'Receipts', ReceiptText], ['pricecheck', 'Price check', ScanSearch], ['shift', 'Shift', Clock, 'pos.shift'], ['receive', 'Receive stock', ScanLine, 'pos.receiveStock'], ['labels', 'Price tags', Tags, 'pos.labels'], ['voids', 'Void log', ShieldAlert, 'pos.viewAllReceipts'], ['device', 'Printer & display', Printer]]
     .filter((n) => !n[3] || can(db, user, n[3]))
   const title = nav.find((n) => n[0] === view)?.[1]
-  const props = { db, setDb, user, isManager, posMode: true }
+  const props = { db, setDb, user, isManager, posMode: true, cloud }
   return (
     <StoreCtx.Provider value={{ storeId, setStoreId }}>
     <div className="app">
@@ -243,7 +248,8 @@ export default function PosApp() {
               }}><Store size={22} />Change shop</button>}
               {!cloud.cfg?.orgId && <button onClick={async () => { setDrawer(false); const by = await askManagerPin({ db, title: 'Connect to cloud', need: (e) => roleOf(db, e).fixed, why: 'Owner only.' }); if (by) setCloudOpen(true) }}><Cloud size={22} />Connect to cloud</button>}
             </nav>
-            <div className="muted small" style={{ padding: 16 }}>Sini Mart POS · {cloud.cfg?.orgId ? 'synced with the cloud' : 'data saved on this device'}</div>
+            <div className="muted small" style={{ padding: '16px 16px 4px' }}>Sini Mart POS · {cloud.cfg?.orgId ? 'synced with the cloud' : 'data saved on this device'}</div>
+            <div className="muted small drawer-ver">Build: {versionText()}</div>
           </aside>
         </>
       )}
@@ -255,7 +261,7 @@ export default function PosApp() {
       }} />}
       {voucher && <SellVoucher db={db} setDb={setDb} user={user} storeId={storeId} training={training} onClose={() => setVoucher(false)} />}
       {cloudModal}
-      <ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost />
+      <ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost /><UpdateBanner />
     </div>
     </StoreCtx.Provider>
   )

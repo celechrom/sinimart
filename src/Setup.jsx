@@ -1,5 +1,6 @@
 // Setup screens: go live with real data, devices, DuitNow QR, price levels,
 // owner alerts (Telegram) and POS options.
+import { lockMinutes } from './model'
 import { useEffect, useState } from 'react'
 import { Rocket, Trash2, MonitorSmartphone, Plus, Send, QrCode, Upload, CheckCircle2, AlertTriangle, LogOut, Tag, Bell, Copy, Link } from 'lucide-react'
 import jsQR from 'jsqr'
@@ -69,7 +70,7 @@ export function GoLive({ db, setDb, user }) {
         </Field>
         <h4>Remove demo data</h4>
         <label className="check"><input type="checkbox" checked disabled />Sales, shifts, stock history, purchase orders, credit and vouchers (always)</label>
-        <label className="check"><input type="checkbox" checked={o.items} onChange={(e) => setO({ ...o, items: e.target.checked })} />Demo items and categories ({db.items.length} items) — untick to keep the items with stock set to 0</label>
+        <label className="check"><input type="checkbox" checked={o.items} onChange={(e) => setO({ ...o, items: e.target.checked })} />Demo items and categories ({db.items.length} item{db.items.length === 1 ? '' : 's'}) — untick to keep the items with stock set to 0</label>
         <label className="check"><input type="checkbox" checked={o.people} onChange={(e) => setO({ ...o, people: e.target.checked })} />Demo customers, suppliers, discounts and promotions</label>
         <label className="check"><input type="checkbox" checked={o.staff} onChange={(e) => setO({ ...o, staff: e.target.checked })} />Demo staff (Manager 2222, Cashier 1111) — owners stay</label>
         <h4 style={{ marginTop: 14 }}>Your owner login</h4>
@@ -361,8 +362,8 @@ export function PosOptionsCard({ db, setDb }) {
     <div className="card card-pad">
       <h4>POS options</h4>
       <div className="grid2">
-        <Field label="Lock the POS after no use for"><select className="input" value={s.autoLockMin || 0} onChange={(e) => set('autoLockMin', Number(e.target.value))}>{[[1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [0, 'Never (not recommended)']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-        <Field label="Receipt language"><select className="input" value={s.receiptLang || 'en'} onChange={(e) => set('receiptLang', e.target.value)}><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></Field>
+        <Field label="Lock the POS after no use for"><select className="input" aria-label="Auto-lock" value={lockMinutes(s)} onChange={(e) => { const v = Number(e.target.value); set('autoLockMin', v); set('autoLockNeverOk', v === 0) }}>{[[1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [0, 'Never (not recommended)']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+        <Field label="Receipt language"><select className="input" aria-label="Receipt language" value={s.receiptLang || ''} onChange={(e) => set('receiptLang', e.target.value)}><option value="">Same as the till's screen language</option><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></Field>
         <Field label={`Returns without a receipt need a manager above (${s.currency})`}><select className="input" value={s.returnPinAbove ?? 50} onChange={(e) => set('returnPinAbove', Number(e.target.value))}>{[0, 20, 50, 100, 200, 500].map((v) => <option key={v} value={v}>{v ? `${s.currency} ${v}` : 'Always'}</option>)}</select></Field>
         <Field label="Gift vouchers valid for"><select className="input" value={s.voucherMonths ?? 12} onChange={(e) => set('voucherMonths', Number(e.target.value))}>{[[3, '3 months'], [6, '6 months'], [12, '12 months'], [24, '24 months'], [0, 'No expiry']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
       </div>

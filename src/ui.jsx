@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { money, fmtDT } from './lib'
 import mascot from './assets/mascot.png'
-import { tr } from './i18n'
+import { tr, getLang } from './i18n'
 import { clip } from './valid'
 
 // Escape closes only the top dialog (one press = one dialog, D10).
@@ -90,7 +90,7 @@ export function ToastHost() {
 
 export function ReceiptPaper({ receipt, db }) {
   const s = db.settings
-  const t = (k) => tr(k, s.receiptLang || 'en')
+  const t = (k) => tr(k, s.receiptLang || getLang())
   const emp = db.employees.find((e) => e.id === receipt.employeeId)
   const cust = db.customers.find((c) => c.id === receipt.customerId)
   const shop = db.stores?.find((x) => x.id === receipt.storeId)

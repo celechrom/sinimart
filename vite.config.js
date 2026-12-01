@@ -10,8 +10,11 @@ const build = { channel: process.env.SINIMART_CHANNEL || 'preview', version: pkg
 // Two separate apps from one codebase:
 //   vite build --mode pos         -> dist/pos.html
 //   vite build --mode backoffice  -> dist/backoffice.html
+// version.json next to the apps: an open till compares it with its own build and offers "Update ready"
+const versionFile = { name: 'sm-version', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(build) }) } }
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), viteSingleFile({ removeViteModuleLoader: true })],
+  plugins: [react(), viteSingleFile({ removeViteModuleLoader: true }), versionFile],
   // practice data only in test builds: SINIMART_DEMO=1 (npm run build:demo)
   define: { __SM_DEMO__: JSON.stringify(process.env.SINIMART_DEMO === '1'), __SM_BUILD__: JSON.stringify(build) },
   build: {

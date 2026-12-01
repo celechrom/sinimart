@@ -80,6 +80,14 @@ export function ManagerPinHost() {
   )
 }
 
+// ---------- big money: above the shop's limit a manager or the owner must approve ----------
+export const bigLimit = (db) => Number(db.settings.bigMoneyLimit) > 0 ? Number(db.settings.bigMoneyLimit) : 500
+// → the person who approves (the user themselves when they are a manager), or null when cancelled
+export async function bigMoneyOk(db, user, amount, what) {
+  if (Math.abs(amount) <= bigLimit(db) || isManagerUser(db, user)) return user
+  return askManagerPin({ db, title: 'Manager approval', why: `${what} is more than the RM ${bigLimit(db)} limit — a manager or the owner approves it.` })
+}
+
 // ---------- askReason({ title, why, options }) → text or null ----------
 const RBus = { set: null }
 export function askReason(opts) { return new Promise((resolve) => { if (!RBus.set) return resolve(null); RBus.set({ ...opts, resolve }) }) }

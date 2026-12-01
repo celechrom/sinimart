@@ -8,6 +8,7 @@ import { useStore } from './store'
 import { normText } from './ocr/parse'
 import { recordPrice, costAlert, addBatch, unitsOf, fmtQty, findCode, lowLevel } from './retail'
 import { soldQty } from './extras'
+import { bigMoneyOk } from './ManagerPin'
 
 const PO_STATUS = { draft: ['Draft', 'badge gray'], ordered: ['Ordered', 'badge'], partial: ['Partly received', 'badge amber'], received: ['Received', 'badge green'], closed: ['Closed', 'badge gray'] }
 const pad = (n) => String(n).padStart(4, '0')
@@ -128,6 +129,11 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
     setP((x) => ({ ...x, lines: [...x.lines, ...pick.map(({ i, n }) => { const u = [...(i.units || [])].sort((a, b) => b.qty - a.qty)[0]; return u ? { itemId: i.id, qty: Math.max(1, Math.ceil(n / u.qty)), unitId: u.id, unitQty: u.qty, cost: u.cost ?? r2(i.cost * u.qty), received: 0 } : { itemId: i.id, qty: n, unitId: 'base', unitQty: 1, cost: i.cost, received: 0 } })] }))
     toast(`Added ${pick.length} item${pick.length > 1 ? 's' : ''}`)
   }
+  // Low: say why the buttons are grey; quantities above 0 and costs 0 or more
+  const lineErr = (l) => { const qn = Number(l.qty), c = Number(l.cost); return l.qty === '' || !isFinite(qn) || qn <= 0 ? 'Quantity above 0' : l.cost !== '' && l.cost != null && (!isFinite(c) || c < 0) ? "Cost can't be negative" : '' }
+  const extraErr = (p.extra || []).some((x) => x.amount !== '' && (!isFinite(Number(x.amount)) || Number(x.amount) < 0))
+  const poWhy = !p.lines.length ? 'Add at least one item' : p.lines.some(lineErr) ? 'Fix the line marked in red' : extraErr ? "Additional costs can't be negative" : ''
+  const orderWhy = poWhy || (!p.supplier.trim() ? 'Type the supplier' : '')
   const sub = poSubtotal(p), extra = poExtra(p)
   const share = async () => { const t = poText(db, p); try { await navigator.clipboard.writeText(t); toast('Order copied — paste it into WhatsApp or email') } catch { toast('Copy not allowed here') } }
   return (
@@ -162,10 +168,10 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
             <thead><tr><th>Item</th><th className="num">In stock</th><th className="num">Incoming</th><th className="num">Qty</th>{p.status !== 'draft' && <th className="num">Received</th>}<th className="num">Purchase cost</th><th className="num">Amount</th><th /></tr></thead>
             <tbody>{p.lines.map((l, k) => { const it = db.items.find((i) => i.id === l.itemId); return (
               <tr key={l.itemId}><td>{it?.name || '—'}<div className="small muted">{it?.sku}</div></td><td className="num">{fmtQty(it, stockOf(it, p.storeId))}</td><td className="num">{incomingOf(db, l.itemId, p.storeId)}</td>
-                <td className="num">{locked ? `${l.qty} ${l.unitId && l.unitId !== 'base' ? unitsOf(it).find((u) => u.id === l.unitId)?.name || '' : ''}` : <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}><input className="input rv-n" type="number" step="any" value={l.qty} onChange={(e) => upd(k, { qty: e.target.value })} />
+                <td className="num">{locked ? `${l.qty} ${l.unitId && l.unitId !== 'base' ? unitsOf(it).find((u) => u.id === l.unitId)?.name || '' : ''}` : <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}><input className="input rv-n" type="number" min="0" step="any" aria-label="Quantity" aria-invalid={!!lineErr(l)} style={lineErr(l) ? { borderColor: 'var(--danger)' } : null} value={l.qty} onChange={(e) => upd(k, { qty: e.target.value })} />
                   {(it?.units || []).length > 0 && <select className="input" style={{ width: 'auto', padding: 6 }} value={l.unitId || 'base'} onChange={(e) => setUnit(k, e.target.value)}>{unitsOf(it).map((u) => <option key={u.id} value={u.id}>{u.name}{u.qty > 1 ? ' ' + u.qty : ''}</option>)}</select>}</div>}</td>
                 {p.status !== 'draft' && <td className="num">{l.received || 0}</td>}
-                <td className="num">{locked ? m(l.cost) : <input className="input rv-n" type="number" step="0.01" value={l.cost} onChange={(e) => upd(k, { cost: e.target.value })} />}</td>
+                <td className="num">{locked ? m(l.cost) : <><input className="input rv-n" type="number" min="0" step="0.01" aria-label="Cost" value={l.cost} onChange={(e) => upd(k, { cost: e.target.value })} />{lineErr(l) && <div className="field-err">{lineErr(l)}</div>}</>}</td>
                 <td className="num">{m((Number(l.qty) || 0) * (Number(l.cost) || 0))}</td>
                 <td>{!locked && <button className="iconbtn" aria-label="Remove" onClick={() => setP({ ...p, lines: p.lines.filter((_, j) => j !== k) })}><Trash2 size={16} /></button>}</td></tr>) })}
               {!p.lines.length && <tr><td colSpan={8} className="muted">Add items, or use Auto-fill to order everything that is running low</td></tr>}</tbody>
@@ -196,8 +202,9 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
         {p.lines.length > 0 && <button className="btn" onClick={share}><Copy size={16} />Copy for WhatsApp</button>}
         {p.lines.length > 0 && <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(poText(db, p))}`} target="_blank" rel="noopener"><Send size={16} />WhatsApp</a>}
         {p.status === 'draft' ? <>
-          <button className="btn" disabled={!p.lines.length} onClick={() => onSave(p, 'draft')}>Save draft</button>
-          <button className="btn primary" disabled={!p.lines.length || !p.supplier.trim()} onClick={() => onSave(p, 'ordered')}>CREATE ORDER</button>
+          {orderWhy && <span className="why">{orderWhy}</span>}
+          <button className="btn" disabled={!!poWhy} onClick={() => onSave(p, 'draft')}>Save draft</button>
+          <button className="btn primary" disabled={!!orderWhy} onClick={() => onSave(p, 'ordered')}>CREATE ORDER</button>
         </> : ['ordered', 'partial'].includes(p.status) ? <>
           <button className="btn" onClick={() => onSave(p, p.status)}>Save</button>
           <button className="btn primary" onClick={onReceive}><PackageCheck size={18} />RECEIVE</button>
@@ -223,7 +230,7 @@ function ReceivePO({ db, po, onClose, onSave }) {
 }
 
 // ---------------- Transfers between shops ----------------
-const TO_STATUS = { in_transit: ['In transit', 'badge amber'], received: ['Received', 'badge green'] }
+const TO_STATUS = { in_transit: ['In transit', 'badge amber'], received: ['Received', 'badge green'], cancelled: ['Cancelled', 'badge'] }
 export function Transfers({ db, setDb, user }) {
   const { storeId } = useStore()
   const [edit, setEdit] = useState(null)
@@ -233,16 +240,29 @@ export function Transfers({ db, setDb, user }) {
     setDb((d) => {
       const no = 'TO-' + pad(d.counters.to++), now = Date.now()
       const lines = t.lines.filter((l) => Number(l.qty) > 0).map((l) => ({ itemId: l.itemId, qty: r2(Number(l.qty)), received: 0 }))
+      if (!lines.length) return d
       for (const l of lines) { const it = d.items.find((i) => i.id === l.itemId); addStock(it, t.from, -l.qty); d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: t.from, qty: -l.qty, reason: 'Transfer out', note: `${no} → ${storeName(d, t.to)}`, by: user.id }) }
       d.transfers.push({ id: uid('to_'), no, from: t.from, to: t.to, note: t.note, lines, status: 'in_transit', createdAt: now, createdBy: user.id })
       return d
     })
     setEdit(null); toast('Transfer sent — stock is on its way')
   }
+  // a transfer still in transit can be cancelled: the stock goes back to the shop it came from
+  const cancel = async (t) => {
+    if (!(await askConfirm(<><b>Cancel {t.no}?</b><p>{t.lines.length ? `${r2(t.lines.reduce((a, l) => a + l.qty, 0))} units go back to ${storeName(db, t.from)}.` : 'It has no items.'}</p></>, { ok: 'CANCEL TRANSFER', cancel: 'Keep it' }))) return
+    setDb((d) => {
+      const x = d.transfers.find((y) => y.id === t.id), now = Date.now(); if (!x || x.status !== 'in_transit') return d
+      if (!x.lines.length) { d.transfers = d.transfers.filter((y) => y !== x); return d } // an empty transfer is simply deleted
+      for (const l of x.lines) { const it = d.items.find((i) => i.id === l.itemId); if (it) addStock(it, x.from, l.qty); d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: x.from, qty: l.qty, reason: 'Transfer cancelled', note: x.no, by: user.id }) }
+      x.status = 'cancelled'; x.cancelledAt = now; x.cancelledBy = user.id
+      return d
+    })
+    toast(t.lines.length ? `${t.no} cancelled — stock is back at ${storeName(db, t.from)}` : `${t.no} deleted`)
+  }
   const receive = (t, q) => {
     setDb((d) => {
       const x = d.transfers.find((y) => y.id === t.id), now = Date.now()
-      for (const l of x.lines) { const n = r2(Number(q[l.itemId]) || 0); if (!n) continue; const it = d.items.find((i) => i.id === l.itemId); addStock(it, x.to, n); l.received = n
+      for (const l of x.lines) { const n = Math.min(l.qty, Math.max(0, r2(Number(q[l.itemId]) || 0))); if (!n) continue; const it = d.items.find((i) => i.id === l.itemId); addStock(it, x.to, n); l.received = n
         d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: x.to, qty: n, reason: 'Transfer in', note: `${x.no} ← ${storeName(d, x.from)}`, by: user.id })
         const short = r2(l.qty - n); if (short > 0) d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: x.to, qty: 0, reason: 'Transfer short', note: `${x.no}: ${short} missing`, by: user.id }) }
       x.status = 'received'; x.receivedAt = now; x.receivedBy = user.id
@@ -255,22 +275,29 @@ export function Transfers({ db, setDb, user }) {
       <div className="toolbar"><button className="btn primary" onClick={() => setEdit({ from: storeId === ALL ? db.stores[0].id : storeId, to: db.stores.find((x) => x.id !== (storeId === ALL ? db.stores[0].id : storeId))?.id, note: '', lines: [] })}><Plus size={16} />NEW TRANSFER</button></div>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Transfer</th><th>Date</th><th>From → To</th><th className="num">Items</th><th>Status</th><th /></tr></thead>
         <tbody>{list.map((t) => <tr key={t.id}><td><b style={{ fontWeight: 600 }}>{t.no}</b></td><td>{fmtDT(t.createdAt)}</td><td>{storeName(db, t.from)} <ArrowRight size={12} /> {storeName(db, t.to)}</td><td className="num">{r2(t.lines.reduce((a, l) => a + l.qty, 0))}</td>
-          <td><span className={TO_STATUS[t.status][1]}>{TO_STATUS[t.status][0]}</span></td><td className="right">{t.status === 'in_transit' && <button className="btn sm" onClick={() => setRecv(t)}><PackageCheck size={14} />Receive</button>}</td></tr>)}
+          <td><span className={TO_STATUS[t.status][1]}>{TO_STATUS[t.status][0]}</span></td><td className="right">{t.status === 'in_transit' && <><button className="btn sm" onClick={() => setRecv(t)}><PackageCheck size={14} />Receive</button> <button className="btn sm ghost" onClick={() => cancel(t)}>{t.lines.length ? 'Cancel' : 'Delete'}</button></>}</td></tr>)}
           {!list.length && <tr><td colSpan={6} className="muted">No transfers yet</td></tr>}</tbody></table></div>
-      {edit && <TransferEditor db={db} t={edit} onClose={() => setEdit(null)} onSend={send} />}
+      {edit && <TransferEditor db={db} user={user} t={edit} onClose={() => setEdit(null)} onSend={send} />}
       {recv && <ReceiveTransfer db={db} t={recv} onClose={() => setRecv(null)} onSave={(q) => receive(recv, q)} />}
     </>
   )
 }
-function TransferEditor({ db, t: init, onClose, onSend }) {
+function TransferEditor({ db, user, t: init, onClose, onSend }) {
   const [t, setT] = useState(init)
   const [q, setQ] = useState('')
   const items = db.items.filter((i) => i.trackStock && !i.hasVariants)
   const matches = q ? items.filter((i) => (i.name + ' ' + i.sku + ' ' + i.barcode).toLowerCase().includes(q.toLowerCase()) && !t.lines.some((l) => l.itemId === i.id)).sort(matchOrder(q)).slice(0, 8) : []
   const add = (i) => { setT({ ...t, lines: [...t.lines, { itemId: i.id, qty: 1 }] }); setQ('') }
-  const over = t.lines.some((l) => Number(l.qty) > stockOf(db.items.find((i) => i.id === l.itemId), t.from))
+  // H4: whole numbers for pieces, at least 1, never more than the source shop has
+  const lineErr = (l) => { const it = db.items.find((i) => i.id === l.itemId); const n = Number(l.qty); const src = stockOf(it, t.from)
+    return l.qty === '' || isNaN(n) ? 'Type a quantity' : n <= 0 ? 'At least 1' : it?.soldBy !== 'weight' && !Number.isInteger(n) ? 'Whole number' : n > src ? `Only ${src} at ${storeName(db, t.from)}` : '' }
+  const errs = t.lines.map(lineErr)
+  const why = t.from === t.to ? 'Choose two different shops' : !t.lines.length ? 'Add at least one item' : errs.find(Boolean) ? 'Fix the quantities marked in red' : ''
+  const units = r2(t.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0))
+  const value = r2(t.lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(db.items.find((i) => i.id === l.itemId)?.cost) || 0), 0))
+  const sendNow = async () => { if (why) return; if (await askConfirm(<><b>Send {units} unit{units === 1 ? '' : 's'} ({t.lines.length} item{t.lines.length === 1 ? '' : 's'}, cost {money(value, db.settings)})?</b><p>From {storeName(db, t.from)} to {storeName(db, t.to)}. The stock leaves {storeName(db, t.from)} now.</p></>, { ok: 'SEND' }) && (await bigMoneyOk(db, user, value, `Sending stock worth ${money(value, db.settings)}`))) onSend(t) }
   return (
-    <Modal wide title="New transfer" onClose={onClose} footer={<button className="btn primary" disabled={!t.lines.length || t.from === t.to} onClick={() => onSend(t)}><Truck size={16} />SEND</button>}>
+    <Modal wide title="New transfer" onClose={onClose} footer={<>{why && <span className="why">{why}</span>}<button className="btn primary" disabled={!!why} onClick={sendNow}><Truck size={16} />SEND</button></>}>
       <div className="grid2">
         <Field label="From shop"><select className="input" value={t.from} onChange={(e) => setT({ ...t, from: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
         <Field label="To shop"><select className="input" value={t.to} onChange={(e) => setT({ ...t, to: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
@@ -280,23 +307,24 @@ function TransferEditor({ db, t: init, onClose, onSend }) {
       <table className="tbl"><thead><tr><th>Item</th><th className="num">At source</th><th className="num">At destination</th><th className="num">Send</th><th /></tr></thead>
         <tbody>{t.lines.map((l, k) => { const it = db.items.find((i) => i.id === l.itemId); const src = stockOf(it, t.from); return (
           <tr key={l.itemId}><td>{it?.name}</td><td className="num">{src}</td><td className="num">{stockOf(it, t.to)}</td>
-            <td className="num"><input className="input rv-n" type="number" step="any" value={l.qty} style={Number(l.qty) > src ? { borderColor: 'var(--danger)' } : null} onChange={(e) => setT({ ...t, lines: t.lines.map((x, j) => (j === k ? { ...x, qty: e.target.value } : x)) })} /></td>
+            <td className="num"><input className="input rv-n" type="number" min="1" step={it?.soldBy === 'weight' ? 'any' : 1} aria-label={'Send ' + (it?.name || '')} aria-invalid={!!errs[k]} value={l.qty} style={errs[k] ? { borderColor: 'var(--danger)' } : null} onChange={(e) => setT({ ...t, lines: t.lines.map((x, j) => (j === k ? { ...x, qty: e.target.value } : x)) })} />{errs[k] && <div className="field-err">{errs[k]}</div>}</td>
             <td><button className="iconbtn" aria-label="Remove" onClick={() => setT({ ...t, lines: t.lines.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}
           {!t.lines.length && <tr><td colSpan={5} className="muted">No items added</td></tr>}</tbody></table>
       {t.from === t.to && <div className="rv-warn red">Choose two different shops.</div>}
-      {over && <div className="rv-warn">Some quantities are more than the source shop has in stock.</div>}
       <Field label="Note"><input className="input" value={t.note} onChange={(e) => setT({ ...t, note: e.target.value })} /></Field>
     </Modal>
   )
 }
 function ReceiveTransfer({ db, t, onClose, onSave }) {
   const [q, setQ] = useState(() => Object.fromEntries(t.lines.map((l) => [l.itemId, l.qty])))
+  const err = (l) => { const v = q[l.itemId], n = Number(v); return v === '' || isNaN(n) ? 'Type a number' : n < 0 ? "Can't be below 0" : n > l.qty ? `At most ${l.qty} (what was sent)` : db.items.find((i) => i.id === l.itemId)?.soldBy !== 'weight' && !Number.isInteger(n) ? 'Whole number' : '' }
+  const why = t.lines.map(err).find(Boolean) ? 'Fix the quantities marked in red' : ''
   return (
-    <Modal title={`Receive ${t.no} at ${storeName(db, t.to)}`} onClose={onClose} footer={<button className="btn primary" onClick={() => onSave(q)}><PackageCheck size={16} />RECEIVE</button>}>
+    <Modal title={`Receive ${t.no} at ${storeName(db, t.to)}`} onClose={onClose} footer={<>{why && <span className="why">{why}</span>}<button className="btn primary" disabled={!!why} onClick={() => onSave(q)}><PackageCheck size={16} />RECEIVE</button></>}>
       <div className="muted small" style={{ marginBottom: 8 }}>Change a quantity if less arrived than was sent.</div>
       <table className="tbl"><thead><tr><th>Item</th><th className="num">Sent</th><th className="num">Arrived</th></tr></thead>
         <tbody>{t.lines.map((l) => <tr key={l.itemId}><td>{db.items.find((i) => i.id === l.itemId)?.name}</td><td className="num">{l.qty}</td>
-          <td className="num"><input className="input rv-n" type="number" step="any" min="0" max={l.qty} value={q[l.itemId]} onChange={(e) => setQ({ ...q, [l.itemId]: e.target.value })} /></td></tr>)}</tbody></table>
+          <td className="num"><input className="input rv-n" type="number" step="any" min="0" max={l.qty} aria-label="Arrived" aria-invalid={!!err(l)} value={q[l.itemId]} onChange={(e) => setQ({ ...q, [l.itemId]: e.target.value })} />{err(l) && <div className="field-err">{err(l)}</div>}</td></tr>)}</tbody></table>
     </Modal>
   )
 }

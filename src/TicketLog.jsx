@@ -84,21 +84,27 @@ export function CreditHistory({ db, customerId, limit = 60 }) {
   const m = (n) => money(n, db.settings)
   const [open, setOpen] = useState(null)
   const name = (id) => db.employees.find((x) => x.id === id)?.name || '—'
-  const tx = (db.creditTx || []).filter((t) => t.customerId === customerId).sort((a, b) => b.at - a.at).slice(0, limit)
+  const all = (db.creditTx || []).filter((t) => t.customerId === customerId).sort((a, b) => a.at - b.at)
+  // balance after each entry: plus = the customer owes, minus = prepaid money left
+  const after = {}; let run = 0
+  for (const t of all) { run = Math.round((run + (t.type === 'payment' ? -t.amount : t.amount)) * 100) / 100; after[t.id] = run }
+  const balText = (b) => (b > 0 ? `owes ${m(b)}` : b < 0 ? `prepaid ${m(-b)}` : 'settled')
+  const tx = [...all].reverse().slice(0, limit)
   if (!tx.length) return <div className="muted small">No credit or prepaid history yet</div>
   return (
-    <table className="tbl"><thead><tr><th>Date</th><th>What</th><th className="hide-sm">Staff</th><th className="num">Amount</th></tr></thead>
+    <table className="tbl"><thead><tr><th>Date</th><th>What</th><th className="hide-sm">Staff</th><th className="num">Amount</th><th className="num">Balance after</th></tr></thead>
       <tbody>{tx.map((t) => {
         const r = t.receiptId ? db.receipts.find((x) => x.id === t.receiptId) : null
         const isOpen = open === t.id
         return [
           <tr key={t.id} className={r ? 'click' : ''} onClick={() => r && setOpen(isOpen ? null : t.id)}>
             <td className="small">{fmtDT(t.at)}</td>
-            <td className="small">{r && (isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />)} {t.type === 'payment' ? (t.note === 'Top up' ? 'Top up' : 'Payment') + (t.method ? ` (${t.method})` : '') : t.type === 'adjust' ? 'Adjustment' : t.amount < 0 ? `Refund #${t.receiptNo || ''}` : `Purchase #${t.receiptNo || ''}`}{r && <span className="muted"> · {r.lines.length} items</span>}</td>
+            <td className="small">{r && (isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />)} {t.type === 'payment' ? (t.amount < 0 ? 'Reversed' : t.note === 'Top up' ? 'Top up' : 'Payment') + (t.method ? ` (${t.method})` : '') + (t.reversed ? ' — reversed' : '') : t.type === 'adjust' ? 'Adjustment' : t.amount < 0 ? `Refund #${t.receiptNo || ''}` : `Purchase #${t.receiptNo || ''}`}{r && <span className="muted"> · {r.lines.length} item{r.lines.length === 1 ? '' : 's'}</span>}</td>
             <td className="hide-sm small">{name(t.employeeId)}</td>
-            <td className="num" style={{ color: t.type === 'payment' || t.amount < 0 ? 'var(--ok)' : undefined }}>{t.type === 'payment' ? '-' : ''}{m(Math.abs(t.amount))}</td>
+            <td className="num" style={{ color: (t.type === 'payment') === (t.amount > 0) ? 'var(--ok)' : undefined }}>{m(Math.abs(t.amount))}<div className="small muted">{t.type === 'payment' ? (t.amount > 0 ? 'paid in' : 'taken back') : t.amount < 0 ? 'off the bill' : t.type === 'adjust' ? 'added' : 'on account'}</div></td>
+            <td className="num small">{balText(after[t.id])}</td>
           </tr>,
-          isOpen && <tr key={t.id + 'h'}><td colSpan={4} style={{ background: 'var(--surface-2)' }}>
+          isOpen && <tr key={t.id + 'h'}><td colSpan={5} style={{ background: 'var(--surface-2)' }}>
             <div className="small" style={{ marginBottom: 6 }}>{r.lines.map((l) => `${l.name} × ${l.qty}`).join(' · ')}</div>
             <TicketHistory db={db} receipt={r} />
           </td></tr>,

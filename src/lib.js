@@ -110,15 +110,20 @@ export function calcTicket(ticket, db, ctx = {}) {
       taxBreak[t.id] = (taxBreak[t.id] || 0) + v
       if (t.inclusive) taxIncluded += v; else taxAdded += v
     }
-    return { ...l, net: r2(net), discountTotal: r2(l.gross - net) }
+    return { ...l, net: r2(net), discountTotal: r2(l.gross - r2(net)) }
   })
   remaining += returned
-  const discountTotal = r2(lines.reduce((s, l) => s + l.lineDiscount, 0) + ticketDisc)
-  const total = r2(remaining + taxAdded)
+  // M9: every figure is rounded once and adds up exactly: the lines' nets sum to the ticket,
+  // and subtotal − discounts = ticket (any leftover sen goes on the biggest line being bought)
+  const exact = r2(remaining)
+  const diff = r2(exact - out.reduce((s, l) => s + l.net, 0))
+  if (diff) { const big = out.filter((l) => l.qty > 0).sort((x, y) => y.net - x.net)[0] || out[0]; if (big) { big.net = r2(big.net + diff); big.discountTotal = r2(big.gross - big.net) } }
+  const discountTotal = r2(subtotal - exact)
+  const total = r2(exact + taxAdded)
   return {
     lines: out, subtotal, discountTotal, taxIncluded: r2(taxIncluded), taxAdded: r2(taxAdded),
     taxBreak: Object.entries(taxBreak).map(([id, v]) => ({ id, name: taxMap[id]?.name, rate: taxMap[id]?.rate, inclusive: taxMap[id]?.inclusive, amount: r2(v) })),
-    total, qty: lines.reduce((s, l) => s + l.qty, 0), promos: promo.used,
+    total, qty: lines.reduce((s, l) => s + l.qty, 0), promos: promo.used, pointsUsed: r2(pts),
   }
 }
 
@@ -204,6 +209,15 @@ export function seedDb() {
   return migrateMulti(db)
 }
 export const needsSetup = (db) => !db.employees.some((e) => e.pin || e.pinHash)
+
+// H1: the next local receipt number, read from the freshest data and never one that is already used
+export function takeReceiptNo(d) {
+  const used = new Set((d.receipts || []).map((r) => String(r.no)))
+  let n = Math.max(1, Math.floor(Number(d.settings.nextReceiptNo) || 1))
+  while (used.has(String(n).padStart(5, '0')) || used.has(String(n))) n++
+  d.settings.nextReceiptNo = n + 1
+  return String(n).padStart(5, '0')
+}
 
 export function buildReceipt({ no, date, lines, calc, discountIds, customerId, employeeId, payments, rounding, change, pointsEarned, pointsRedeemed, ticketName, shiftId, storeId, type = 'sale', refundOf = null, note = '', extra = {} }) {
   const costTotal = r2(lines.reduce((s, l) => s + (l.cost || 0) * l.qty, 0))

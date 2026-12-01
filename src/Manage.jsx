@@ -4,11 +4,13 @@ import { matchOrder } from './sorted'
 import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste, Sparkles } from 'lucide-react'
 import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, phoneMsg, emailOk } from './lib'
 import { Modal, Field, SwitchRow, toast, initials, askConfirm } from './ui'
-import { stockOf, setStock, addStock, priceOf, storeName, nameCase, can, ALL } from './model'
+import { stockOf, setStock, addStock, priceOf, storeName, nameCase, can, ALL, roleOf } from './model'
+import { askManagerPin, bigMoneyOk, bigLimit, askReason } from './ManagerPin'
 import { useStore } from './store'
 import { useImage, putImage, deleteImage, photoToDataUrl } from './images'
-import { recordPrice, queueTag, fmtQty, lowLevel, addBatch, findCode, baseUnit, isCash } from './retail'
-import { NAME_MAX, ITEM_NAME_MAX, uniqueName, sameName } from './valid'
+import { recordPrice, queueTag, fmtQty, lowLevel, addBatch, findCode, baseUnit, isCash, logAudit } from './retail'
+import { NAME_MAX, ITEM_NAME_MAX, TICKET_NAME_MAX, uniqueName, sameName, clip, RESERVED_PAY } from './valid'
+const RECEIPT_LINE_MAX = 120
 import { codesOf, parseCodes, bundleCost, levelsOf } from './extras'
 import { CloudSync } from './Cloud'
 import { hashPin, hasPin, pinInUse, WEAK_PINS } from './pins'
@@ -55,7 +57,7 @@ function PackSizes({ preview, onChange }) {
   const toCheck = groups.filter((g) => draft[g.handle]?.on !== false && /check|guess|teka|semak/i.test(g.note || '')).length
   return (
     <div className="pay-card packs">
-      <div className="row"><b className="grow">Pack sizes — {groups.length} items sold in more than one size</b><span className="small muted">{done} ready{toCheck ? <> · <b style={{ color: 'var(--warn)' }}>{toCheck} to check</b></> : null}</span></div>
+      <div className="row"><b className="grow">Pack sizes — {groups.length} item{groups.length === 1 ? '' : 's'} sold in more than one size</b><span className="small muted">{done} ready{toCheck ? <> · <b style={{ color: 'var(--warn)' }}>{toCheck} to check</b></> : null}</span></div>
       <div className="small muted" style={{ margin: '4px 0 8px' }}>Each becomes ONE item: every size is sold from the same stock. Choose the size the stock is counted in, then what each other size holds. Items you leave unfinished are imported as separate items, each with its own stock.</div>
       {groups.map((g) => {
         const a = draft[g.handle] || {}
@@ -254,7 +256,7 @@ export function Items({ db, setDb, user, cloud }) {
         </table>
         {moreRows}
       </div>
-      <div className="muted small">{rows.length} items · Import reads columns such as Name, Category, SKU, Barcode, Price, Cost, Stock (English or Malay headings, Loyverse exports too), plus "Stock: &lt;shop name&gt;" and "Price: &lt;shop name&gt;"</div>
+      <div className="muted small">{rows.length} item{rows.length === 1 ? '' : 's'} · Import reads columns such as Name, Category, SKU, Barcode, Price, Cost, Stock (English or Malay headings, Loyverse exports too), plus "Stock: &lt;shop name&gt;" and "Price: &lt;shop name&gt;"</div>
       {paste != null && <Modal wide title="Paste items from Excel or Google Sheets" onClose={() => setPaste(null)} footer={<button className="btn primary" disabled={!paste.trim()} onClick={() => { importRows(parseTable(paste)); setPaste(null) }}>CHECK & IMPORT</button>}>
         <div className="muted small" style={{ marginBottom: 8 }}>In Excel, select your item list <b>including the heading row</b> (e.g. Name, Barcode, Price, Cost, Category, Stock), copy, and paste here. Existing items are matched by barcode or SKU and updated. You see a check of every row before anything is saved.</div>
         <textarea className="input" rows={12} style={{ fontFamily: 'monospace', fontSize: 12 }} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'Name\tBarcode\tPrice\tCost\tCategory\tStock\nMILO 1KG\t9556001000059\t21.90\t17.20\tDRINKS\t24'} />
@@ -328,14 +330,34 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
     shopStock: Object.fromEntries(db.stores.map((x) => { const v = f.stockBy?.[x.id]; return [x.id, v === '' || v == null ? '' : isNaN(Number(v)) ? 'Not a number' : f.soldBy !== 'weight' && !Number.isInteger(Number(v)) ? 'Whole number (sold by the piece)' : ''] })),
     other: [...Object.values(f.levelPrices || {}), ...(f.units || []).flatMap((u) => [u.price, u.cost]), ...(vOn ? vars.flatMap((v) => [v.price, v.cost]) : [])].some(neg) ? 'Pack, variant and price-level prices can\'t be negative' : '',
   }
-  const priceErr = errs.price || errs.cost || Object.values(errs.shopPrice).find(Boolean) || Object.values(errs.shopStock).find(Boolean) || errs.other
+  // M4: pack sizes — 2 or more inside, each barcode belongs to one thing only
+  const ownCodes = [f.barcode, ...parseCodes(f.barcodesText || '')].filter(Boolean)
+  errs.packs = (f.units || []).map((u, k) => {
+    const q = Number(u.qty), code = String(u.barcode || '').trim()
+    if (!String(u.name || '').trim()) return 'Type the unit name, e.g. CARTON'
+    if (u.qty === '' || !(q >= 2)) return `At least 2 ${f.unitName || 'PCS'} inside`
+    if (f.soldBy !== 'weight' && !Number.isInteger(q)) return 'Whole number inside'
+    if (code && ownCodes.includes(code)) return 'Same barcode as the item itself'
+    if (code && (f.units || []).some((x, j) => j !== k && String(x.barcode || '').trim() === code)) return 'Two pack sizes have this barcode'
+    const other = code && findCode(db.items.filter((i) => i.id !== f.id && i.parentId !== f.id), code)
+    if (other) return `Barcode already used by ${other.item.name}${other.unit ? ' (' + other.unit.name + ')' : ''}`
+    return ''
+  })
+  const packWarn = (f.units || []).map((u) => {
+    const q = Number(u.qty) || 1, p = u.price === '' || u.price == null ? null : Number(u.price), unitP = Number(f.price) || 0, cost = u.cost !== '' && u.cost != null ? Number(u.cost) : (Number(f.cost) || 0) * q
+    if (p == null) return ''
+    if (unitP && p < unitP) return `${u.name || 'Pack'} ${money(p, db.settings)} is cheaper than one ${f.unitName || 'PCS'} (${money(unitP, db.settings)})`
+    if (cost && p < cost) return `${u.name || 'Pack'} ${money(p, db.settings)} is below its cost ${money(cost, db.settings)}`
+    return ''
+  })
+  const priceErr = errs.price || errs.cost || Object.values(errs.shopPrice).find(Boolean) || Object.values(errs.shopStock).find(Boolean) || errs.other || (errs.packs.find(Boolean) ? 'Pack sizes: ' + errs.packs.find(Boolean) : '')
   const itemWhy = !f.name.trim() ? 'Type the item name' : vOn && !vars.length ? 'Add at least one variant value' : priceErr ? 'Fix the field marked in red' + (errs.other ? ': ' + errs.other : '') : ''
   const valid = !itemWhy
   return (
     <Modal wide title={item.id ? 'Edit item' : 'Create item'} onClose={onClose} footer={<>
       {item.id && onDelete && <button className="btn danger" onClick={onDelete}><Trash2 size={16} />Delete</button>}
       <div style={{ flex: 1 }} />{itemWhy && <span className="why">{itemWhy}</span>}<button className="btn" onClick={onClose}>Cancel</button>
-      <button className="btn primary" disabled={!valid} onClick={() => { const { barcodesText, isBundle: _b, ...rest } = f; const bundle = bundleOn ? f.bundle.filter((c) => c.itemId && Number(c.qty) > 0).map((c) => ({ itemId: c.itemId, qty: Number(c.qty) })) : []; onSave({ ...rest, name: nameCase(db, f.name.trim()), options: vOn ? opts : [], barcodes: parseCodes(barcodesText).filter((c) => c !== f.barcode), bundle, ...(bundle.length ? { trackStock: false, cost: bundleCost(db, { bundle }) } : {}) }, vOn ? vars.map((v) => ({ ...v, variantName: nameCase(db, v.variantName) })) : null) }}>SAVE</button></>}>
+      <button className="btn primary" disabled={!valid} onClick={async () => { const pw = packWarn.filter(Boolean); if (pw.length && !(await askConfirm(<><b>Check the pack price{pw.length === 1 ? '' : 's'}</b>{pw.map((w) => <p key={w}>{w}.</p>)}<p>Save anyway?</p></>, { ok: 'SAVE ANYWAY' }))) return; const { barcodesText, isBundle: _b, ...rest } = f; const bundle = bundleOn ? f.bundle.filter((c) => c.itemId && Number(c.qty) > 0).map((c) => ({ itemId: c.itemId, qty: Number(c.qty) })) : []; onSave({ ...rest, name: nameCase(db, f.name.trim()), options: vOn ? opts : [], barcodes: parseCodes(barcodesText).filter((c) => c !== f.barcode), bundle, ...(bundle.length ? { trackStock: false, cost: bundleCost(db, { bundle }) } : {}) }, vOn ? vars.map((v) => ({ ...v, variantName: nameCase(db, v.variantName) })) : null) }}>SAVE</button></>}>
       <div className="row" style={{ alignItems: 'flex-start', gap: 18 }}>
         <div style={{ flex: 1 }}>
           <div className="grid2">
@@ -356,6 +378,9 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
       <SwitchRow label="Available for sale" hint="Hidden items don't show on the sales screen" checked={f.available !== false} onChange={(v) => setF({ ...f, available: v })} />
       {!bundleOn && <SwitchRow label="Track stock" checked={f.trackStock} onChange={(v) => setF({ ...f, trackStock: v })} />}
       <SwitchRow label="Age check (18+)" hint="The cashier must confirm the customer is 18 or older — cigarettes, vape, lighters" checked={!!f.ageCheck} onChange={(v) => setF({ ...f, ageCheck: v })} />
+      {db.taxes.length > 0 && <Field label="Taxes" hint="Ticked taxes are charged on this item">
+        <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>{db.taxes.map((t) => <label key={t.id} className="check"><input type="checkbox" checked={(f.taxIds || []).includes(t.id)} onChange={(e) => setF({ ...f, taxIds: e.target.checked ? [...(f.taxIds || []), t.id] : (f.taxIds || []).filter((x) => x !== t.id) })} />{t.name} {t.rate}%{t.inclusive ? ' (included)' : ''}</label>)}</div>
+      </Field>}
       {!vOn && allowVariants && <SwitchRow label="Bundle / hamper" hint="Made of other items — selling one takes each item inside out of stock" checked={bundleOn} onChange={(v) => setF({ ...f, isBundle: v, bundle: v ? (f.bundle.length ? f.bundle : []) : [], trackStock: v ? false : f.trackStock })} />}
       {allowVariants && !bundleOn && <SwitchRow label="This item has variants" hint="Different sizes, flavours or colours — each with its own price, barcode and stock" checked={vOn} onChange={(v) => { setVOn(v); if (v) syncVariants(opts) }} />}
 
@@ -399,7 +424,7 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
           {f.units.length > 0 && <table className="tbl"><thead><tr><th>Unit</th><th className="num">{f.unitName} inside</th><th className="num">Selling price</th>{showCost && <th className="num">Purchase cost</th>}<th>Barcode</th><th /></tr></thead>
             <tbody>{f.units.map((u, k) => { const up = (p) => setF({ ...f, units: f.units.map((x, j) => (j === k ? { ...x, ...p } : x)) }); const each = Number(u.price) / (Number(u.qty) || 1); return (
               <tr key={u.id}><td><input className="input caps" style={{ width: 100 }} value={u.name} onChange={(e) => up({ name: nameCase(db, e.target.value) })} /></td>
-                <td className="num"><input className="input rv-n" type="number" min="0" step="any" value={u.qty} onChange={(e) => up({ qty: e.target.value })} /></td>
+                <td className="num"><input className="input rv-n" type="number" min="2" step={f.soldBy === 'weight' ? 'any' : 1} aria-label={(u.name || 'Pack') + ' inside'} aria-invalid={!!errs.packs[k]} value={u.qty} onChange={(e) => up({ qty: e.target.value })} />{errs.packs[k] && <div className="field-err">{errs.packs[k]}</div>}{!errs.packs[k] && packWarn[k] && <div className="small" style={{ color: 'var(--warn)' }}>{packWarn[k]}</div>}</td>
                 <td className="num"><input className="input rv-n" style={{ width: 96 }} type="number" step="0.01" placeholder="not sold" value={u.price ?? ''} onChange={(e) => up({ price: e.target.value })} />{u.price !== '' && u.price != null && f.price ? <div className="small muted">{each.toFixed(2)}/{f.unitName} · {Math.round((1 - each / f.price) * 100)}% off</div> : null}</td>
                 {showCost && <td className="num"><input className="input rv-n" style={{ width: 96 }} type="number" step="0.01" placeholder={f.cost ? (f.cost * (Number(u.qty) || 1)).toFixed(2) : ''} value={u.cost ?? ''} onChange={(e) => up({ cost: e.target.value })} /></td>}
                 <td><div className="row" style={{ gap: 4 }}><input className="input" style={{ width: 140 }} value={u.barcode || ''} onChange={(e) => up({ barcode: e.target.value })} /><button className="btn sm" title="Generate" onClick={() => up({ barcode: genBarcode() })}>#</button></div></td>
@@ -512,13 +537,17 @@ export function Inventory({ db, setDb, user }) {
   const tracked = db.items.filter((i) => i.trackStock && !i.hasVariants).map((i) => ({ ...i, stock: stockOf(i, storeId), price: storeId === ALL ? i.price : priceOf(i, storeId) }))
   const [shownTracked, moreTracked] = useMore(tracked, [storeId, db.items.length].join('|'))
   const low = tracked.filter((i) => i.stock <= (one ? lowLevel(i, storeId) : i.lowStock)).sort((a, b) => a.stock - b.stock)
-  const val = r2(tracked.reduce((a, i) => a + Math.max(0, i.stock) * i.cost, 0))
-  const retail = r2(tracked.reduce((a, i) => a + Math.max(0, i.stock) * (i.price || 0), 0))
+  // M5: every shop is valued on its own — stock below zero in one shop never hides real stock in another
+  const shopsIn = one ? db.stores.filter((x) => x.id === storeId) : db.stores
+  const onHand = (i) => r2(shopsIn.reduce((a, x) => a + Math.max(0, stockOf(i, x.id)), 0))
+  const val = r2(tracked.reduce((a, i) => a + onHand(i) * (i.cost || 0), 0))
+  const retail = r2(tracked.reduce((a, i) => a + shopsIn.reduce((b, x) => b + Math.max(0, stockOf(i, x.id)) * ((priceOf(i, x.id) ?? i.price) || 0), 0), 0))
+  const below = tracked.flatMap((i) => shopsIn.map((x) => ({ i, x, q: stockOf(i, x.id) })).filter((r) => r.q < 0)).sort((a, b) => a.q - b.q)
   const moves = db.stockMoves.filter((x) => storeId === ALL || x.storeId === storeId)
   return (
     <>
       <Toolbar>
-        <div className="seg">{[['valuation', 'Valuation'], ['low', `Low stock (${low.length})`], ['history', 'History']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+        <div className="seg">{[['valuation', 'Valuation'], ['low', `Low stock (${low.length})`], ['neg', `Below zero (${below.length})`], ['history', 'History']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
         <div style={{ flex: 1 }} />
         {one ? <>
           <button className="btn" onClick={() => setAdj({ reason: 'Inventory count', note: '', lines: tracked.map((i) => ({ itemId: i.id, qty: '' })) })}>FULL STOCK COUNT</button>
@@ -533,8 +562,14 @@ export function Inventory({ db, setDb, user }) {
           <div className="kpi"><div className="l">Margin</div><div className="v">{retail ? Math.round((1 - val / retail) * 100) : 0}%</div></div>
         </div>}
         <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Item</th>{!one && db.stores.map((x) => <th key={x.id} className="num hide-sm">{x.name.replace(/^sini mart /i, '')}</th>)}<th className="num">In stock</th>{showCost && <><th className="num">Cost</th><th className="num">Inventory value</th></>}<th className="num hide-sm">Retail value</th></tr></thead>
-          <tbody>{shownTracked.map((i) => <tr key={i.id}><td>{i.name}</td>{!one && db.stores.map((x) => <td key={x.id} className="num hide-sm">{stockOf(db.items.find((y) => y.id === i.id), x.id)}</td>)}<td className="num"><b>{i.stock}</b></td>{showCost && <><td className="num">{m(i.cost)}</td><td className="num">{m(Math.max(0, i.stock) * i.cost)}</td></>}<td className="num hide-sm">{m(Math.max(0, i.stock) * (i.price || 0))}</td></tr>)}</tbody></table>{moreTracked}</div>
+          <tbody>{shownTracked.map((i) => <tr key={i.id}><td>{i.name}</td>{!one && db.stores.map((x) => <td key={x.id} className="num hide-sm">{stockOf(db.items.find((y) => y.id === i.id), x.id)}</td>)}<td className="num"><b>{onHand(i)}</b>{shopsIn.some((x) => stockOf(i, x.id) < 0) && <div className="small" style={{ color: 'var(--danger)' }}>{one ? 'below zero' : 'some shops below zero'}</div>}</td>{showCost && <><td className="num">{m(i.cost)}</td><td className="num">{m(onHand(i) * i.cost)}</td></>}<td className="num hide-sm">{m(onHand(i) * (i.price || 0))}</td></tr>)}</tbody></table>{moreTracked}</div>
       </>}
+      {tab === 'neg' && <div className="card tbl-wrap">
+        <div className="card-pad small muted">To do: the system shows less than nothing on the shelf. Count these items so stock and value are right again.</div>
+        <table className="tbl"><thead><tr><th>Item</th><th>Shop</th><th className="num">In system</th><th /></tr></thead>
+        <tbody>{below.map(({ i, x, q }) => <tr key={i.id + x.id}><td><AlertTriangle size={14} color="var(--danger)" /> {i.name}</td><td>{x.name}</td><td className="num" style={{ color: 'var(--danger)', fontWeight: 700 }}>{q}</td>
+          <td className="right">{one ? <button className="btn sm" onClick={() => setAdj({ reason: 'Inventory count', note: 'Below zero', lines: [{ itemId: i.id, qty: '' }] })}>Count it</button> : <span className="muted small">Choose {x.name} at the top to count</span>}</td></tr>)}
+          {!below.length && <tr><td colSpan={4} className="muted">Nothing below zero</td></tr>}</tbody></table></div>}
       {tab === 'low' && <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Item</th><th className="num">In stock</th><th className="num">Alert at</th><th /></tr></thead>
         <tbody>{low.map((i) => <tr key={i.id}><td><AlertTriangle size={14} color={i.stock <= 0 ? 'var(--danger)' : 'var(--warn)'} /> {i.name}</td><td className="num" style={{ color: i.stock <= 0 ? 'var(--danger)' : 'var(--warn)', fontWeight: 700 }}>{i.stock}</td><td className="num">{i.lowStock}</td>
           <td className="right">{one && <button className="btn sm" onClick={() => setAdj({ reason: 'Receive items', note: '', lines: [{ itemId: i.id, qty: '' }] })}>Receive</button>}</td></tr>)}
@@ -542,7 +577,22 @@ export function Inventory({ db, setDb, user }) {
       {tab === 'history' && <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Date</th>{!one && <th className="hide-sm">Shop</th>}<th>Item</th><th>Reason</th><th className="num">Change</th><th className="hide-sm">Note</th></tr></thead>
         <tbody>{[...moves].reverse().slice(0, 400).map((x) => <tr key={x.id}><td>{fmtDT(x.date)}</td>{!one && <td className="hide-sm">{storeName(db, x.storeId)}</td>}<td>{db.items.find((i) => i.id === x.itemId)?.name || '—'}</td><td>{x.reason}</td><td className="num" style={{ color: x.qty < 0 ? 'var(--danger)' : 'var(--ok)' }}>{x.qty > 0 ? '+' : ''}{x.qty}</td><td className="hide-sm muted">{x.note}</td></tr>)}
           {!moves.length && <tr><td colSpan={6} className="muted">No stock movements yet</td></tr>}</tbody></table></div>}
-      {adj && <AdjustModal db={db} storeId={storeId} adj={adj} showCost={showCost} onClose={() => setAdj(null)} onSave={(a) => {
+      {adj && <AdjustModal db={db} storeId={storeId} adj={adj} showCost={showCost} onClose={() => setAdj(null)} onSave={async (a) => {
+        // M12: work out every change and its value first; big swings get a second look (and a manager above the limit)
+        const plan = a.lines.map((l) => { const it = db.items.find((i) => i.id === l.itemId); const q = Number(l.qty); if (!it || isNaN(q) || l.qty === '') return null
+          const cur = stockOf(it, storeId); const delta = a.reason === 'Inventory count' ? r2(q - cur) : a.reason === 'Receive items' ? q : -Math.abs(q)
+          return delta ? { it, cur, delta, value: r2(Math.abs(delta) * (Number(it.cost) || 0)) } : null }).filter(Boolean)
+        if (!plan.length) { toast('No changes'); return }
+        const value = r2(plan.reduce((x, p) => x + (p.delta < 0 ? -p.value : p.value), 0))
+        const swings = plan.filter((p) => Math.abs(p.delta) >= 20 && Math.abs(p.delta) > Math.max(1, Math.abs(p.cur)) * 0.5)
+        const lost = r2(plan.filter((p) => p.delta < 0).reduce((x, p) => x + p.value, 0))
+        if (swings.length || lost > bigLimit(db)) {
+          const ok = await askConfirm(<><b>{plan.length} item{plan.length === 1 ? '' : 's'} change — stock value {value < 0 ? '−' : '+'}{m(Math.abs(value))}</b>
+            {swings.slice(0, 4).map((p) => <p key={p.it.id}>{p.it.name}: {p.cur} → {r2(p.cur + p.delta)} ({p.delta > 0 ? '+' : ''}{p.delta}{showCost ? `, ${m(p.value)}` : ''})</p>)}
+            {swings.length > 4 && <p>…and {swings.length - 4} more big changes.</p>}<p>Is this right?</p></>, { ok: 'YES, SAVE' })
+          if (!ok) return
+        }
+        if (lost > bigLimit(db) && !(await bigMoneyOk(db, user, lost, `Writing off ${m(lost)} of stock`))) return
         let changed = 0
         setDb((d) => {
           for (const l of a.lines) {
@@ -558,7 +608,7 @@ export function Inventory({ db, setDb, user }) {
             d.stockMoves.push({ id: uid('m_'), date: Date.now(), itemId: it.id, storeId, qty: delta, reason: a.reason, note: a.note, by: user.id })
           }
           return d
-        }); setAdj(null); toast(changed ? `Stock updated (${changed} items)` : 'No changes')
+        }); setAdj(null); toast(changed ? `Stock updated (${changed} item${changed === 1 ? '' : 's'})` : 'No changes')
       }} />}
     </>
   )
@@ -572,8 +622,12 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
   const add = (i) => { setA({ ...a, lines: [...a.lines, { itemId: i.id, qty: '', cost: '' }] }); setQ('') }
   const count = a.reason === 'Inventory count'
   const qtyLabel = count ? 'Counted' : a.reason === 'Receive items' ? 'Add qty' : 'Remove qty'
+  // quantities are 0 or more (a loss of 5 is typed as 5), whole numbers for items sold by the piece
+  const lineErr = (l) => { if (l.qty === '') return ''; const n = Number(l.qty), it = db.items.find((i) => i.id === l.itemId)
+    return !isFinite(n) ? 'Not a number' : n < 0 ? (count ? "Can't be below 0" : 'Type it without a minus') : it?.soldBy !== 'weight' && !Number.isInteger(n) ? 'Whole number' : n > 100000 ? 'Too big' : '' }
+  const why = !a.lines.length ? 'Add at least one item' : a.lines.some(lineErr) ? 'Fix the quantity marked in red' : !a.lines.some((l) => l.qty !== '') ? 'Type at least one quantity' : ''
   return (
-    <Modal wide title={`${count ? 'Stock count' : 'Stock adjustment'} · ${storeName(db, storeId)}`} onClose={onClose} footer={<button className="btn primary" disabled={!a.lines.length} onClick={() => onSave(a)}>{count ? 'SAVE COUNT' : 'ADJUST'}</button>}>
+    <Modal wide title={`${count ? 'Stock count' : 'Stock adjustment'} · ${storeName(db, storeId)}`} onClose={onClose} footer={<>{why && <span className="why">{why}</span>}<button className="btn primary" disabled={!!why} onClick={() => onSave(a)}>{count ? 'SAVE COUNT' : 'ADJUST'}</button></>}>
       <div className="grid2">
         <Field label="Reason"><select className="input" value={a.reason} onChange={(e) => setA({ ...a, reason: e.target.value })}>{REASONS.map((r) => <option key={r}>{r}</option>)}</select></Field>
         <Field label="Note"><input className="input" value={a.note} onChange={(e) => setA({ ...a, note: e.target.value })} placeholder="Supplier, invoice no…" /></Field>
@@ -584,7 +638,7 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
       <table className="tbl"><thead><tr><th>Item</th><th className="num">Expected</th><th>{qtyLabel}</th>{count && <th className="num">Difference</th>}{a.reason === 'Receive items' && showCost && <th>Unit cost</th>}{a.reason === 'Receive items' && <th>Expiry</th>}<th /></tr></thead>
         <tbody>{a.lines.map((l, k) => { const it = db.items.find((i) => i.id === l.itemId); const exp = stockOf(it, storeId); const upd = (p) => setA({ ...a, lines: a.lines.map((x, j) => (j === k ? { ...x, ...p } : x)) }); const diff = l.qty === '' ? null : r2(Number(l.qty) - exp); return (
           <tr key={l.itemId}><td>{it?.name}</td><td className="num">{exp}</td>
-            <td><input className="input" style={{ width: 100 }} type="number" step="any" value={l.qty} onChange={(e) => upd({ qty: e.target.value })} /></td>
+            <td><input className="input" style={{ width: 100 }} type="number" min="0" step={it?.soldBy === 'weight' ? 'any' : 1} aria-label={qtyLabel + ' ' + (it?.name || '')} aria-invalid={!!lineErr(l)} value={l.qty} onChange={(e) => upd({ qty: e.target.value })} />{lineErr(l) && <div className="field-err">{lineErr(l)}</div>}</td>
             {count && <td className="num" style={{ color: diff == null ? undefined : diff < 0 ? 'var(--danger)' : diff > 0 ? 'var(--ok)' : undefined }}>{diff == null ? '' : (diff > 0 ? '+' : '') + diff}</td>}
             {a.reason === 'Receive items' && showCost && <td><input className="input" style={{ width: 100 }} type="number" step="0.01" placeholder={String(it?.cost)} value={l.cost} onChange={(e) => upd({ cost: e.target.value })} /></td>}
             {a.reason === 'Receive items' && <td>{it?.trackExpiry ? <input className="input" style={{ width: 140, padding: 7 }} type="date" value={l.expiry || ''} onChange={(e) => upd({ expiry: e.target.value })} /> : <span className="muted small">—</span>}</td>}
@@ -595,7 +649,7 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
 }
 
 // ---------------- Customers ----------------
-export function Customers({ db, setDb }) {
+export function Customers({ db, setDb, user }) {
   const custFile = useRef()
   const s = db.settings
   const m = (n) => money(n, s)
@@ -603,6 +657,39 @@ export function Customers({ db, setDb }) {
   const [edit, setEdit] = useState(null)
   const list = db.customers.filter((c) => !q || (c.name + ' ' + c.phone + ' ' + c.email).toLowerCase().includes(q.toLowerCase()))
   const [shownCustomers, moreCustomers] = useMore(list, [q, db.customers.length].join('|'))
+  // M10: points and limits are checked (no silent zeroes); changes to an existing customer are logged with a reason
+  const cErr = (() => {
+    if (!edit) return {}
+    const pt = Number(edit.points), lim = Number(edit.creditLimit ?? 0), code = String(edit.code || '').trim()
+    const item = code && findCode(db.items, code)
+    const other = code && db.customers.find((c) => c.id !== edit.id && String(c.code || '').trim().toLowerCase() === code.toLowerCase())
+    return {
+      points: edit.points === '' || !isFinite(pt) ? 'Type the points (0 if none)' : pt < 0 || !Number.isInteger(pt) ? 'Whole points, 0 or more' : pt > 1000000 ? 'At most 1,000,000 points' : '',
+      limit: edit.creditLimit === '' || !isFinite(lim) ? 'Type the limit (0 = no credit)' : lim < 0 ? "Can't be below 0" : lim > 100000 ? 'At most 100,000' : '',
+      code: item ? `This is the barcode of ${item.item.name} — use a different code` : other ? `${other.name} already has this code` : '',
+    }
+  })()
+  const custWhy = !edit ? '' : !edit.name.trim() ? 'Type the name' : !phoneOk(edit.phone) ? 'Check the phone number' : !emailOk(edit.email) ? 'Check the email' : Object.values(cErr).find(Boolean) ? 'Fix the field marked in red' : ''
+  const saveCustomer = async () => {
+    if (custWhy) return
+    const v = { ...edit, name: edit.name.trim(), phone: String(edit.phone || '').trim(), email: String(edit.email || '').trim(), points: Number(edit.points), creditLimit: r2(Number(edit.creditLimit ?? 0)) }
+    const old = v.id && db.customers.find((c) => c.id === v.id)
+    const ptsCh = old && (old.points || 0) !== v.points, limCh = old && (Number(old.creditLimit) || 0) !== v.creditLimit
+    let why = ''
+    if (ptsCh || limCh) {
+      why = await askReason({ title: `Change ${v.name}'s ${[ptsCh && 'points', limCh && 'credit limit'].filter(Boolean).join(' and ')}`, why: [ptsCh && `Points ${old.points || 0} → ${v.points}`, limCh && `Credit limit ${m(old.creditLimit || 0)} → ${m(v.creditLimit)}`].filter(Boolean).join(' · ') + '. Why?', options: ['Correction', 'Moved from old system', 'Goodwill / complaint', 'Agreed with the owner'] })
+      if (!why) return
+      const worth = ptsCh ? Math.abs(v.points - (old.points || 0)) * (Number(db.settings.pointValue) || 0.01) : 0
+      if (!(await bigMoneyOk(db, user, Math.max(worth, limCh ? Math.abs(v.creditLimit - (old.creditLimit || 0)) : 0), 'This change'))) return
+    }
+    setDb((d) => {
+      if (v.id) Object.assign(d.customers.find((c) => c.id === v.id), v); else d.customers.push({ ...v, id: uid('cu_'), visits: 0, spent: 0, createdAt: Date.now() })
+      if (ptsCh) logAudit(d, { type: 'points_edit', employeeId: user?.id, detail: `${v.name}: ${old.points || 0} → ${v.points} — ${why}`, amount: 0 })
+      if (limCh) logAudit(d, { type: 'limit_edit', employeeId: user?.id, detail: `${v.name}: ${m(old.creditLimit || 0)} → ${m(v.creditLimit)} — ${why}`, amount: 0 })
+      return d
+    })
+    setEdit(null); toast(v.id ? 'Customer saved' : 'Customer added')
+  }
   return (
     <>
       <Toolbar>
@@ -631,17 +718,17 @@ export function Customers({ db, setDb }) {
       {edit && <Modal title={edit.id ? edit.name : 'New customer'} onEnter={() => document.querySelector('.modal-foot .btn.primary:not(:disabled)')?.click()} onClose={() => setEdit(null)} footer={<>
         {edit.id && <button className="btn danger" onClick={async () => { if (await askConfirm('Delete customer?')) { setDb((d) => { d.customers = d.customers.filter((c) => c.id !== edit.id); return d }); setEdit(null) } }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />
-        {!edit.name.trim() && <span className="why">Type the name</span>}
-        <button className="btn primary" disabled={!edit.name.trim() || !phoneOk(edit.phone) || !emailOk(edit.email)} onClick={() => { const v = { ...edit, phone: String(edit.phone || '').trim(), email: String(edit.email || '').trim(), points: Math.max(0, Math.floor(Number(edit.points) || 0)), creditLimit: Math.max(0, Number(edit.creditLimit) || 0) }; setDb((d) => { if (v.id) Object.assign(d.customers.find((c) => c.id === v.id), v); else d.customers.push({ ...v, id: uid('cu_'), visits: 0, spent: 0, createdAt: Date.now() }); return d }); setEdit(null) }}>SAVE</button></>}>
+        {custWhy && <span className="why">{custWhy}</span>}
+        <button className="btn primary" disabled={!!custWhy} onClick={saveCustomer}>SAVE</button></>}>
         <Field label="Name"><input autoFocus className="input" maxLength={NAME_MAX} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
         <div className="grid2">
           <Field label="Phone"><input className="input" type="tel" value={edit.phone || ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} />{!phoneOk(edit.phone) && <span className="small" style={{ color: 'var(--danger)' }}>{phoneMsg(edit.phone)}</span>}</Field>
           <Field label="Email"><input className="input" type="email" value={edit.email || ''} onChange={(e) => setEdit({ ...edit, email: e.target.value })} />{!emailOk(edit.email) && <span className="small" style={{ color: 'var(--danger)' }}>Not a valid email, e.g. name@gmail.com</span>}</Field>
         </div>
-        <Field label="Member card / code (optional — scan it at the POS to add the customer)"><input className="input" value={edit.code || ''} onChange={(e) => setEdit({ ...edit, code: e.target.value.trim() })} placeholder="Scan the card barcode" /></Field>
+        <Field label="Member card / code (optional — scan it at the POS to add the customer)" error={cErr.code}><input className="input" value={edit.code || ''} onChange={(e) => setEdit({ ...edit, code: e.target.value.trim() })} placeholder="Scan the card barcode" /></Field>
         <div className="grid2">
-          <Field label="Points balance"><input className="input" type="number" value={edit.points} onChange={(e) => setEdit({ ...edit, points: e.target.value })} /></Field>
-          <Field label={`Credit limit (hutang), ${db.settings.currency}`}><input className="input" type="number" step="1" value={edit.creditLimit ?? 0} onChange={(e) => setEdit({ ...edit, creditLimit: e.target.value })} /></Field>
+          <Field label="Points balance" error={cErr.points} hint={edit.id ? 'Changing it asks for a reason and is logged' : ''}><input className="input" type="number" min="0" step="1" aria-label="Points balance" value={edit.points} onChange={(e) => setEdit({ ...edit, points: e.target.value })} /></Field>
+          <Field label={`Credit limit (hutang), ${db.settings.currency}`} error={cErr.limit}><input className="input" type="number" min="0" step="1" aria-label="Credit limit" value={edit.creditLimit ?? 0} onChange={(e) => setEdit({ ...edit, creditLimit: e.target.value })} /></Field>
         </div>
         {levelsOf(db).length > 0 && <Field label="Price level"><select className="input" value={edit.priceLevelId || ''} onChange={(e) => setEdit({ ...edit, priceLevelId: e.target.value || null })}><option value="">Normal prices</option>{levelsOf(db).map((lv) => <option key={lv.id} value={lv.id}>{lv.name}</option>)}</select></Field>}
         <Field label="Note"><textarea className="input" rows={2} value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} /></Field>
@@ -721,28 +808,86 @@ export function Employees({ db, setDb, user }) {
 // ---------------- Settings ----------------
 // ----- shop-wide settings: what may be saved -----
 const dedupe = (list) => { const seen = new Set(); return (list || []).map((x) => String(x).trim()).filter((x) => { const k = x.toLowerCase(); if (!x || seen.has(k)) return false; seen.add(k); return true }) }
+export const negMode = (st) => st.negStockMode || (st.blockNegativeStock ? 'block' : 'warn')
 export function settingsErrors(f) {
   const e = {}, num = (v) => (v === '' || v == null ? NaN : Number(v))
   if (!String(f.storeName || '').trim()) e.storeName = 'Type the business name'
   if (!String(f.currency || '').trim()) e.currency = 'Type the currency, e.g. RM'
+  else if (String(f.currency).trim().length > 4) e.currency = 'At most 4 letters, e.g. RM'
+  if (f.phone && !phoneOk(f.phone)) e.phone = phoneMsg(f.phone)
+  if (String(f.receiptHeader || '').length > RECEIPT_LINE_MAX) e.receiptHeader = `At most ${RECEIPT_LINE_MAX} letters (now ${String(f.receiptHeader).length})`
+  if (String(f.receiptFooter || '').length > RECEIPT_LINE_MAX) e.receiptFooter = `At most ${RECEIPT_LINE_MAX} letters (now ${String(f.receiptFooter).length})`
+  const longT = dedupe(f.predefinedTickets).find((x) => x.length > TICKET_NAME_MAX); if (longT) e.predefinedTickets = `"${clip(longT, 20)}" is too long — at most ${TICKET_NAME_MAX} letters`
   const pt = dedupe(f.paymentTypes)
-  if (!pt.some(isCash)) e.paymentTypes = 'Cash must be one of the payment types'
+  const longP = pt.find((x) => x.length > 20), resv = pt.find((x) => RESERVED_PAY.test(x))
+  if (longP) e.paymentTypes = `"${clip(longP, 20)}" is too long — at most 20 letters each`
+  else if (resv) e.paymentTypes = `"${resv}" is built in — the POS shows it by itself (credit for customers with a limit, gift vouchers once you sell them). Remove it here.`
+  else if (!pt.some(isCash)) e.paymentTypes = 'Cash must be one of the payment types'
   else if (pt.length !== (f.paymentTypes || []).length) e.paymentTypes = 'Each payment type only once (' + (f.paymentTypes || []).filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) !== i).join(', ') + ' is twice)'
-  const lp = num(f.loyaltyPercent); if (!(lp >= 0 && lp <= 50)) e.loyaltyPercent = 'Between 0 and 50'
-  const pv = num(f.pointValue); if (!(pv > 0 && pv <= 100)) e.pointValue = 'More than 0, at most 100'
+  const lp = num(f.loyaltyPercent); if (!(lp >= 0 && lp <= 20)) e.loyaltyPercent = 'Between 0 and 20 %'
+  const pv = num(f.pointValue); if (!(pv >= 0.01 && pv <= 1)) e.pointValue = `From ${f.currency || 'RM'} 0.01 to 1.00`
+  else if (Math.abs(pv * 100 - Math.round(pv * 100)) > 1e-6) e.pointValue = 'Whole sen, e.g. 0.01'
+  const bl = num(f.bigMoneyLimit ?? 500); if (!(bl >= 50 && bl <= 100000)) e.bigMoneyLimit = 'From 50 to 100,000'
   const tm = num(f.targetMargin); if (!(tm >= 0 && tm < 90)) e.targetMargin = 'Between 0 and 89'
   const ex = num(f.expiryWarnDays); if (!(ex >= 1 && ex <= 365 && Number.isInteger(ex))) e.expiryWarnDays = 'Whole days, 1 to 365'
   return e
 }
-export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays) })
+export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays), receiptHeader: String(f.receiptHeader || '').trim(), receiptFooter: String(f.receiptFooter || '').trim(), phone: String(f.phone || '').trim(), ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}) })
 
 const SET_TABS = [['shop', 'Shop rules'], ['pos', 'Payments & POS'], ['alerts', 'Owner alerts'], ['device', 'This device'], ['cloud', 'Cloud & data']]
-export function SettingsPage({ db, setDb, cloud }) {
+// H3: wiping sales is the owner's call only, needs a backup first, the owner PIN and the shop name typed out.
+// Receipt numbers keep counting up (never start again at 1), and the wipe is written in the audit log.
+function DangerZone({ db, setDb, user }) {
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  const [backed, setBacked] = useState(false)
+  const owner = !!user && roleOf(db, user).fixed
+  const openShifts = db.shifts.filter((x) => !x.closedAt).length
+  const parked = (db.openTickets || []).length
+  const why = !owner ? 'Only the owner can do this' : openShifts ? `Close ${openShifts} open shift${openShifts === 1 ? '' : 's'} first` : parked ? `${parked} parked ticket${parked === 1 ? ' is' : 's are'} still waiting — finish or delete ${parked === 1 ? 'it' : 'them'} first` : ''
+  const name = db.settings.storeName || 'Sini Mart'
+  const sales = db.receipts.filter((r) => r.type !== 'refund').length
+  const backup = () => { downloadFile(`sinimart-backup-before-clear-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(db), 'application/json'); setBacked(true) }
+  const go = async () => {
+    const ok = await askManagerPin({ db, title: 'Owner PIN', why: 'Clearing all sales data needs the owner.', need: (e) => roleOf(db, e).fixed })
+    if (!ok) return
+    setDb((d) => {
+      const n = d.receipts.length
+      d.receipts = []; d.shifts = []; d.stockMoves = []; d.openTickets = []
+      d.customers.forEach((c) => { c.visits = 0; c.spent = 0 })
+      logAudit(d, { type: 'clear_sales', employeeId: ok.id, detail: `${n} receipts, all shifts and stock history removed (backup downloaded first)`, amount: 0 })
+      return d
+    })
+    setOpen(false); setTyped(''); setBacked(false); toast('Sales data cleared — receipt numbers carry on from #' + String(db.settings.nextReceiptNo).padStart(5, '0'))
+  }
+  const ready = backed && typed.trim().toLowerCase() === name.trim().toLowerCase()
+  return (
+    <div className="card card-pad danger-zone" style={{ marginTop: 14 }}>
+      <h4 style={{ color: 'var(--danger)' }}>Danger zone</h4>
+      <div className="muted small" style={{ marginBottom: 10 }}>Clearing sales removes every receipt, shift and stock history on all shops. Items, stock levels and customers stay. This can't be undone except by restoring a backup.</div>
+      <div className="row" style={{ flexWrap: 'wrap' }}><button className="btn danger" disabled={!!why} onClick={() => setOpen(true)}>Clear sales data…</button>{why && <span className="why">{why}</span>}</div>
+      {open && <Modal title="Clear all sales data?" onClose={() => setOpen(false)} footer={<>{!ready && <span className="why">{!backed ? 'Download the backup first' : `Type ${name} to confirm`}</span>}<button className="btn danger" disabled={!ready} onClick={go}>CLEAR SALES DATA</button></>}>
+        <div className="rv-warn red">{sales} sale{sales === 1 ? '' : 's'}, {db.shifts.length} shift{db.shifts.length === 1 ? '' : 's'} and {db.stockMoves.length} stock movement{db.stockMoves.length === 1 ? '' : 's'} will be deleted on every shop.</div>
+        <Field label="1. Download a backup first"><div className="row"><button className="btn" onClick={backup}><Download size={16} />{backed ? 'Backup downloaded ✓' : 'Download backup'}</button></div></Field>
+        <Field label={`2. Type the shop name: ${name}`}><input className="input" aria-label="Shop name to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} /></Field>
+        <div className="muted small">3. The owner enters the PIN. Receipt numbers carry on — they never start again at 1.</div>
+      </Modal>}
+    </div>
+  )
+}
+
+// counters and flags that only the app itself moves — a settings form never writes them
+const SETTINGS_NEVER_FROM_FORM = ['nextReceiptNo', 'demo', 'liveSince', 'shiftRuleV2', 'lockDefault5']
+
+export function SettingsPage({ db, setDb, cloud, user }) {
   const [tab, setTab] = useState(() => { try { return sessionStorage.getItem('sinimart-set-tab') || 'shop' } catch { return 'shop' } })
   useEffect(() => { try { sessionStorage.setItem('sinimart-set-tab', tab) } catch { /* */ } }, [tab])
 
   const s = db.settings
-  const [f, setF] = useState(s)
+  const [f, setF0] = useState(s)
+  // H1: remember what the form started from, so saving writes only the fields that were changed here
+  const base = useRef(s)
+  const setF = (v, fresh) => { if (fresh) base.current = v; setF0(v) }
   const [tax, setTax] = useState(null)
   const fileRef = useRef()
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
@@ -751,9 +896,25 @@ export function SettingsPage({ db, setDb, cloud }) {
     const e = settingsErrors(f)
     setErrs(e)
     if (Object.keys(e).length) { toast('Not saved — fix the fields marked in red'); return }
-    setDb((d) => { d.settings = { ...d.settings, ...f, ...cleanSettings(f) }; return d }); toast('Settings saved')
+    const clean = { ...f, ...cleanSettings(f) }
+    const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null)
+    const changed = Object.keys(clean).filter((k) => !SETTINGS_NEVER_FROM_FORM.includes(k) && !same(clean[k], base.current[k]))
+    if (!changed.length) { toast('Nothing to save — no changes'); return }
+    // someone else (another device or tab) changed the same field after this page was opened
+    const clash = changed.filter((k) => !same(db.settings[k], base.current[k]))
+    const go = () => {
+      setDb((d) => { for (const k of changed) d.settings[k] = clean[k]; return d })
+      base.current = { ...base.current, ...Object.fromEntries(changed.map((k) => [k, clean[k]])) }
+      toast(`Settings saved (${changed.length} change${changed.length === 1 ? '' : 's'})`)
+    }
+    if (clash.length) { askConfirm(<><b>This page is out of date</b><p>{clash.length} field{clash.length === 1 ? ' was' : 's were'} changed somewhere else after you opened it. Save your version anyway?</p></>, { ok: 'SAVE MINE' }).then((ok) => ok && go()); return }
+    go()
   }
-  const live = (k, v) => { setF({ ...f, [k]: v }); setDb((d) => { d.settings[k] = v; return d }) }
+  // M3: a tax needs a name nobody else uses and a rate from 0 to 100 %
+  const taxNameErr = tax && (!tax.name.trim() ? 'Type the name, e.g. SST' : db.taxes.some((t) => t.id !== tax.id && sameName(t.name, tax.name)) ? `There is already a tax called ${tax.name.trim()}` : '')
+  const taxRateErr = tax && (tax.rate === '' || !isFinite(Number(tax.rate)) ? 'Type the rate' : Number(tax.rate) < 0 || Number(tax.rate) > 100 ? 'From 0 to 100 %' : '')
+  const taxErr = tax ? taxNameErr || taxRateErr : ''
+  const live = (k, v) => { setF({ ...f, [k]: v }); base.current = { ...base.current, [k]: v }; setDb((d) => { d.settings[k] = v; return d }) }
   return (
     <div style={{ maxWidth: 760 }}>
       <div className="seg settings-tabs" role="tablist" style={{ marginBottom: 14, flexWrap: 'wrap' }}>{SET_TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
@@ -762,17 +923,17 @@ export function SettingsPage({ db, setDb, cloud }) {
         <h4>Store & receipt</h4>
         <div className="grid2">
           <Field label="Business name" error={errs.storeName}><input className="input" maxLength={NAME_MAX} value={f.storeName} onChange={set('storeName')} /></Field>
-          <Field label="Phone"><input className="input" value={f.phone} onChange={set('phone')} /></Field>
+          <Field label="Phone" error={errs.phone}><input className="input" type="tel" value={f.phone || ''} onChange={set('phone')} /></Field>
         </div>
         <div className="muted small" style={{ marginBottom: 12 }}>Each shop's own name, address and phone are set in Shops and printed on its receipts.</div>
-        <Field label="Receipt header"><input className="input" value={f.receiptHeader} onChange={set('receiptHeader')} /></Field>
-        <Field label="Receipt footer"><input className="input" value={f.receiptFooter} onChange={set('receiptFooter')} /></Field>
+        <Field label="Receipt header" error={errs.receiptHeader} hint={`Up to ${RECEIPT_LINE_MAX} letters`}><input className="input" maxLength={RECEIPT_LINE_MAX} value={f.receiptHeader} onChange={set('receiptHeader')} /></Field>
+        <Field label="Receipt footer" error={errs.receiptFooter} hint={`Up to ${RECEIPT_LINE_MAX} letters`}><input className="input" maxLength={RECEIPT_LINE_MAX} value={f.receiptFooter} onChange={set('receiptFooter')} /></Field>
         <div className="grid2">
           <Field label="Currency symbol" error={errs.currency}><input className="input" maxLength={4} value={f.currency} onChange={set('currency')} /></Field>
           <Field label="Cash rounding"><select className="input" value={f.cashRounding} onChange={set('cashRounding')}><option value={0}>None</option><option value={0.05}>0.05</option><option value={0.1}>0.10</option><option value={0.5}>0.50</option><option value={1}>1.00</option></select></Field>
         </div>
-        <Field label="Payment types (comma separated)" error={errs.paymentTypes} hint="Cash must stay. Each name once."><input className="input" value={f.paymentTypes.join(', ')} onChange={(e) => setF({ ...f, paymentTypes: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
-        <Field label="Predefined ticket names (comma separated)"><input className="input" value={(f.predefinedTickets || []).join(', ')} onChange={(e) => setF({ ...f, predefinedTickets: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
+        <Field label="Payment types (comma separated)" error={errs.paymentTypes} hint="Cash must stay. Each name once, up to 20 letters. Credit (hutang) and Gift voucher are built in."><input className="input" value={f.paymentTypes.join(', ')} onChange={(e) => setF({ ...f, paymentTypes: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
+        <Field label="Predefined ticket names (comma separated)" error={errs.predefinedTickets}><input className="input" value={(f.predefinedTickets || []).join(', ')} onChange={(e) => setF({ ...f, predefinedTickets: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
         <h4 style={{ marginTop: 10 }}>Loyalty</h4>
         <SwitchRow label="Loyalty points" hint="Customers earn points on every purchase and can redeem them as a discount" checked={f.loyaltyEnabled} onChange={(v) => setF({ ...f, loyaltyEnabled: v })} />
         <div className="grid2" style={{ marginTop: 12 }}>
@@ -786,6 +947,9 @@ export function SettingsPage({ db, setDb, cloud }) {
           <Field label="Warn about expiry (days before)" error={errs.expiryWarnDays}><input className="input" type="number" value={f.expiryWarnDays} onChange={set('expiryWarnDays')} /></Field>
         </div>
         <SwitchRow label="Allow credit (hutang)" hint="Customers with a credit limit can pay later at the POS" checked={f.creditEnabled !== false} onChange={(v) => setF({ ...f, creditEnabled: v })} />
+        <div className="grid2" style={{ marginTop: 12 }}>
+          <Field label={`Manager approval above (${f.currency})`} error={errs.bigMoneyLimit} hint="Top ups, payments, credit adjustments and pay outs above this need a manager or owner PIN"><input className="input" type="number" min="50" step="50" aria-label="Manager approval limit" value={f.bigMoneyLimit ?? 500} onChange={set('bigMoneyLimit')} /></Field>
+        </div>
         {Object.keys(errs).length > 0 && <div className="why" style={{ marginBottom: 8 }}>Not saved — fix the fields marked in red</div>}
         <button className="btn primary" onClick={save}>SAVE SETTINGS</button>
       </div>}
@@ -801,7 +965,9 @@ export function SettingsPage({ db, setDb, cloud }) {
         <SwitchRow label="Open tickets" hint="Save orders and finish them later" checked={f.openTicketsEnabled} onChange={(v) => live('openTicketsEnabled', v)} />
         <SwitchRow label="Staff need an open shift to use the POS" hint="Cashiers and managers see “Open the shift” until a shift is open in their shop. The owner can always sell." checked={f.requireShift !== false} onChange={(v) => live('requireShift', v)} />
         <SwitchRow label="Time clock" hint="Staff clock in and out with their PIN on the POS; hours show in Timecards" checked={f.timeClockEnabled} onChange={(v) => live('timeClockEnabled', v)} />
-        <SwitchRow label="Block selling when out of stock" hint="Off: the cashier only gets a warning" checked={f.blockNegativeStock} onChange={(v) => live('blockNegativeStock', v)} />
+        <Field label="Selling more than the shop has in stock" hint="Stock below zero always shows in Stock & valuation → Below zero, so the owner can count it">
+          <div className="seg" role="radiogroup" aria-label="Selling below zero" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>{[['warn', 'Warn the cashier'], ['pin', 'Manager PIN'], ['block', 'Not allowed']].map(([k, l]) => <button key={k} role="radio" aria-checked={negMode(f) === k} className={negMode(f) === k ? 'on' : ''} onClick={() => { setF({ ...f, negStockMode: k, blockNegativeStock: k === 'block' }); base.current = { ...base.current, negStockMode: k, blockNegativeStock: k === 'block' }; setDb((d) => { d.settings.negStockMode = k; d.settings.blockNegativeStock = k === 'block'; return d }) }}>{l}</button>)}</div>
+        </Field>
         <SwitchRow label="Names in CAPITAL letters" hint="Item, category and discount names are saved in capitals however they are typed" checked={f.upperNames !== false} onChange={(v) => live('upperNames', v)} />
         <SwitchRow label="Show customer name on receipt" checked={f.receiptShowCustomer !== false} onChange={(v) => live('receiptShowCustomer', v)} />
         <SwitchRow label="Show item comments on receipt" checked={f.receiptShowComments !== false} onChange={(v) => live('receiptShowComments', v)} />
@@ -819,20 +985,21 @@ export function SettingsPage({ db, setDb, cloud }) {
         <div className="muted small" style={{ marginBottom: 12 }}>{cloud?.cfg?.orgId ? 'Everything is saved in the cloud. A backup file is still handy before big changes.' : 'All data is stored in this browser on this device. Back it up regularly — or turn on cloud sync.'}{db.settings.demo ? ' This device still has demo data — remove it in Settings → Go live.' : ''}</div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button className="btn" onClick={() => downloadFile(`sinimart-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(db), 'application/json')}><Download size={16} />Backup</button>
-          <input ref={fileRef} type="file" accept=".json" hidden onChange={async (e) => { const fl = e.target.files[0]; if (!fl) return; try { const d = JSON.parse(await fl.text()); if (!d.items || !d.settings) throw 0; const md = migrate(d); setDb(() => md); setF(md.settings); toast('Backup restored') } catch { toast('Not a valid backup file') } e.target.value = '' }} />
+          <input ref={fileRef} type="file" accept=".json" hidden onChange={async (e) => { const fl = e.target.files[0]; if (!fl) return; try { const d = JSON.parse(await fl.text()); if (!d.items || !d.settings) throw 0; const md = migrate(d); setDb(() => md); setF(md.settings, true); toast('Backup restored') } catch { toast('Not a valid backup file') } e.target.value = '' }} />
           <button className="btn" onClick={() => fileRef.current.click()}><Upload size={16} />Restore</button>
-          <button className="btn danger" onClick={async () => { if (await askConfirm('Delete all receipts, shifts and stock history? Items and customers stay.')) { setDb((d) => { d.receipts = []; d.shifts = []; d.stockMoves = []; d.openTickets = []; d.settings.nextReceiptNo = 1; d.customers.forEach((c) => { c.visits = 0; c.spent = 0 }); return d }); toast('Sales data cleared') } }}>Clear sales data</button>
         </div>
       </div>}
+      {tab === 'cloud' && <DangerZone db={db} setDb={setDb} user={user} />}
 
       {tax && <Modal title={tax.id ? 'Edit tax' : 'Create tax'} onClose={() => setTax(null)} footer={<>
         {tax.id && <button className="btn danger" onClick={() => { setDb((d) => { d.taxes = d.taxes.filter((t) => t.id !== tax.id); d.items.forEach((i) => { i.taxIds = i.taxIds.filter((x) => x !== tax.id) }); return d }); setTax(null) }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />
-        <button className="btn primary" disabled={!tax.name.trim() || tax.rate === ''} onClick={() => { const v = { ...tax, rate: Number(tax.rate) }; const applyAll = v.applyAll; delete v.applyAll; setDb((d) => { let id = v.id; if (id) Object.assign(d.taxes.find((t) => t.id === id), v); else { id = uid('t_'); d.taxes.push({ ...v, id }) } if (applyAll) d.items.forEach((i) => { if (!i.taxIds.includes(id)) i.taxIds.push(id) }); return d }); setTax(null) }}>SAVE</button></>}>
-        <Field label="Name"><input autoFocus className="input" value={tax.name} onChange={(e) => setTax({ ...tax, name: e.target.value })} /></Field>
-        <Field label="Rate (%)"><input className="input" type="number" step="0.01" value={tax.rate} onChange={(e) => setTax({ ...tax, rate: e.target.value })} /></Field>
+        {taxErr && <span className="why">{taxErr}</span>}
+        <button className="btn primary" disabled={!!taxErr} onClick={() => { const v = { ...tax, name: tax.name.trim(), rate: r2(Number(tax.rate)) }; const applyAll = v.applyAll; delete v.applyAll; setDb((d) => { let id = v.id; if (id) Object.assign(d.taxes.find((t) => t.id === id), v); else { id = uid('t_'); d.taxes.push({ ...v, id }) } if (applyAll) d.items.forEach((i) => { if (applyAll !== 'all' && i.categoryId !== applyAll && d.items.find((p) => p.id === i.parentId)?.categoryId !== applyAll) return; i.taxIds = i.taxIds || []; if (!i.taxIds.includes(id)) i.taxIds.push(id) }); return d }); setTax(null); toast('Tax saved') }}>SAVE</button></>}>
+        <Field label="Name" error={tax.name && taxNameErr}><input autoFocus className="input" maxLength={NAME_MAX} value={tax.name} onChange={(e) => setTax({ ...tax, name: e.target.value })} /></Field>
+        <Field label="Rate (%)" error={tax.rate !== '' && taxRateErr}><input className="input" type="number" min="0" max="100" step="0.01" value={tax.rate} onChange={(e) => setTax({ ...tax, rate: e.target.value })} /></Field>
         <Field label="Type"><div className="seg" style={{ alignSelf: 'flex-start' }}><button className={!tax.inclusive ? 'on' : ''} onClick={() => setTax({ ...tax, inclusive: false })}>Added to price</button><button className={tax.inclusive ? 'on' : ''} onClick={() => setTax({ ...tax, inclusive: true })}>Included in price</button></div></Field>
-        <label className="check"><input type="checkbox" checked={!!tax.applyAll} onChange={(e) => setTax({ ...tax, applyAll: e.target.checked })} />Apply to all existing items</label>
+        <Field label="Add this tax to items" hint="You can also tick taxes on each item in the item editor"><select className="input" aria-label="Add this tax to" value={tax.applyAll || ''} onChange={(e) => setTax({ ...tax, applyAll: e.target.value })}><option value="">Not now</option><option value="all">All existing items</option>{db.categories.map((c) => <option key={c.id} value={c.id}>Items in {c.name}</option>)}</select></Field>
       </Modal>}
     </div>
   )

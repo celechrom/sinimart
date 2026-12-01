@@ -3,7 +3,7 @@ import { ScanLine, Camera, FilePlus2, ArrowLeft, Check, X, Trash2, Plus, Search,
 import { money, r2, uid, fmtDT } from './lib'
 import { Modal, Field, toast, askConfirm } from './ui'
 import { normText } from './ocr/parse'
-import { buildDraft, draftFromRows, makeRow, nameScore, MATCH_OK } from './ocr/match'
+import { draftFromRows, makeRow, nameScore, MATCH_OK } from './ocr/match'
 import { aiCall, aiReady, photoForAi } from './ai'
 import { ItemModal } from './Manage'
 import { addStock, stockOf, storeName, nameCase, ALL } from './model'
@@ -85,31 +85,20 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
   const list = db.receivings.filter((r) => r.status === tab && (storeId === ALL || r.storeId === storeId)).sort((a, b) => b.createdAt - a.createdAt)
   const pendingCount = db.receivings.filter((r) => r.status === 'pending' && (storeId === ALL || r.storeId === storeId)).length
 
-  const runScan = async (files) => {
+  // Invoices are only ever read by AI (Claude) — much better on handwriting, faded thermal paper and odd layouts.
+  // There is no on-device reader any more: when AI can't be reached, the staff can try again or type the lines in.
+  const readInvoice = async (files) => {
     if (!files.length) return
-    setScan({ page: 1, pages: files.length, status: 'Starting', progress: 0 })
-    try {
-      const { ocrPage } = await import('./ocr/engine')
-      const pages = []
-      for (let i = 0; i < files.length; i++) {
-        pages.push(await ocrPage(files[i], (p) => setScan({ page: i + 1, pages: files.length, status: p.status, progress: p.progress })))
-      }
-      const d = buildDraft(pages, db)
-      setDraft({
-        poId: findPO(db, d.supplier, storeId, d.rows), storeId,
-        id: uid('rv_'), createdAt: Date.now(), createdBy: user.id, status: 'new', source: 'scan',
-        ...d, images: pages.map((p) => p.thumb), previews: pages.map((p) => p.preview), updateCost: true, note: '',
-      })
-      if (!d.rows.length) toast('No item lines found — add them manually or retake the photo')
-    } catch (e) {
-      toast('Scan failed: ' + (e.message || e))
-    } finally { setScan(null) }
+    for (;;) {
+      let why = ''
+      if (!aiReady(cloud)) why = "This device isn't connected to Sini Mart cloud, so AI can't read the invoice. The owner connects it from the menu → Connect to cloud."
+      else if (navigator.onLine === false) why = 'No internet — AI needs internet to read the invoice.'
+      else { try { await runAi(files); return } catch (e) { why = e.message || String(e) } }
+      const again = await askConfirm(<><b>AI couldn't read the invoice</b><p>{why}</p><p>Try again, or close this and use “Enter manually”.</p></>, { ok: 'TRY AGAIN', cancel: 'Close' })
+      if (!again) return
+    }
   }
-
-  // AI reading (Claude): much better on handwriting, faded thermal paper and odd layouts
-  const aiRef = useRef()
   const runAi = async (files) => {
-    if (!files.length) return
     setScan({ page: 1, pages: files.length, status: 'Reading with AI', progress: 0.3 })
     try {
       const shots = []
@@ -127,7 +116,7 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
         ...d, images: shots.map((p) => p.thumb), previews: shots.map((p) => p.preview), updateCost: true, note: '',
       })
       if (!d.rows.length) toast('No item lines found — retake the photo or enter manually')
-    } catch (e) { toast(e.message) } finally { setScan(null) }
+    } finally { setScan(null) }
   }
 
   if (draft) return <Review db={db} setDb={setDb} user={user} isManager={isManager} draft={draft} key={draft.id} onClose={() => setDraft(null)} />
@@ -138,13 +127,11 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
         <ScanLine size={40} color="var(--brand-600)" />
         <div style={{ flex: 1, minWidth: 220 }}>
           <b style={{ fontSize: 17 }}>Scan a supplier invoice or delivery order</b>
-          <div className="muted small">Take a clear, flat photo of each page. Items are read and matched automatically, then reviewed {isManager ? 'and accepted' : 'by a manager'} before stock changes.</div>
+          <div className="muted small">Take a clear, flat photo of each page (up to 6). <Sparkles size={12} /> AI reads it and matches the items, then they are reviewed {isManager ? 'and accepted' : 'by a manager'} before stock changes.{!aiReady(cloud) && <b> AI reads every invoice — connect this device to Sini Mart cloud first.</b>}</div>
         </div>
-        <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { runScan([...e.target.files]); e.target.value = '' }} />
-        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { runScan([...e.target.files]); e.target.value = '' }} />
-        <input ref={aiRef} type="file" accept="image/*" multiple hidden onChange={(e) => { runAi([...e.target.files]); e.target.value = '' }} />
-        {aiReady(cloud) && <button className="btn primary" onClick={() => aiRef.current.click()} title="Claude reads the photos — best for handwriting and faded paper"><Sparkles size={18} />READ WITH AI</button>}
-        <button className={'btn' + (aiReady(cloud) ? '' : ' primary')} onClick={() => camRef.current.click()}><Camera size={18} />SCAN INVOICE</button>
+        <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = [...e.target.files]; e.target.value = ''; readInvoice(f) }} />
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...e.target.files]; e.target.value = ''; readInvoice(f) }} />
+        <button className="btn primary" onClick={() => camRef.current.click()} title="Claude (AI) reads the photo — handwriting and faded paper too"><Camera size={18} />SCAN INVOICE</button>
         <button className="btn" onClick={() => fileRef.current.click()}><Images size={18} />Upload pages</button>
         <button className="btn" onClick={() => setDraft({ storeId, poId: null, id: uid('rv_'), createdAt: Date.now(), createdBy: user.id, status: 'new', source: 'manual', supplier: '', invoiceNo: '', invoiceDate: '', invoiceTotal: null, rows: [], images: [], previews: [], updateCost: true, note: '' })}><FilePlus2 size={18} />Enter manually</button>
       </div>
