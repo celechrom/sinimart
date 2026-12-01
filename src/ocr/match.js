@@ -69,7 +69,7 @@ export function matchRow(row, db, supplierName = '') {
   if (exact && items.some((i) => i.id === exact.itemId)) return { itemId: exact.itemId, score: 0.97, how: 'learned', packSize: exact.packSize, candidates: [{ itemId: exact.itemId, score: 0.97 }] }
   // fuzzy against item names and previously learned supplier wordings
   const scores = new Map()
-  for (const it of items) scores.set(it.id, nameScore(row.desc, it.name))
+  for (const it of items) scores.set(it.id, Math.max(nameScore(row.desc, it.name), row.alt ? nameScore(row.alt, it.name) : 0))
   for (const [k, a] of Object.entries(aliases)) {
     const s = nameScore(row.desc, k.split('|')[1]) * 0.95
     if (s > (scores.get(a.itemId) || 0)) scores.set(a.itemId, s)
@@ -118,9 +118,14 @@ export function draftFromRows(header, rows, db) {
     const m = matchRow(r, db, supplier)
     const item = db.items.find((x) => x.id === m.itemId)
     const { packSize, priceOk } = inferPack(r, item, m.packSize)
-    return makeRow({ ...r, key: 'r' + i + '_' + Date.now().toString(36), itemId: m.itemId, score: m.score, how: m.how, candidates: m.candidates, packSize, priceOk, include: true })
+    return makeRow({ ...r, key: 'r' + i + '_' + Date.now().toString(36), itemId: m.itemId, score: m.score, how: m.how, candidates: m.candidates, packSize, readPack: r.packSize || 1, priceOk, include: true })
   })
-  return { supplier, invoiceNo: header.invoiceNo, invoiceDate: header.date, invoiceTotal: header.total, rows: out }
+  // two lines can't both be the same item by name alone — the weaker one is left for a person to choose
+  const best = new Map()
+  for (const r of out) if (r.itemId && r.how === 'name' && (!best.has(r.itemId) || r.score > best.get(r.itemId).score)) best.set(r.itemId, r)
+  const fixed = out.map((r) => (r.itemId && r.how === 'name' && best.get(r.itemId) !== r && out.some((o) => o !== r && o.itemId === r.itemId)
+    ? makeRow({ ...r, itemId: null, score: 0, how: 'none', packSize: r.readPack || 1, priceOk: null }) : r))
+  return { supplier, invoiceNo: header.invoiceNo, invoiceDate: header.date, invoiceTotal: header.total, rows: fixed }
 }
 
 // Recompute derived fields + review flags for a row

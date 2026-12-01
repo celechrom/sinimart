@@ -53,7 +53,16 @@ export function applyReceiving(d, rec, user, updateCost) {
     // learn the barcode: first one becomes the main barcode, others are kept as extra barcodes
     if (row.barcode && !d.items.some((x) => x.barcode === row.barcode || x.barcodes?.includes(row.barcode))) { if (!it.barcode) it.barcode = row.barcode; else it.barcodes = [...(it.barcodes || []), row.barcode] }
   }
-  if (sup && !d.suppliers.some((s) => normText(s.name) === normText(sup))) d.suppliers.push({ id: uid('sp_'), name: sup, phone: '', note: '' })
+  const a = rec.ai || {}
+  let sp = sup ? d.suppliers.find((s) => normText(s.name) === normText(sup)) : null
+  if (sup && !sp) { sp = { id: uid('sp_'), name: sup, phone: '', note: '', contact: '', email: '', address: '', terms: '' }; d.suppliers.push(sp) }
+  if (sp) { // fill what the invoice told us; never overwrite what the shop typed in
+    if (!sp.phone && a.supplierPhone) sp.phone = a.supplierPhone
+    if (!sp.email && a.supplierEmail) sp.email = a.supplierEmail
+    if (!sp.address && a.supplierAddress) sp.address = a.supplierAddress
+    if (!sp.terms && a.terms) sp.terms = a.terms + ' days'
+    if (!sp.bank && a.bankAccount) sp.bank = a.bankAccount
+  }
   const r = d.receivings.find((x) => x.id === rec.id)
   const done = { ...rec, status: 'accepted', acceptedAt: Date.now(), acceptedBy: user.id, images: [] }
   if (r) Object.assign(r, done); else d.receivings.push(done)
@@ -99,7 +108,8 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
     }
   }
   const runAi = async (files) => {
-    setScan({ page: 1, pages: files.length, status: 'Reading with AI', progress: 0.3 })
+    setScan({ page: 1, pages: files.length, step: 0 })
+    const tick = setInterval(() => setScan((x) => (x ? { ...x, step: Math.min(x.step + 1, 3) } : x)), 3500)
     try {
       const shots = []
       for (const f of files.slice(0, 6)) shots.push(await photoForAi(f))
@@ -107,16 +117,20 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
       const rows = (r.rows || []).map((x) => {
         const qty = Number(x.qty) || 0, unitPrice = x.unitPrice == null ? null : Number(x.unitPrice), amount = x.amount == null ? null : Number(x.amount)
         const mathOk = unitPrice != null && amount != null ? Math.abs(qty * unitPrice - amount) <= Math.max(0.05, amount * 0.02) : null
-        return { desc: x.desc || '', code: x.code || '', barcode: (x.barcode || '').replace(/\D/g, ''), qty, unitPrice, amount, packSize: Number(x.packSize) > 1 ? Number(x.packSize) : 1, packHints: Number(x.packSize) > 1 ? [Number(x.packSize)] : [], uom: x.uom || '', raw: [x.code, x.desc, x.uom].filter(Boolean).join(' '), mathOk }
+        const listPrice = x.listPrice == null ? null : Number(x.listPrice), discount = x.discount == null ? null : Number(x.discount)
+        return { desc: x.desc || '', alt: x.itemName || '', itemName: x.itemName || '', listPrice, discount, code: x.code || '', barcode: (x.barcode || '').replace(/\D/g, ''), qty, unitPrice, amount, packSize: Number(x.packSize) > 1 ? Number(x.packSize) : 1, packHints: Number(x.packSize) > 1 ? [Number(x.packSize)] : [], uom: x.uom || '', raw: [x.code, x.desc, x.uom].filter(Boolean).join(' '), mathOk }
       })
       const d = draftFromRows({ supplier: r.supplier || '', invoiceNo: r.invoiceNo || '', date: r.date || '', total: r.total ?? null }, rows, db)
+      const terms = Number(r.paymentTermsDays) > 0 ? Number(r.paymentTermsDays) : null
+      const ai = { terms, dueDate: r.dueDate || (terms && r.date ? addDays(r.date, terms) : ''), billTo: r.billTo || '', deliveryTo: r.deliveryTo || '', orderNo: r.orderNo || '', salesRep: r.salesRep || '', bankAccount: r.bankAccount || '', remarks: r.remarks || '', supplierAddress: r.supplierAddress || '', supplierPhone: r.supplierPhone || '', supplierEmail: r.supplierEmail || '' }
       setDraft({
+        ai,
         poId: findPO(db, d.supplier, storeId, d.rows), storeId,
         id: uid('rv_'), createdAt: Date.now(), createdBy: user.id, status: 'new', source: 'ai',
         ...d, images: shots.map((p) => p.thumb), previews: shots.map((p) => p.preview), updateCost: true, note: '',
       })
       if (!d.rows.length) toast('No item lines found — retake the photo or enter manually')
-    } finally { setScan(null) }
+    } finally { clearInterval(tick); setScan(null) }
   }
 
   if (draft) return <Review db={db} setDb={setDb} user={user} isManager={isManager} draft={draft} key={draft.id} onClose={() => setDraft(null)} />
@@ -140,34 +154,39 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
       </div>
       <div className="card tbl-wrap">
         <table className="tbl">
-          <thead><tr><th>Date</th><th>Supplier</th><th className="hide-sm">Invoice</th><th className="num">Lines</th><th className="num">Amount</th><th className="hide-sm">By</th><th>Status</th></tr></thead>
+          <thead><tr><th>Date</th><th>Supplier</th><th className="hide-sm">Invoice</th><th className="hide-sm">Pay by</th><th className="num">Lines</th><th className="num">Amount</th><th className="hide-sm">By</th><th>Status</th></tr></thead>
           <tbody>
             {list.map((r) => {
               const tot = r2(r.rows.filter((x) => x.include).reduce((a, x) => a + (x.amount || 0), 0))
               return (
                 <tr key={r.id} className="click" onClick={() => setDraft({ ...structuredClone(r), previews: r.images || [] })}>
-                  <td>{fmtDT(r.createdAt)}</td><td>{r.supplier || '—'}</td><td className="hide-sm">{r.invoiceNo || '—'}</td>
+                  <td>{fmtDT(r.createdAt)}</td><td>{r.supplier || '—'}</td><td className="hide-sm">{r.invoiceNo || '—'}</td><td className="hide-sm">{r.ai?.dueDate || '—'}</td>
                   <td className="num">{r.rows.filter((x) => x.include).length}</td><td className="num">{m(tot)}</td>
                   <td className="hide-sm">{db.employees.find((e) => e.id === r.createdBy)?.name}</td>
                   <td><span className={STATUS[r.status][1]}>{STATUS[r.status][0]}</span></td>
                 </tr>
               )
             })}
-            {!list.length && <tr><td colSpan={7} className="muted">{tab === 'pending' ? 'Nothing waiting for approval' : 'None yet'}</td></tr>}
+            {!list.length && <tr><td colSpan={8} className="muted">{tab === 'pending' ? 'Nothing waiting for approval' : 'None yet'}</td></tr>}
           </tbody>
         </table>
       </div>
       {scan && (
-        <Modal title="Reading invoice…" onClose={() => {}}>
-          <div className="muted" style={{ marginBottom: 10 }}>Page {scan.page} of {scan.pages} · {cap(scan.status)}</div>
-          <div className="minibar" style={{ height: 10 }}><i style={{ width: Math.round(((scan.page - 1 + (scan.status === 'recognizing text' ? scan.progress : 0)) / scan.pages) * 100) + '%', transition: 'width .3s' }} /></div>
-          <div className="muted small" style={{ marginTop: 12 }}>Runs on this device — works offline. The first scan takes a few extra seconds to load the reader.</div>
+        <Modal title="Claude is reading your invoice" onClose={() => {}}>
+          <div className="muted" style={{ marginBottom: 12 }}><Sparkles size={14} /> {scan.pages} photo{scan.pages > 1 ? 's' : ''} sent to AI — it reads the whole invoice, not just the table.</div>
+          {['Reading the invoice header — supplier, number, date, terms', 'Reading every item line, quantity and price', 'Working out carton sizes and discounts', 'Matching the lines to your items'].map((t, i) => (
+            <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '5px 0', opacity: i > scan.step ? 0.35 : 1 }}>
+              {i < scan.step ? <CircleCheck size={16} style={{ color: 'var(--ok)' }} /> : i === scan.step ? <Sparkles size={16} /> : <span style={{ width: 16 }} />}<span>{t}</span>
+            </div>
+          ))}
+          <div className="minibar" style={{ height: 8, marginTop: 12 }}><i style={{ width: (scan.step + 1) * 25 + '%', transition: 'width .6s' }} /></div>
+          <div className="muted small" style={{ marginTop: 10 }}>Needs internet. Usually 10–25 seconds.</div>
         </Modal>
       )}
     </>
   )
 }
-const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '')
+function addDays(iso, n) { const t = new Date(iso + 'T00:00:00'); if (isNaN(t)) return ''; t.setDate(t.getDate() + n); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0') }
 
 // ---------- review screen ----------
 function Review({ db, setDb, user, isManager, draft, onClose }) {
@@ -186,6 +205,20 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
     const unitCost = row.unitPrice != null ? row.unitPrice / (Number(row.packSize) || 1) : null
     const priceOk = it && it.cost && unitCost != null ? Math.abs(unitCost - it.cost) / it.cost <= 0.35 : null
     return makeRow({ ...row, priceOk })
+  }
+  const newItemFor = (row) => {
+    const unitCost = row.unitCost ? r2(row.unitCost) : ''
+    return { id: null, name: nameCase(db, row.itemName ? row.itemName : titleCase(row.desc)), categoryId: null, description: '', price: row.unitCost ? Math.ceil(row.unitCost * 1.25 * 10) / 10 : '', cost: unitCost, sku: row.code || '', barcode: row.barcode || '', trackStock: true, stockBy: {}, priceBy: {}, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, image: null }
+  }
+  const createUnmatched = async () => {
+    const todo = inc.filter((r) => !r.itemId && (r.itemName || r.desc))
+    if (!todo.length) return
+    const made = todo.map((r) => ({ r, it: newItemFor(r) }))
+    if (!(await askConfirm(<><b>Create {made.length} new item{made.length === 1 ? '' : 's'}?</b><p>{made.map(({ it }) => `${it.name} — cost ${it.cost === '' ? '?' : m(it.cost)} each, selling ${it.price === '' ? 'price not set' : m(it.price)}`).join(' · ')}</p><p className="small">Selling price is cost + 25%, rounded up. Change it later under Item list.</p></>, { ok: 'Create' }))) return
+    const ids = made.map(() => uid('i_'))
+    setDb((db2) => { made.forEach(({ it }, i) => db2.items.push({ ...it, id: ids[i], price: it.price === '' ? null : r2(Number(it.price)), cost: r2(Number(it.cost) || 0), stockBy: {}, lowStock: 5 })); return db2 })
+    made.forEach(({ r }, i) => upd(r.key, { itemId: ids[i], confirmed: true, score: 1, how: 'new' }))
+    toast(`${made.length} item${made.length === 1 ? '' : 's'} created`)
   }
   const upd = (key, patch) => setD((x) => ({ ...x, rows: x.rows.map((r) => (r.key === key ? refresh({ ...r, ...patch }) : r)) }))
   const rows = d.rows
@@ -255,6 +288,25 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
               <Field label="Purchase order"><select className="input" disabled={readOnly} value={d.poId || ''} onChange={(e) => setD({ ...d, poId: e.target.value || null })}>
                 <option value="">None</option>{db.purchaseOrders.filter((p) => ['ordered', 'partial'].includes(p.status) && p.storeId === d.storeId).map((p) => <option key={p.id} value={p.id}>{p.no} · {p.supplier}</option>)}</select></Field>
             </div>
+            {d.ai && (() => {
+              const a = d.ai, shopWords = storeName(db, d.storeId).toLowerCase().split(/\s+/).filter((w) => w.length > 2 && !['sini', 'mart', 'mini', 'market'].includes(w))
+              const del = (a.deliveryTo || '').toLowerCase(), forShop = a.deliveryTo ? shopWords.every((w) => del.includes(w)) : null
+              const bits = [['Bill to', a.billTo], ['Delivered to', a.deliveryTo], ['Order no.', a.orderNo], ['Sales rep', a.salesRep], ['Pay to', a.bankAccount], ['Remarks', a.remarks]].filter(([, v]) => v)
+              return (
+                <div className="rv-ai" style={{ background: 'var(--brand-50)', borderRadius: 10, padding: '10px 12px', margin: '4px 0 10px' }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <b style={{ color: 'var(--brand-700)' }}><Sparkles size={14} /> Read by AI</b>
+                    {a.terms ? <span className="badge">Credit terms {a.terms} days</span> : null}
+                    {a.dueDate ? <span className="badge amber">Pay by {a.dueDate}</span> : null}
+                    {forShop === true && <span className="badge green">Delivered to this shop</span>}
+                    {forShop === false && <span className="badge amber">Address doesn't mention {storeName(db, d.storeId)} — right shop?</span>}
+                    <span className="badge">{rows.length} line{rows.length === 1 ? '' : 's'} read</span>
+                  </div>
+                  {bits.length > 0 && <div className="small" style={{ marginTop: 6, display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: '2px 16px' }}>{bits.map(([k, v]) => <div key={k}><span className="muted">{k}: </span>{v}</div>)}</div>}
+                  <div className="small muted" style={{ marginTop: 6 }}>Check these against the paper. The supplier's terms, address and bank are saved to their record when you accept.</div>
+                </div>
+              )
+            })()}
             {po && <div className="rv-warn" style={{ background: 'var(--brand-50)', color: 'var(--brand-700)' }}>Linked to {po.no}: {poHits} of {po.lines.length} ordered items are on this invoice. Ordered quantities are shown under each line.</div>}
             {dup && <div className="rv-warn red"><AlertTriangle size={16} />This invoice was already recorded on {fmtDT(dup.createdAt)} ({STATUS[dup.status][0].toLowerCase()}).</div>}
           </div>
@@ -272,6 +324,8 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
                         <td className="rv-c-line" style={{ minWidth: 150 }}>
                           {d.source === 'manual' || !r.raw ? <input className="input" disabled={readOnly} placeholder="Description" value={r.desc} onChange={(e) => upd(r.key, { desc: e.target.value })} /> : <b style={{ fontWeight: 600 }}>{r.desc}</b>}
                           {(r.code || r.barcode) && <div className="small muted" title={r.raw ? 'Read from photo: ' + r.raw : ''}>{r.code || r.barcode}</div>}
+                          {r.itemName && normText(r.itemName) !== normText(r.desc) && <div className="small" style={{ color: 'var(--brand-700)' }}><Sparkles size={11} /> {r.itemName}</div>}
+                          {r.discount > 0 && r.listPrice > 0 && <div className="small muted">{r.uom ? r.uom + ' · ' : ''}list {Number(r.listPrice).toFixed(2)} − discount {Number(r.discount).toFixed(2)} = nett {r.unitPrice != null ? Number(r.unitPrice).toFixed(2) : '—'}</div>}
                         </td>
                         <td className="rv-c-item" style={{ minWidth: 180 }}>
                           <button className={'rv-pick' + (it ? '' : ' empty')} disabled={readOnly} onClick={(e) => { e.stopPropagation(); setPick(r.key) }}>
@@ -306,7 +360,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
                 {totalDiff != null && (Math.abs(totalDiff) <= 0.05 ? <div className="small" style={{ color: 'var(--ok)' }}><CircleCheck size={12} /> matches</div> : <div className="small" style={{ color: 'var(--danger)' }}>diff {m(totalDiff)}</div>)}</div>
             </div>
             {!readOnly && <>
-              {unmatched > 0 && <div className="rv-warn red"><AlertTriangle size={16} />{unmatched} line{unmatched > 1 ? 's need' : ' needs'} an item chosen{isManager ? ' (or create a new item, or untick the line)' : ' — a manager can finish it'}.</div>}
+              {unmatched > 0 && <div className="rv-warn red"><AlertTriangle size={16} />{unmatched} line{unmatched > 1 ? 's need' : ' needs'} an item chosen{isManager ? ' (or create a new item, or untick the line)' : ' — a manager can finish it'}.{isManager && <button className="btn sm" style={{ marginLeft: 10 }} onClick={createUnmatched}><Sparkles size={13} />Create {unmatched === 1 ? 'it' : 'all ' + unmatched} as new item{unmatched === 1 ? '' : 's'}</button>}</div>}
               {inc.some((r) => itemById[r.itemId]?.trackExpiry && !r.expiry) && <div className="rv-warn"><AlertTriangle size={16} />Enter the expiry date for items marked "Track expiry dates".</div>}
               {(!String(d.supplier || '').trim() || !String(d.invoiceNo || '').trim()) && <div className="rv-warn"><AlertTriangle size={16} />Add the supplier and invoice / DO number so this delivery can be traced later.</div>}
               {badQty.length > 0 && <div className="rv-warn red"><AlertTriangle size={16} />{badQty.length} line{badQty.length > 1 ? 's have' : ' has'} no quantity or a negative one — quantities must be above 0 (untick lines you don't receive).</div>}
@@ -336,7 +390,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
           onPick={(itemId) => { upd(pick, { itemId, confirmed: true, score: 1, how: 'manual' }); setPick(null) }}
           onCreate={() => { setNewItem(row); setPick(null) }} />
       })()}
-      {newItem && <ItemModal db={db} setDb={setDb} allowVariants={false} stockNote="from this delivery" item={{ id: null, name: nameCase(db, titleCase(newItem.desc)), categoryId: null, description: '', price: newItem.unitCost ? Math.ceil(newItem.unitCost * 1.25 * 10) / 10 : '', cost: newItem.unitCost ? r2(newItem.unitCost) : '', sku: newItem.code || '', barcode: newItem.barcode || '', trackStock: true, stockBy: {}, priceBy: {}, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, image: null }}
+      {newItem && <ItemModal db={db} setDb={setDb} allowVariants={false} stockNote="from this delivery" item={newItemFor(newItem)}
         onClose={() => setNewItem(null)}
         onSave={(it) => {
           const id = it.id
