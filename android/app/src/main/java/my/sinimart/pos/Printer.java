@@ -3,8 +3,21 @@ package my.sinimart.pos;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.hardware.usb.UsbConstants;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbDeviceConnection;
+import android.hardware.usb.UsbEndpoint;
+import android.hardware.usb.UsbInterface;
+import android.hardware.usb.UsbManager;
+import android.os.Build;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -16,6 +29,8 @@ import java.util.UUID;
  *  - Sunmi (V3 Plus, D3 mini, ...): "InnerPrinter"
  *  - iMin (Swan 2 Pro, ...): "BluetoothPrinter"
  * Any other paired Bluetooth receipt printer works too.
+ * A receipt printer plugged into the USB port (USB printer class) is used first when one is attached;
+ * Android asks once to allow USB access.
  */
 class Printer {
     static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB");
@@ -26,7 +41,63 @@ class Printer {
 
     Printer(Context ctx, SharedPreferences prefs) { this.ctx = ctx; this.prefs = prefs; }
 
+    static final String USB_PERM = "my.sinimart.pos.USB_PERMISSION";
+
+    // ---- USB printer (class 7, bulk OUT endpoint) ----
+    private UsbDevice usbDev; private UsbInterface usbIf; private UsbEndpoint usbEp;
+    private boolean findUsb(UsbManager um) {
+        usbDev = null; usbIf = null; usbEp = null;
+        for (UsbDevice d : um.getDeviceList().values()) {
+            for (int i = 0; i < d.getInterfaceCount(); i++) {
+                UsbInterface it = d.getInterface(i);
+                if (it.getInterfaceClass() != UsbConstants.USB_CLASS_PRINTER) continue;
+                for (int e = 0; e < it.getEndpointCount(); e++) {
+                    UsbEndpoint x = it.getEndpoint(e);
+                    if (x.getType() == UsbConstants.USB_ENDPOINT_XFER_BULK && x.getDirection() == UsbConstants.USB_DIR_OUT) { usbDev = d; usbIf = it; usbEp = x; return true; }
+                }
+            }
+        }
+        return false;
+    }
+    private boolean usbPermission(UsbManager um) {
+        if (um.hasPermission(usbDev)) return true;
+        final CountDownLatch latch = new CountDownLatch(1);
+        final boolean[] granted = {false};
+        BroadcastReceiver r = new BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) { granted[0] = i.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false); latch.countDown(); }
+        };
+        IntentFilter f = new IntentFilter(USB_PERM);
+        if (Build.VERSION.SDK_INT >= 33) ctx.registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED); else ctx.registerReceiver(r, f);
+        try {
+            int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+            Intent in = new Intent(USB_PERM); in.setPackage(ctx.getPackageName());
+            um.requestPermission(usbDev, PendingIntent.getBroadcast(ctx, 0, in, flags));
+            latch.await(30, TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+        } finally { try { ctx.unregisterReceiver(r); } catch (Exception ignored) { } }
+        return granted[0] || um.hasPermission(usbDev);
+    }
+    /** true = printed over USB; false = no USB printer attached or it failed (Bluetooth is tried next) */
+    private boolean printUsb(byte[] data) {
+        try {
+            UsbManager um = (UsbManager) ctx.getSystemService(Context.USB_SERVICE);
+            if (um == null || !findUsb(um) || !usbPermission(um)) return false;
+            UsbDeviceConnection c = um.openDevice(usbDev);
+            if (c == null) return false;
+            try {
+                if (!c.claimInterface(usbIf, true)) return false;
+                for (int i = 0; i < data.length; i += 4096) {
+                    int n = c.bulkTransfer(usbEp, data, i, Math.min(4096, data.length - i), 5000);
+                    if (n < 0) return false;
+                }
+                c.releaseInterface(usbIf);
+                return true;
+            } finally { c.close(); }
+        } catch (Exception e) { return false; }
+    }
+
     synchronized boolean print(byte[] data) {
+        if (printUsb(data)) return true;
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 connect();
@@ -67,6 +138,10 @@ class Printer {
     }
 
     String name() {
+        try {
+            UsbManager um = (UsbManager) ctx.getSystemService(Context.USB_SERVICE);
+            if (um != null && findUsb(um)) return "USB printer";
+        } catch (Exception ignored) { }
         if (connectedName != null) return connectedName;
         try {
             BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
