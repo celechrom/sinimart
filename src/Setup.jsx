@@ -34,7 +34,7 @@ export function GoLive({ db, setDb, user }) {
       if (me) { me.pinHash = pinHash; delete me.pin; if (o.name.trim()) me.name = o.name.trim() }
       d.stores = shops.map((x) => ({ ...x, name: x.name.trim() || x.name }))
       d.settings.storeName = o.biz.trim() || d.settings.storeName
-      d.settings.demo = false; d.settings.nextReceiptNo = 1; d.settings.liveSince = Date.now()
+      d.settings.demo = false; d.settings.nextReceiptNo = 1; d.settings.liveSince = Date.now(); d.settings.requireShift = true; d.settings.cashNeedsShift = true
       d.counters = { po: 1, to: 1 }
       d.ocrAliases = {}
       return d
@@ -343,6 +343,7 @@ export function AlertsCard({ db, setDb }) {
         <SwitchRow label="Low stock" hint="Once a day per item, when it drops to its alert level" checked={t.lowStock !== false} onChange={(v) => set({ lowStock: v })} />
         <SwitchRow label="Refunds & exchanges" hint="When money is given back" checked={t.refunds !== false} onChange={(v) => set({ refunds: v })} />
         <SwitchRow label="Drawer opened without a sale, training mode" checked={t.noSale !== false} onChange={(v) => set({ noSale: v })} />
+        <SwitchRow label="Big discounts and approvals" hint="A discount above the set %, vouchers, returns without a receipt and other things a manager approved" checked={t.approvals !== false} onChange={(v) => set({ approvals: v })} />
         <SwitchRow label="Wrong PINs" hint="When a till locks after 5 wrong PINs, and when a till is moved to another shop" checked={t.pinFail !== false} onChange={(v) => set({ pinFail: v })} />
         <SwitchRow label="App errors" hint="If a till or the Back Office hits a bug: what broke and where (once an hour per error)" checked={t.crash !== false} onChange={(v) => set({ crash: v })} />
         <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
@@ -362,7 +363,7 @@ export function PosOptionsCard({ db, setDb }) {
     <div className="card card-pad">
       <h4>POS options</h4>
       <div className="grid2">
-        <Field label="Lock the POS after no use for"><select className="input" aria-label="Auto-lock" value={lockMinutes(s)} onChange={(e) => { const v = Number(e.target.value); set('autoLockMin', v); set('autoLockNeverOk', v === 0) }}>{[[1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [0, 'Never (not recommended)']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+        <Field label="Lock the POS and Back Office after no use for" hint="A warning shows 30 seconds before. In the Back Office the screen comes back as it was after the PIN."><select className="input" aria-label="Auto-lock" value={lockMinutes(s)} onChange={(e) => { const v = Number(e.target.value); set('autoLockMin', v); set('autoLockNeverOk', v === 0) }}>{[[1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [0, 'Never (not recommended)']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="Receipt language"><select className="input" aria-label="Receipt language" value={s.receiptLang || ''} onChange={(e) => set('receiptLang', e.target.value)}><option value="">Same as the till's screen language</option><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></Field>
         <Field label={`Returns without a receipt need a manager above (${s.currency})`}><select className="input" value={s.returnPinAbove ?? 50} onChange={(e) => set('returnPinAbove', Number(e.target.value))}>{[0, 20, 50, 100, 200, 500].map((v) => <option key={v} value={v}>{v ? `${s.currency} ${v}` : 'Always'}</option>)}</select></Field>
         <Field label="Gift vouchers valid for"><select className="input" value={s.voucherMonths ?? 12} onChange={(e) => set('voucherMonths', Number(e.target.value))}>{[[3, '3 months'], [6, '6 months'], [12, '12 months'], [24, '24 months'], [0, 'No expiry']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>

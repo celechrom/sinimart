@@ -33,6 +33,9 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const giveBack = calc.total < 0
   const pureReturn = giveBack && !calc.lines.some((l) => l.qty > 0)
   const { storeId } = useStore()
+  // H5 (round 4): cash only goes in or out of the drawer while a shift is open in this shop (every role)
+  const noShift = s.cashNeedsShift !== false && !training && !db.shifts.some((x) => !x.closedAt && x.storeId === storeId)
+  const shiftMsg = 'Open a shift first — cash is counted in the shift. Menu → Shift, or pay another way.'
   const qrImg = shopQr(db, storeId).image
   const qrText = giveBack ? null : saleQrText(db, storeId, remaining)
   const [showQr, setShowQr] = useState(false)
@@ -72,6 +75,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     if (type === VOUCHER) { setVcode(''); return }
     const isC = isCash(type)
     if (remaining <= 0) return
+    if (isC && noShift) { toast(shiftMsg); return }
     if (type === CREDIT) {
       if (!customer) { toast('Add the customer to the ticket first'); return }
       const want = split && Number(cash) > 0 ? r2(Number(cash)) : remaining
@@ -105,6 +109,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   // exchange where the customer gets money back
   const payBack = async (type) => {
     const due = isCash(type) ? roundCash(calc.total, s.cashRounding) : calc.total
+    if (isCash(type) && noShift) { toast(shiftMsg); return }
     if (!(await askConfirm(<><b>Give back {m(Math.abs(due))} by {type}?</b><p>This finishes the {pureReturn ? 'return' : 'exchange'} and can't be undone.</p></>, { ok: 'GIVE BACK' }))) return
     finish([{ type, amount: due, tendered: due }], r2(due - calc.total), 0)
   }
@@ -149,6 +154,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
           <div className="pay-amount tnum">{m(giveBack ? Math.abs(calc.total) : 0)}</div>
           <div className="muted">{giveBack ? <>Give back to the customer{pureReturn ? '' : ' (returned items are worth more)'}{s.cashRounding && roundCash(calc.total, s.cashRounding) !== calc.total ? ` · in cash ${m(Math.abs(roundCash(calc.total, s.cashRounding)))}` : ''}</> : 'Nothing to pay'}</div>
           <div className="pay-card">
+            {noShift && <div className="rv-warn" style={{ marginBottom: 8 }}>No shift is open in this shop — cash can't be taken or given back until one is opened.</div>}
             <div className="paytypes">
               {giveBack ? s.paymentTypes.map((t) => { const Ic = iconFor(t); return <button key={t} onClick={() => payBack(t)}><Undo2 size={22} /><Ic size={22} />{t.toUpperCase()}</button> })
                 : <button onClick={() => finish([{ type: s.paymentTypes[0] || 'Cash', amount: 0, tendered: 0 }], 0, 0)}><Check size={26} />COMPLETE</button>}
@@ -206,6 +212,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
           <label className="small muted" style={{ fontWeight: 600 }}>{split ? 'AMOUNT FOR THIS PAYMENT' : 'CASH RECEIVED'}</label>
           <input className="input" style={{ fontSize: 24, padding: 14, marginTop: 6 }} type="number" inputMode="decimal" step="0.01" placeholder={(split ? remaining : cashDue).toFixed(2)} value={cash} onChange={(e) => setCash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && pay('Cash')} autoFocus={vcode == null} />
           <div className="quick">{quick.map((v) => <button key={v} onClick={() => setCash(String(v))}>{m(v)}</button>)}</div>
+          {noShift && <div className="rv-warn" style={{ margin: '8px 0' }}>No shift is open in this shop — take card, QR or e-wallet, or open a shift for cash.</div>}
           <div className="paytypes">
             {payTypes.map((t) => { const Ic = iconFor(t); return <button key={t} onClick={() => pay(t)}><Ic size={26} />{label(t)}</button> })}
           </div>
@@ -215,7 +222,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
           <div style={{ textAlign: 'center' }}><img src={qrText ? qrDataUrl(qrText, 320) : qrImg} alt="DuitNow QR" style={{ width: 300, height: 300, objectFit: 'contain' }} />
             <div className="muted small">{qrText ? 'The amount is already filled in.' : 'The customer types the amount: ' + m(remaining)} Check the payment notification before you press "Customer has paid".</div></div>
         </Modal>}
-        <div className="muted small" style={{ marginTop: 14 }}>{`${calc.qty} item${calc.qty === 1 ? '' : 's'} · subtotal ${m(calc.subtotal)}${calc.discountTotal ? ` · discounts -${m(calc.discountTotal)}` : ''}`}</div>
+        <div className="muted small" style={{ marginTop: 14 }}>{`${calc.qty} item${calc.qty === 1 ? '' : 's'} · subtotal ${m(calc.subtotal)}${calc.discountTotal ? ` · discounts -${m(calc.discountTotal)}` : ''}${calc.taxAdded ? ` · tax +${m(calc.taxAdded)}` : ''}${calc.taxIncluded ? ` · incl. tax ${m(calc.taxIncluded)}` : ''}`}</div>
       </div></div>
     </div>
   )

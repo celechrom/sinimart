@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 // channel: shops | beta | preview (set by the Web apps workflow)
-const build = { channel: process.env.SINIMART_CHANNEL || 'preview', version: pkg.version, commit: process.env.SINIMART_COMMIT || '', release: process.env.SINIMART_RELEASE || '' }
+const build = { channel: process.env.SINIMART_CHANNEL || 'preview', version: pkg.version, commit: process.env.SINIMART_COMMIT || '', release: process.env.SINIMART_RELEASE || '', time: Number(process.env.SINIMART_STAMP) || 0 }
 
 // Two separate apps from one codebase:
 //   vite build --mode pos         -> dist/pos.html

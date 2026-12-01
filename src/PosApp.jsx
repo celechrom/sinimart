@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X } from 'lucide-react'
 import { askManagerPin, ManagerPinHost, ReasonHost } from './ManagerPin'
 import { LangToggle } from './LangToggle'
-import { UpdateBanner } from './Update'
-import { versionText } from './channel'
+import { UpdateBanner, Outdated } from './Update'
+import { BUILD_TIME, minBuildOf, noteBuild, isOutdated, versionText } from './channel'
 import { uid, buildReceipt, r2, takeReceiptNo } from './lib'
 import { ToastHost, PrintHost, ConfirmHost, toast, askConfirm } from './ui'
 import { useSharedDb } from './useSharedDb'
@@ -57,6 +57,8 @@ export default function PosApp() {
     toast(on ? 'Training mode on — nothing is saved' : 'Training mode off')
   }
 
+  // H1 (round 4): this build is the newest the data has seen → record it; an older build is stopped below
+  useEffect(() => { if (db && BUILD_TIME > minBuildOf(db)) setDb((d) => { noteBuild(d); return d }) }, [!!db]) // eslint-disable-line react-hooks/exhaustive-deps
   useDeviceHeartbeat(db, setDb, cloud, 'pos', storeId)
   // lock the POS after a few idle minutes (never in the middle of a payment)
   useEffect(() => {
@@ -92,7 +94,13 @@ export default function PosApp() {
       // receipt number taken from the freshest copy (back office may have issued refunds)
       if (cloud.cfg?.orgId) receipt.no = nextDeviceNo('receipt')
       else receipt.no = takeReceiptNo(d)
-      for (const l of lines) touched.push(...stockForLine(d, l, storeId, { date: receipt.date, note: '#' + receipt.no, by: user.id }))
+      for (const l of lines) {
+        // M2 (round 4): faulty / expired returns go to the Damaged list, not back on the shelf
+        if (l.qty < 0 && l.damaged) { d.damaged = d.damaged || []; d.damaged.push({ id: uid('dm_'), at: receipt.date, itemId: l.itemId, storeId, qty: Math.abs(l.qty * (l.unitQty || 1)), reason: ticket.returnReason || 'Damaged', receiptNo: receipt.no, by: user.id }); d.stockMoves.push({ id: uid('m_'), date: receipt.date, itemId: l.itemId, storeId, qty: 0, reason: 'Returned damaged (kept apart)', note: '#' + receipt.no + ' · ' + Math.abs(l.qty) + ' pcs', by: user.id }); continue }
+        touched.push(...stockForLine(d, l, storeId, { date: receipt.date, note: '#' + receipt.no, by: user.id }))
+      }
+      // H2 (round 4): a big manual discount is written in the Void log
+      if (ticket.discountBy) logAudit(d, { type: 'big_discount', storeId, employeeId: user.id, detail: `#${receipt.no}: ${d.settings.currency} ${ticket.discountOk.toFixed(2)} off (${ticket.discountPct}%)` + (ticket.discountBy !== user.id ? ` — approved by ${d.employees.find((e) => e.id === ticket.discountBy)?.name || '?'}` : ''), amount: ticket.discountOk })
       // items brought back from an earlier receipt (exchange)
       const backBy = {}
       for (const l of lines) {
@@ -128,6 +136,7 @@ export default function PosApp() {
     setTimeout(() => {
       const now = window.__smDb?.() || db
       lowStockAlert(now, touched, storeId)
+      if (ticket.discountBy) notify(now, 'approvals', `🏷️ Big discount at ${storeName(now, storeId)}: ${now.settings.currency} ${ticket.discountOk.toFixed(2)} off (${ticket.discountPct}%) on #${receipt.no} by ${user.name}${ticket.discountBy !== user.id ? ', approved by ' + (now.employees.find((e) => e.id === ticket.discountBy)?.name || '?') : ''}`)
       if (receipt.total < 0) notify(now, 'refunds', `↩️ Exchange at ${storeName(now, storeId)}: ${now.settings.currency} ${Math.abs(receipt.total).toFixed(2)} given back by ${user.name} (#${receipt.no})`)
     }, 50)
     return receipt
@@ -156,6 +165,8 @@ export default function PosApp() {
 
   if (wasRemoved()) return <RemovedScreen />
   if (!db) return <div className="splash">Loading Sini Mart…</div>
+  // a till on an older build than the shop already uses does not sell until it is updated
+  if (isOutdated(db)) return <Outdated pos />
   const cloudModal = cloudOpen && <Modal title="Connect this device to the cloud" onClose={() => setCloudOpen(false)}><CloudSync db={db} cloud={cloud} app="pos" storeId={storeId} onDone={() => setCloudOpen(false)} /></Modal>
   // a new device first chooses which shop it belongs to
   if (!storeId || !db.stores.some((x) => x.id === storeId)) return <><StorePicker db={db} stores={db.stores} onPick={setStoreId}

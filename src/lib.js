@@ -102,7 +102,9 @@ export function calcTicket(ticket, db, ctx = {}) {
   const taxBreak = {}
   const out = lines.map((l) => {
     const net = l.qty > 0 ? Math.max(0, l.net1) * ratio : l.net1
-    const taxes = (l.taxIds || []).map((id) => taxMap[id]).filter((t) => t && t.enabled !== false)
+    // M3 (round 4): only valid taxes (0–100 %), and never more than 100 % on one item in total
+    let room = 100
+    const taxes = (l.taxIds || []).map((id) => taxMap[id]).filter((t) => t && t.enabled !== false && Number(t.rate) >= 0 && Number(t.rate) <= 100).filter((t) => { if (t.rate > room) return false; room -= t.rate; return true })
     const inclRate = taxes.filter((t) => t.inclusive).reduce((s, t) => s + t.rate, 0)
     const base = inclRate ? net / (1 + inclRate / 100) : net
     for (const t of taxes) {

@@ -51,8 +51,11 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
   const inDeal = db.items.filter((i) => !i.hasVariants && i.price != null && (p.itemIds.includes(i.id) || p.itemIds.includes(i.parentId) || p.categoryIds.includes(i.categoryId) || p.categoryIds.includes(db.items.find((x) => x.id === i.parentId)?.categoryId)))
   const each = (i) => p.type === 'multibuy' ? pr / (qn || 1) : p.type === 'price' ? pr : i.price * (1 - pc / 100)
   const belowCost = valid ? inDeal.filter((i) => i.cost > 0 && each(i) < i.cost) : []
+  // Low (round 4): a "deal" that costs more than the normal price
+  const dearer = valid && p.type !== 'percent' ? inDeal.filter((i) => i.price > 0 && each(i) > i.price + 0.004) : []
   const save = async () => {
     if (!valid) return
+    if (dearer.length && !(await askConfirm(<><b>{dearer.length} item{dearer.length === 1 ? '' : 's'} would cost more in this deal</b><p>e.g. {dearer[0].name}: normal {m(dearer[0].price)}, in the deal {m(each(dearer[0]))} each.</p><p>Save anyway?</p></>, { ok: 'SAVE ANYWAY' }))) return
     if (belowCost.length) {
       const w = belowCost.sort((a, b) => (b.cost - each(b)) - (a.cost - each(a)))[0]
       if (!(await askConfirm(<><b>{belowCost.length} item{belowCost.length === 1 ? '' : 's'} would sell below cost</b><p>e.g. {w.name}: cost {m(w.cost)}, in this deal {m(each(w))} each — a loss of {m(w.cost - each(w))} on every one.</p><p>Save anyway?</p></>, { ok: 'SAVE ANYWAY' }))) return
@@ -64,6 +67,7 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
     <Modal wide title={p.id ? 'Edit promotion' : 'New promotion'} onClose={onClose} footer={<>
       {p.id && <button className="btn danger" onClick={onDelete}><Trash2 size={16} />Delete</button>}<div style={{ flex: 1 }} />
       {why && <span className="why">{why}</span>}<button className="btn primary" disabled={!valid} onClick={save}>SAVE</button></>}>
+      {dearer.length > 0 && <div className="rv-warn">{dearer.length} item{dearer.length === 1 ? '' : 's'} would cost more in this deal than at the normal price.</div>}
       {belowCost.length > 0 && <div className="rv-warn red">{belowCost.length} item{belowCost.length === 1 ? '' : 's'} in this deal would sell below cost.</div>}
       <Field label="Name (shown on receipt & price tags)"><input autoFocus className="input caps" value={p.name} onChange={(e) => setP({ ...p, name: nameCase(db, e.target.value) })} placeholder="e.g. MILO 2 FOR RM40" /></Field>
       <Field label="Deal"><div className="seg" style={{ alignSelf: 'flex-start' }}>{[['multibuy', 'Buy X for RM'], ['price', 'Promo price'], ['percent', '% off']].map(([k, l]) => <button key={k} className={p.type === k ? 'on' : ''} onClick={() => setP({ ...p, type: k })}>{l}</button>)}</div></Field>
@@ -281,7 +285,7 @@ export function CreditAccounts({ db, setDb, user }) {
           <button className="btn primary" disabled={!(Number(pay) > 0) || Number(pay) > 10000} onClick={async () => {
             const v = r2(Number(pay)), bal = balanceOf(db, cust.id)
             if (!(await askConfirm(<><b>Record {m(v)} paid by {cust.name}?</b><p>By {method}. {bal - v < 0 ? `Prepaid after this: ${m(v - bal)}.` : `Still owed after this: ${m(bal - v)}.`}</p></>, { ok: 'YES, PAID' }))) return
-            const by = await bigMoneyOk(db, user, v, 'This payment of ' + m(v)); if (!by) return
+            const by = await bigMoneyOk(db, user, v, 'This payment of ' + m(v), { customerId: cust.id }); if (!by) return
             setDb((d) => { addCredit(d, { customerId: cust.id, type: 'payment', amount: v, method, storeId: storeId === ALL ? null : storeId, employeeId: user.id, ...(by.id !== user.id ? { approvedBy: by.id } : {}) }); logAudit(d, { type: 'topup', employeeId: user.id, detail: `${cust.name}: ${method} (Back Office)`, amount: v }); return d }); toast('Payment recorded'); setPay('') }}>RECORD PAYMENT</button>
           <button className="btn ghost" disabled={!Number(pay)} onClick={async () => {
             // an adjustment always says why, and big ones need a manager
@@ -343,7 +347,7 @@ export function Expiry({ db, setDb, user, cloud }) {
 }
 
 // ---------------- Void & audit log ----------------
-const AUDIT = { void_item: 'Item removed', void_qty: 'Quantity reduced', clear_ticket: 'Ticket cleared', delete_ticket: 'Saved ticket deleted', price_override: 'Price changed in sale', no_sale: 'Drawer opened (no sale)', refund: 'Refund', return_no_receipt: 'Return without receipt', reprint: 'Receipt reprinted', credit_adjust: 'Credit adjusted', training_on: 'Training mode on', training_off: 'Training mode off', change_shop: 'Till moved to another shop', clear_sales: 'Sales data cleared', topup: 'Top up / payment received', topup_reverse: 'Top up reversed', bulk_price: 'Bulk price change', bulk_price_undo: 'Bulk price change undone', points_edit: 'Points changed by hand', limit_edit: 'Credit limit changed', below_zero: 'Sold below zero stock' }
+const AUDIT = { void_item: 'Item removed', void_qty: 'Quantity reduced', clear_ticket: 'Ticket cleared', delete_ticket: 'Saved ticket deleted', price_override: 'Price changed in sale', no_sale: 'Drawer opened (no sale)', refund: 'Refund', return_no_receipt: 'Return without receipt', reprint: 'Receipt reprinted', credit_adjust: 'Credit adjusted', training_on: 'Training mode on', training_off: 'Training mode off', change_shop: 'Till moved to another shop', clear_sales: 'Sales data cleared', topup: 'Top up / payment received', topup_reverse: 'Top up reversed', bulk_price: 'Bulk price change', bulk_price_undo: 'Bulk price change undone', points_edit: 'Points changed by hand', limit_edit: 'Credit limit changed', below_zero: 'Sold below zero stock', big_discount: 'Big discount', payout: 'Cash paid out', voucher_sold: 'Gift vouchers sold', voucher_issued: 'Free vouchers created', voucher_void: 'Voucher cancelled', transfer_short: 'Transfer arrived short' }
 export function AuditLog({ db }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -353,7 +357,7 @@ export function AuditLog({ db }) {
   const list = (db.auditLog || []).filter((e) => e.type !== 'voucher_sold' && e.at >= since && (storeId === ALL || !e.storeId || e.storeId === storeId) && (type === 'all' || e.type === type) && (emp === 'all' || e.employeeId === emp)).sort((a, b) => b.at - a.at)
   const byEmp = {}
   // money lost or given back: price rises and removed return lines are not losses (L17)
-  const lossOf = (e) => (['refund', 'return_no_receipt'].includes(e.type) ? Math.abs(e.amount || 0) : ['void_item', 'void_qty', 'clear_ticket', 'delete_ticket', 'price_override'].includes(e.type) ? Math.max(0, e.amount || 0) : 0)
+  const lossOf = (e) => (['refund', 'return_no_receipt', 'big_discount'].includes(e.type) ? Math.abs(e.amount || 0) : ['void_item', 'void_qty', 'clear_ticket', 'delete_ticket', 'price_override'].includes(e.type) ? Math.max(0, e.amount || 0) : 0)
   for (const e of list) { byEmp[e.employeeId] ??= { n: 0, amt: 0 }; byEmp[e.employeeId].n++; byEmp[e.employeeId].amt += lossOf(e) }
   const name = (id) => db.employees.find((x) => x.id === id)?.name || '—'
   return (

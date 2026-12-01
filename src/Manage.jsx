@@ -378,8 +378,8 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
       <SwitchRow label="Available for sale" hint="Hidden items don't show on the sales screen" checked={f.available !== false} onChange={(v) => setF({ ...f, available: v })} />
       {!bundleOn && <SwitchRow label="Track stock" checked={f.trackStock} onChange={(v) => setF({ ...f, trackStock: v })} />}
       <SwitchRow label="Age check (18+)" hint="The cashier must confirm the customer is 18 or older — cigarettes, vape, lighters" checked={!!f.ageCheck} onChange={(v) => setF({ ...f, ageCheck: v })} />
-      {db.taxes.length > 0 && <Field label="Taxes" hint="Ticked taxes are charged on this item">
-        <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>{db.taxes.map((t) => <label key={t.id} className="check"><input type="checkbox" checked={(f.taxIds || []).includes(t.id)} onChange={(e) => setF({ ...f, taxIds: e.target.checked ? [...(f.taxIds || []), t.id] : (f.taxIds || []).filter((x) => x !== t.id) })} />{t.name} {t.rate}%{t.inclusive ? ' (included)' : ''}</label>)}</div>
+      {db.taxes.length > 0 && <Field label="Taxes" hint="Ticked taxes are charged on this item (switched-off taxes are not shown)">
+        <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>{db.taxes.filter((t) => t.enabled !== false || (f.taxIds || []).includes(t.id)).map((t) => <label key={t.id} className="check"><input type="checkbox" checked={(f.taxIds || []).includes(t.id)} onChange={(e) => setF({ ...f, taxIds: e.target.checked ? [...(f.taxIds || []), t.id] : (f.taxIds || []).filter((x) => x !== t.id) })} />{t.name} {t.rate}%{t.inclusive ? ' (included)' : ''}{t.enabled === false ? ' — switched off' : ''}</label>)}</div>
       </Field>}
       {!vOn && allowVariants && <SwitchRow label="Bundle / hamper" hint="Made of other items — selling one takes each item inside out of stock" checked={bundleOn} onChange={(v) => setF({ ...f, isBundle: v, bundle: v ? (f.bundle.length ? f.bundle : []) : [], trackStock: v ? false : f.trackStock })} />}
       {allowVariants && !bundleOn && <SwitchRow label="This item has variants" hint="Different sizes, flavours or colours — each with its own price, barcode and stock" checked={vOn} onChange={(v) => { setVOn(v); if (v) syncVariants(opts) }} />}
@@ -544,10 +544,20 @@ export function Inventory({ db, setDb, user }) {
   const retail = r2(tracked.reduce((a, i) => a + shopsIn.reduce((b, x) => b + Math.max(0, stockOf(i, x.id)) * ((priceOf(i, x.id) ?? i.price) || 0), 0), 0))
   const below = tracked.flatMap((i) => shopsIn.map((x) => ({ i, x, q: stockOf(i, x.id) })).filter((r) => r.q < 0)).sort((a, b) => a.q - b.q)
   const moves = db.stockMoves.filter((x) => storeId === ALL || x.storeId === storeId)
+  // M2 (round 4): faulty / expired returns wait here — back to the shelf only if they are fine, or written off
+  const damaged = (db.damaged || []).filter((x) => !x.done && (storeId === ALL || x.storeId === storeId))
+  const settleDamaged = (x, back) => setDb((d) => {
+    const e = (d.damaged || []).find((y) => y.id === x.id); if (!e || e.done) return d
+    e.done = back ? 'back' : 'written_off'; e.doneAt = Date.now(); e.doneBy = user.id
+    const it = d.items.find((i) => i.id === e.itemId)
+    if (back && it) { addStock(it, e.storeId, e.qty); d.stockMoves.push({ id: uid('m_'), date: Date.now(), itemId: e.itemId, storeId: e.storeId, qty: e.qty, reason: 'Damaged return checked — back to stock', note: '#' + e.receiptNo, by: user.id }) }
+    else d.stockMoves.push({ id: uid('m_'), date: Date.now(), itemId: e.itemId, storeId: e.storeId, qty: 0, reason: 'Damaged return written off', note: `#${e.receiptNo} · ${e.qty} pcs`, by: user.id })
+    return d
+  })
   return (
     <>
       <Toolbar>
-        <div className="seg">{[['valuation', 'Valuation'], ['low', `Low stock (${low.length})`], ['neg', `Below zero (${below.length})`], ['history', 'History']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+        <div className="seg">{[['valuation', 'Valuation'], ['low', `Low stock (${low.length})`], ['neg', `Below zero (${below.length})`], ['damaged', `Damaged (${damaged.length})`], ['history', 'History']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
         <div style={{ flex: 1 }} />
         {one ? <>
           <button className="btn" onClick={() => setAdj({ reason: 'Inventory count', note: '', lines: tracked.map((i) => ({ itemId: i.id, qty: '' })) })}>FULL STOCK COUNT</button>
@@ -564,6 +574,12 @@ export function Inventory({ db, setDb, user }) {
         <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Item</th>{!one && db.stores.map((x) => <th key={x.id} className="num hide-sm">{x.name.replace(/^sini mart /i, '')}</th>)}<th className="num">In stock</th>{showCost && <><th className="num">Cost</th><th className="num">Inventory value</th></>}<th className="num hide-sm">Retail value</th></tr></thead>
           <tbody>{shownTracked.map((i) => <tr key={i.id}><td>{i.name}</td>{!one && db.stores.map((x) => <td key={x.id} className="num hide-sm">{stockOf(db.items.find((y) => y.id === i.id), x.id)}</td>)}<td className="num"><b>{onHand(i)}</b>{shopsIn.some((x) => stockOf(i, x.id) < 0) && <div className="small" style={{ color: 'var(--danger)' }}>{one ? 'below zero' : 'some shops below zero'}</div>}</td>{showCost && <><td className="num">{m(i.cost)}</td><td className="num">{m(onHand(i) * i.cost)}</td></>}<td className="num hide-sm">{m(onHand(i) * (i.price || 0))}</td></tr>)}</tbody></table>{moreTracked}</div>
       </>}
+      {tab === 'damaged' && <div className="card tbl-wrap">
+        <div className="card-pad small muted">Items customers brought back as faulty or expired. They are not in stock. Put them back only if they are fine to sell; otherwise write them off.</div>
+        <table className="tbl"><thead><tr><th>Date</th><th>Item</th>{!one && <th className="hide-sm">Shop</th>}<th className="num">Qty</th><th className="hide-sm">Why</th><th /></tr></thead>
+        <tbody>{damaged.map((x) => <tr key={x.id}><td className="small nowrap">{fmtDT(x.at)}</td><td>{db.items.find((i) => i.id === x.itemId)?.name || '—'}</td>{!one && <td className="hide-sm">{storeName(db, x.storeId)}</td>}<td className="num">{x.qty}</td><td className="hide-sm small">{x.reason} · #{x.receiptNo}</td>
+          <td className="right nowrap"><button className="btn sm" onClick={async () => { if (await askConfirm(`Put ${x.qty} back in stock? Only if they can be sold.`, { ok: 'BACK TO STOCK' })) settleDamaged(x, true) }}>Back to stock</button> <button className="btn sm ghost" onClick={() => settleDamaged(x, false)}>Write off</button></td></tr>)}
+          {!damaged.length && <tr><td colSpan={6} className="muted">Nothing waiting</td></tr>}</tbody></table></div>}
       {tab === 'neg' && <div className="card tbl-wrap">
         <div className="card-pad small muted">To do: the system shows less than nothing on the shelf. Count these items so stock and value are right again.</div>
         <table className="tbl"><thead><tr><th>Item</th><th>Shop</th><th className="num">In system</th><th /></tr></thead>
@@ -827,12 +843,13 @@ export function settingsErrors(f) {
   const lp = num(f.loyaltyPercent); if (!(lp >= 0 && lp <= 20)) e.loyaltyPercent = 'Between 0 and 20 %'
   const pv = num(f.pointValue); if (!(pv >= 0.01 && pv <= 1)) e.pointValue = `From ${f.currency || 'RM'} 0.01 to 1.00`
   else if (Math.abs(pv * 100 - Math.round(pv * 100)) > 1e-6) e.pointValue = 'Whole sen, e.g. 0.01'
+  const dp = num(f.discountPinPct ?? 20); if (!(dp >= 0 && dp <= 100 && Number.isInteger(dp))) e.discountPinPct = 'Whole %, 0 to 100'
   const bl = num(f.bigMoneyLimit ?? 500); if (!(bl >= 50 && bl <= 100000)) e.bigMoneyLimit = 'From 50 to 100,000'
   const tm = num(f.targetMargin); if (!(tm >= 0 && tm < 90)) e.targetMargin = 'Between 0 and 89'
   const ex = num(f.expiryWarnDays); if (!(ex >= 1 && ex <= 365 && Number.isInteger(ex))) e.expiryWarnDays = 'Whole days, 1 to 365'
   return e
 }
-export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays), receiptHeader: String(f.receiptHeader || '').trim(), receiptFooter: String(f.receiptFooter || '').trim(), phone: String(f.phone || '').trim(), ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}) })
+export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays), receiptHeader: String(f.receiptHeader || '').trim(), receiptFooter: String(f.receiptFooter || '').trim(), phone: String(f.phone || '').trim(), ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}), ...(f.discountPinPct != null ? { discountPinPct: Number(f.discountPinPct) } : {}) })
 
 const SET_TABS = [['shop', 'Shop rules'], ['pos', 'Payments & POS'], ['alerts', 'Owner alerts'], ['device', 'This device'], ['cloud', 'Cloud & data']]
 // H3: wiping sales is the owner's call only, needs a backup first, the owner PIN and the shop name typed out.
@@ -948,6 +965,7 @@ export function SettingsPage({ db, setDb, cloud, user }) {
         </div>
         <SwitchRow label="Allow credit (hutang)" hint="Customers with a credit limit can pay later at the POS" checked={f.creditEnabled !== false} onChange={(v) => setF({ ...f, creditEnabled: v })} />
         <div className="grid2" style={{ marginTop: 12 }}>
+          <Field label="Discounts above this % need a manager" error={errs.discountPinPct} hint="Also any 100 % discount and any discount above the approval amount"><input className="input" type="number" min="0" max="100" step="1" aria-label="Discount approval percent" value={f.discountPinPct ?? 20} onChange={set('discountPinPct')} /></Field>
           <Field label={`Manager approval above (${f.currency})`} error={errs.bigMoneyLimit} hint="Top ups, payments, credit adjustments and pay outs above this need a manager or owner PIN"><input className="input" type="number" min="50" step="50" aria-label="Manager approval limit" value={f.bigMoneyLimit ?? 500} onChange={set('bigMoneyLimit')} /></Field>
         </div>
         {Object.keys(errs).length > 0 && <div className="why" style={{ marginBottom: 8 }}>Not saved — fix the fields marked in red</div>}
@@ -963,6 +981,8 @@ export function SettingsPage({ db, setDb, cloud, user }) {
       {tab === 'shop' && <div className="card card-pad">
         <h4>Features</h4>
         <SwitchRow label="Open tickets" hint="Save orders and finish them later" checked={f.openTicketsEnabled} onChange={(v) => live('openTicketsEnabled', v)} />
+        <SwitchRow label="Cash only with an open shift" hint="Cash sales, top ups, refunds and vouchers paid in cash need an open shift in that shop — for everyone, the owner too. Card, QR and e-wallet still work." checked={f.cashNeedsShift !== false} onChange={(v) => live('cashNeedsShift', v)} />
+        <SwitchRow label="Blind cash count" hint="Cashiers count the drawer at closing without seeing the expected amount (managers still see it)" checked={f.blindCount !== false} onChange={(v) => live('blindCount', v)} />
         <SwitchRow label="Staff need an open shift to use the POS" hint="Cashiers and managers see “Open the shift” until a shift is open in their shop. The owner can always sell." checked={f.requireShift !== false} onChange={(v) => live('requireShift', v)} />
         <SwitchRow label="Time clock" hint="Staff clock in and out with their PIN on the POS; hours show in Timecards" checked={f.timeClockEnabled} onChange={(v) => live('timeClockEnabled', v)} />
         <Field label="Selling more than the shop has in stock" hint="Stock below zero always shows in Stock & valuation → Below zero, so the owner can count it">
@@ -976,7 +996,7 @@ export function SettingsPage({ db, setDb, cloud, user }) {
 
       {tab === 'shop' && <div className="card card-pad">
         <div className="row" style={{ marginBottom: 8 }}><h4 className="grow" style={{ margin: 0 }}>Taxes</h4><button className="btn sm" onClick={() => setTax({ id: null, name: '', rate: '', inclusive: false, enabled: true })}><Plus size={14} />Add tax</button></div>
-        {db.taxes.map((t) => <div key={t.id} className="list-item" onClick={() => setTax(t)}><span className="grow">{t.name}</span><span className="muted">{t.rate}% · {t.inclusive ? 'included in price' : 'added to price'} · {db.items.filter((i) => i.taxIds.includes(t.id)).length} items</span></div>)}
+        {db.taxes.map((t) => <div key={t.id} className="list-item" onClick={() => setTax({ ...t, rate: t.badRate ? '' : t.rate })}><span className="grow">{t.name}{t.badRate && <div className="small" style={{ color: 'var(--danger)' }}>Switched off: its rate ({t.rate}%) is not 0–100 %. Open it to set a correct rate, or delete it.</div>}</span><span className="muted">{t.rate}% · {t.inclusive ? 'included in price' : 'added to price'} · {db.items.filter((i) => i.taxIds.includes(t.id)).length} items</span></div>)}
         {!db.taxes.length && <div className="muted">No taxes</div>}
       </div>}
 
@@ -995,7 +1015,7 @@ export function SettingsPage({ db, setDb, cloud, user }) {
         {tax.id && <button className="btn danger" onClick={() => { setDb((d) => { d.taxes = d.taxes.filter((t) => t.id !== tax.id); d.items.forEach((i) => { i.taxIds = i.taxIds.filter((x) => x !== tax.id) }); return d }); setTax(null) }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />
         {taxErr && <span className="why">{taxErr}</span>}
-        <button className="btn primary" disabled={!!taxErr} onClick={() => { const v = { ...tax, name: tax.name.trim(), rate: r2(Number(tax.rate)) }; const applyAll = v.applyAll; delete v.applyAll; setDb((d) => { let id = v.id; if (id) Object.assign(d.taxes.find((t) => t.id === id), v); else { id = uid('t_'); d.taxes.push({ ...v, id }) } if (applyAll) d.items.forEach((i) => { if (applyAll !== 'all' && i.categoryId !== applyAll && d.items.find((p) => p.id === i.parentId)?.categoryId !== applyAll) return; i.taxIds = i.taxIds || []; if (!i.taxIds.includes(id)) i.taxIds.push(id) }); return d }); setTax(null); toast('Tax saved') }}>SAVE</button></>}>
+        <button className="btn primary" disabled={!!taxErr} onClick={() => { const v = { ...tax, name: tax.name.trim(), rate: r2(Number(tax.rate)), enabled: true, badRate: false }; const applyAll = v.applyAll; delete v.applyAll; setDb((d) => { let id = v.id; if (id) Object.assign(d.taxes.find((t) => t.id === id), v); else { id = uid('t_'); d.taxes.push({ ...v, id }) } if (applyAll) d.items.forEach((i) => { if (applyAll !== 'all' && i.categoryId !== applyAll && d.items.find((p) => p.id === i.parentId)?.categoryId !== applyAll) return; i.taxIds = i.taxIds || []; if (!i.taxIds.includes(id)) i.taxIds.push(id) }); return d }); setTax(null); toast('Tax saved') }}>SAVE</button></>}>
         <Field label="Name" error={tax.name && taxNameErr}><input autoFocus className="input" maxLength={NAME_MAX} value={tax.name} onChange={(e) => setTax({ ...tax, name: e.target.value })} /></Field>
         <Field label="Rate (%)" error={tax.rate !== '' && taxRateErr}><input className="input" type="number" min="0" max="100" step="0.01" value={tax.rate} onChange={(e) => setTax({ ...tax, rate: e.target.value })} /></Field>
         <Field label="Type"><div className="seg" style={{ alignSelf: 'flex-start' }}><button className={!tax.inclusive ? 'on' : ''} onClick={() => setTax({ ...tax, inclusive: false })}>Added to price</button><button className={tax.inclusive ? 'on' : ''} onClick={() => setTax({ ...tax, inclusive: true })}>Included in price</button></div></Field>

@@ -163,7 +163,7 @@ export function migrateMulti(db) {
     if (!st.priceRounding) st.priceRounding = '0.10'
     if (st.expiryWarnDays === undefined) st.expiryWarnDays = 30
     if (st.autoLockMin === undefined) st.autoLockMin = 5
-    if (!st.receiptLang) st.receiptLang = 'en'
+    if (st.receiptLang === undefined) st.receiptLang = ''
     if (!st.priceLevels) st.priceLevels = []
     if (st.voucherMonths === undefined) st.voucherMonths = 12
     // demo data still in use? (decides whether demo PINs are shown on the login screen)
@@ -178,7 +178,15 @@ export function migrateMulti(db) {
     // owner's rule (1 Dec 2026): cashiers and managers sell only with an open shift; the owner always can
     if (!st.shiftRuleV2) { st.requireShift = true; st.shiftRuleV2 = true }
     if (!st.lockDefault5) { if (!st.autoLockMin) st.autoLockMin = 5; st.lockDefault5 = true }
+    // round 4: cash only moves inside an open shift (every role); big manual discounts need a manager
+    if (st.cashNeedsShift === undefined) st.cashNeedsShift = true
+    if (st.discountPinPct === undefined) st.discountPinPct = 20
+    // receipts follow each till's screen language unless the owner picked one (an old default forced English)
+    if (!st.receiptLangV2) { if (st.receiptLang === 'en') st.receiptLang = ''; st.receiptLangV2 = true }
   }
+  // M3 (round 4): taxes saved before the 0–100 % rule are switched off (the owner sees why in Settings)
+  for (const t of db.taxes || []) if (!(Number(t.rate) >= 0 && Number(t.rate) <= 100)) { t.enabled = false; t.badRate = true }
+  db.damaged = db.damaged || []
   db.purchaseOrders = db.purchaseOrders || []
   db.transfers = db.transfers || []
   db.timecards = db.timecards || []

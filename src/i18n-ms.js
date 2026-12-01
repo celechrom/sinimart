@@ -262,7 +262,7 @@ const MONTH_MS = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', J
 export const MS_PATTERNS = [
   [/^(\d+) FOR (RM ?[\d.]+)$/, '$1 UNTUK $2'], [/^(\d+) for (RM ?[\d.]+)$/, '$1 untuk $2'], [/^(\d+)% OFF$/, '$1% DISKAUN'],
   [/^Stock updated \((\d+) items?\)$/, 'Stok dikemas kini ($1 barang)'], [/^(\d+) returned · (\d+) new items?$/, '$1 dipulangkan · $2 barang baharu'], [/^(\d+) returned$/, '$1 dipulangkan'],
-  [/^(\d+) · (\d+) back$/, '$1 · $2 pulang'], [/^(.+) back each \(paid (.+) each\)$/, '$1 dipulangkan setiap satu (dibayar $2 seunit)'], [/^paid (.+) each$/, 'dibayar $1 seunit'],
+  [/^(\d+) · (\d+) back$/, '$1 · $2 pulang'], [/^(.+) back each \(paid (.+) each\)$/, '$1 dipulangkan setiap satu (dibayar $2 seunit)'], [/^paid (.+) each$/, 'dibayar $1 seunit'], [/^(.+) back each \(shelf price (.+)\)$/, '$1 dipulangkan seunit (harga rak $2)'], [/^(.+) back each$/, '$1 dipulangkan seunit'],
   [/^(.+) of (.+) can come back$/, '$1 daripada $2 boleh dipulangkan'], [/^Build: (.+)$/, 'Binaan: $1'], [/^Reverse last (top up|payment) \((.+)\)$/, 'Batalkan $1 terakhir ($2)'],
   [/^Added (.+) × (-?[\d.]+) @ (.+)$/, 'Tambah $1 × $2 @ $3'], [/^Added (.+) × (-?[\d.]+)$/, 'Tambah $1 × $2'],
   [/^Took back (.+) × ([\d.]+)(.*)$/, 'Terima pulangan $1 × $2$3'], [/^Removed (.+) × ([\d.]+)$/, 'Buang $1 × $2'],

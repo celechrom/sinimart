@@ -6,7 +6,7 @@ import { Modal, Field, toast, askConfirm } from './ui'
 import { stockOf, addStock, storeName, ALL } from './model'
 import { useStore } from './store'
 import { normText } from './ocr/parse'
-import { recordPrice, costAlert, addBatch, unitsOf, fmtQty, findCode, lowLevel } from './retail'
+import { recordPrice, costAlert, addBatch, unitsOf, fmtQty, findCode, lowLevel, logAudit } from './retail'
 import { soldQty } from './extras'
 import { bigMoneyOk } from './ManagerPin'
 
@@ -230,7 +230,7 @@ function ReceivePO({ db, po, onClose, onSave }) {
 }
 
 // ---------------- Transfers between shops ----------------
-const TO_STATUS = { in_transit: ['In transit', 'badge amber'], received: ['Received', 'badge green'], cancelled: ['Cancelled', 'badge'] }
+const TO_STATUS = { in_transit: ['In transit', 'badge amber'], received: ['Received', 'badge green'], received_short: ['Received short', 'badge red'], cancelled: ['Cancelled', 'badge'] }
 export function Transfers({ db, setDb, user }) {
   const { storeId } = useStore()
   const [edit, setEdit] = useState(null)
@@ -259,22 +259,27 @@ export function Transfers({ db, setDb, user }) {
     })
     toast(t.lines.length ? `${t.no} cancelled — stock is back at ${storeName(db, t.from)}` : `${t.no} deleted`)
   }
-  const receive = (t, q) => {
+  const receive = async (t, q) => {
+    // M4 (round 4): a short delivery is confirmed with what is missing, and the transfer says "Received short"
+    const missing = t.lines.map((l) => { const n = Math.min(l.qty, Math.max(0, r2(Number(q[l.itemId]) || 0))); const it = db.items.find((i) => i.id === l.itemId); return { name: it?.name || '?', short: r2(l.qty - n), value: r2((l.qty - n) * (Number(it?.cost) || 0)) } }).filter((x) => x.short > 0)
+    if (missing.length && !(await askConfirm(<><b>{r2(missing.reduce((a, x) => a + x.short, 0))} unit{missing.reduce((a, x) => a + x.short, 0) === 1 ? '' : 's'} missing — cost {money(r2(missing.reduce((a, x) => a + x.value, 0)), db.settings)}</b>
+      {missing.slice(0, 5).map((x) => <p key={x.name}>{x.name}: {x.short} short</p>)}<p>{storeName(db, t.from)} sent them, but they did not arrive. Save as received short?</p></>, { ok: 'YES, RECEIVED SHORT' }))) return
     setDb((d) => {
       const x = d.transfers.find((y) => y.id === t.id), now = Date.now()
       for (const l of x.lines) { const n = Math.min(l.qty, Math.max(0, r2(Number(q[l.itemId]) || 0))); if (!n) continue; const it = d.items.find((i) => i.id === l.itemId); addStock(it, x.to, n); l.received = n
         d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: x.to, qty: n, reason: 'Transfer in', note: `${x.no} ← ${storeName(d, x.from)}`, by: user.id })
         const short = r2(l.qty - n); if (short > 0) d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: x.to, qty: 0, reason: 'Transfer short', note: `${x.no}: ${short} missing`, by: user.id }) }
-      x.status = 'received'; x.receivedAt = now; x.receivedBy = user.id
+      x.status = missing.length ? 'received_short' : 'received'; x.receivedAt = now; x.receivedBy = user.id
+      if (missing.length) logAudit(d, { type: 'transfer_short', storeId: x.to, employeeId: user.id, detail: `${x.no}: ` + missing.map((m) => `${m.short} × ${m.name}`).join(', '), amount: -r2(missing.reduce((a, m) => a + m.value, 0)) })
       return d
     })
-    setRecv(null); toast('Transfer received')
+    setRecv(null); toast(missing.length ? 'Transfer received short — logged' : 'Transfer received')
   }
   return (
     <>
       <div className="toolbar"><button className="btn primary" onClick={() => setEdit({ from: storeId === ALL ? db.stores[0].id : storeId, to: db.stores.find((x) => x.id !== (storeId === ALL ? db.stores[0].id : storeId))?.id, note: '', lines: [] })}><Plus size={16} />NEW TRANSFER</button></div>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Transfer</th><th>Date</th><th>From → To</th><th className="num">Items</th><th>Status</th><th /></tr></thead>
-        <tbody>{list.map((t) => <tr key={t.id}><td><b style={{ fontWeight: 600 }}>{t.no}</b></td><td>{fmtDT(t.createdAt)}</td><td>{storeName(db, t.from)} <ArrowRight size={12} /> {storeName(db, t.to)}</td><td className="num">{r2(t.lines.reduce((a, l) => a + l.qty, 0))}</td>
+        <tbody>{list.map((t) => <tr key={t.id}><td><b style={{ fontWeight: 600 }}>{t.no}</b></td><td>{fmtDT(t.createdAt)}</td><td>{storeName(db, t.from)} <ArrowRight size={12} /> {storeName(db, t.to)}</td><td className="num">{t.status === 'received_short' ? `${r2(t.lines.reduce((a, l) => a + (l.received || 0), 0))} of ${r2(t.lines.reduce((a, l) => a + l.qty, 0))}` : r2(t.lines.reduce((a, l) => a + l.qty, 0))}</td>
           <td><span className={TO_STATUS[t.status][1]}>{TO_STATUS[t.status][0]}</span></td><td className="right">{t.status === 'in_transit' && <><button className="btn sm" onClick={() => setRecv(t)}><PackageCheck size={14} />Receive</button> <button className="btn sm ghost" onClick={() => cancel(t)}>{t.lines.length ? 'Cancel' : 'Delete'}</button></>}</td></tr>)}
           {!list.length && <tr><td colSpan={6} className="muted">No transfers yet</td></tr>}</tbody></table></div>
       {edit && <TransferEditor db={db} user={user} t={edit} onClose={() => setEdit(null)} onSend={send} />}

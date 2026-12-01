@@ -4,7 +4,9 @@ import { useState } from 'react'
 import { Gift, Printer, Plus, Download, MessageCircle, Ban } from 'lucide-react'
 import { money, r2, roundCash, uid, fmtDT, isoDay, toCsv, downloadFile, waLink, openExternal, fmtIso } from './lib'
 import { Modal, Field, toast, printNode, askConfirm } from './ui'
-import { storeName, can } from './model'
+import { storeName, can, roleOf } from './model'
+import { bigMoneyOk, askManagerPin } from './ManagerPin'
+import { notify } from './extras'
 import { isCash, logAudit } from './retail'
 import { cashOk } from './valid'
 import { newVoucherCode, voucherBalance, voucherState } from './extras'
@@ -34,7 +36,9 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
   const m = (n) => money(n, s)
   const [f, setF] = useState({ value: '', count: 1, method: s.paymentTypes[0] || 'Cash', buyer: '', phone: '', note: '' })
   const [made, setMade] = useState(null)
-  const value = r2(Number(f.value) || 0), count = Math.max(1, Math.min(50, Math.floor(Number(f.count) || 1)))
+  const value = r2(Number(f.value) || 0)
+  // Low (round 4): the button never shows a different number from the field
+  const count = /^\d+$/.test(String(f.count).trim()) && Number(f.count) >= 1 && Number(f.count) <= 50 ? Number(f.count) : 1
   const step = Number(s.cashRounding) >= 0.05 ? 0.05 : 0.01
   // cash for vouchers is counted in the open shift's drawer, rounded to 5 sen like any cash sale (M10)
   const shift = db.shifts.find((x) => !x.closedAt && x.storeId === storeId)
@@ -52,6 +56,8 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
     if (blocked) { toast('Open a shift first — cash for vouchers is counted in the drawer'); return }
     if (why) return
     if (!(await askConfirm(<><b>Sell {count > 1 ? `${count} vouchers of ${m(value)}` : `a ${m(value)} voucher`}?</b><p>Take {m(collect)} by {f.method} first. The voucher code{count > 1 ? 's are' : ' is'} printed next.</p></>, { ok: 'SOLD — PRINT' }))) return
+    // H3 (round 4): vouchers are money — the whole batch counts against the approval limit (with earlier ones this shift)
+    const by = await bigMoneyOk(db, user, r2(value * count), `Vouchers worth ${m(r2(value * count))}`, { storeId }); if (!by) return
     const list = []
     setDb((d) => {
       for (let i = 0; i < count; i++) {
@@ -62,10 +68,13 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
       const total = r2(value * count)
       const sh = d.shifts.find((x) => !x.closedAt && x.storeId === storeId)
       if (sh && isCash(f.method)) sh.moves.push({ id: uid(), kind: 'in', amount: roundCash(total, d.settings.cashRounding), note: 'Gift voucher ' + list.map((v) => v.code).join(', '), at: Date.now(), by: user.id })
+      logAudit(d, { type: 'voucher_sold', storeId, employeeId: user.id, detail: `${count} × ${m(value)} by ${f.method}` + (by.id !== user.id ? ` (approved by ${by.name})` : ''), amount: total })
       return d
     })
     setMade(list)
-    for (const v of list) printVoucher(db, v)
+    if (count > 1) notify(db, 'approvals', `🎁 ${count} gift vouchers (${m(r2(value * count))}) sold at ${storeName(db, storeId)} by ${user.name}`)
+    // a few print straight away; a big batch is printed from the list (one tap each, or all)
+    if (list.length <= 5) for (const v of list) printVoucher(db, v)
   }
   if (made) return (
     <Modal title="Voucher sold" onClose={onClose} footer={<button className="btn primary" onClick={onClose}>DONE</button>}>
@@ -74,6 +83,7 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
         <input className="input grow" type="tel" placeholder="Send the code by WhatsApp to…" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
         <button className="btn" disabled={!f.phone.replace(/\D/g, '')} onClick={() => openExternal(waLink(f.phone, voucherMsg(db, made)))}><MessageCircle size={16} />WhatsApp</button>
       </div>
+      {made.length > 5 && <button className="btn block" style={{ marginTop: 10 }} onClick={() => { for (const v of made) printVoucher(db, v) }}><Printer size={16} />PRINT ALL {made.length}</button>}
       {!isCash(f.method) && <div className="muted small" style={{ marginTop: 8 }}>Paid by {f.method} — not counted in the cash drawer.</div>}
     </Modal>
   )
@@ -115,13 +125,28 @@ export function VouchersPage({ db, setDb, user }) {
   // spent at the till, less what refunds put back on vouchers (N15)
   const usedMonth = Math.max(0, r2(-(db.voucherTx || []).filter((t) => t.at >= monthStart && t.receiptId).reduce((a, t) => a + t.amount, 0)))
   const cur = sel && (db.vouchers || []).find((v) => v.id === sel)
-  const doIssue = () => {
-    const n = Math.max(1, Math.min(200, Math.floor(Number(issue.count) || 1))), value = r2(Number(issue.value) || 0)
+  // H3 (round 4): free vouchers are a gift of money — checked, confirmed with the total, and only the owner approves
+  const FREE_MAX = 500, FREE_COUNT = 100
+  const issueErr = issue ? (() => {
+    const v = Number(issue.value), n = String(issue.count).trim()
+    return {
+      value: issue.value === '' || !isFinite(v) || v <= 0 ? 'Type the value' : v > FREE_MAX ? `At most ${m(FREE_MAX)} each` : Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? 'At most 2 decimals' : '',
+      count: !/^\d+$/.test(n) || Number(n) < 1 ? 'A whole number, 1 or more' : Number(n) > FREE_COUNT ? `At most ${FREE_COUNT} at a time` : '',
+      expiry: !issue.expiry ? 'Choose until when they can be used' : issue.expiry < isoDay(new Date()) ? 'This date has passed' : '',
+    }
+  })() : {}
+  const issueWhy = issue ? Object.values(issueErr).find(Boolean) || '' : ''
+  const doIssue = async () => {
+    if (issueWhy) return
+    const n = Number(issue.count), value = r2(Number(issue.value))
+    if (!(await askConfirm(<><b>Create {n} free voucher{n === 1 ? '' : 's'} of {m(value)}?</b><p>{m(r2(n * value))} in total, valid until {fmtIso(issue.expiry)}. Customers can spend them like cash.</p></>, { ok: 'YES, CREATE' }))) return
+    const by = roleOf(db, user).fixed ? user : await askManagerPin({ db, title: 'Owner approval', why: 'Free vouchers are a gift of money — only the owner approves them.', need: (e) => roleOf(db, e).fixed })
+    if (!by) return
     const list = []
     setDb((d) => {
       for (let i = 0; i < n; i++) list.push({ id: uid('gv_'), code: newVoucherCode({ ...d, vouchers: [...(d.vouchers || []), ...list] }), value, issuedAt: Date.now(), expiry: issue.expiry || null, storeId: null, soldBy: user.id, method: 'Free (promotion)', buyer: '', note: issue.note.trim(), paid: false })
       d.vouchers = [...(d.vouchers || []), ...list]
-      logAudit(d, { type: 'voucher_issued', storeId: null, employeeId: user.id, detail: `${n} free × ${m(value)} ${issue.note}`, amount: 0 })
+      logAudit(d, { type: 'voucher_issued', storeId: null, employeeId: user.id, detail: `${n} free × ${m(value)} ${issue.note}` + (by.id !== user.id ? ` (approved by ${by.name})` : ''), amount: r2(n * value) })
       return d
     })
     setIssue(null); toast(`${n} voucher${n > 1 ? 's' : ''} created`)
@@ -142,17 +167,17 @@ export function VouchersPage({ db, setDb, user }) {
         <div style={{ flex: 1 }} />
         <button className="btn" onClick={() => downloadFile('gift-vouchers.csv', toCsv([['Code', 'Value', 'Balance', 'Status', 'Issued', 'Shop', 'Paid by', 'Valid until', 'Buyer', 'Note'], ...all.map(({ v, bal, st }) => [v.code, v.value, bal, st, fmtDT(v.issuedAt), v.storeId ? storeName(db, v.storeId) : '', v.method, v.expiry || '', v.buyer || '', v.note || ''])]))}><Download size={16} />Export</button>
       </div>
-      <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Code</th><th className="num">Value</th><th className="num">Balance</th><th>Status</th><th className="hide-sm">Issued</th><th className="hide-sm">Valid until</th><th className="hide-sm">Buyer / note</th></tr></thead>
-        <tbody>{rows.slice(0, 500).map(({ v, bal, st }) => <tr key={v.id} className="click" onClick={() => setSel(v.id)}><td><b>{v.code}</b></td><td className="num">{m(v.value)}</td><td className="num">{m(bal)}</td><td><span className={'badge ' + (st === 'active' ? 'green' : 'gray')}>{st}</span></td><td className="hide-sm">{fmtDT(v.issuedAt)}{v.storeId ? ' · ' + storeName(db, v.storeId).replace(/^sini mart /i, '') : ''}</td><td className="hide-sm">{v.expiry ? fmtIso(v.expiry) : '—'}</td><td className="hide-sm muted">{[v.buyer, v.note].filter(Boolean).join(' · ') || (v.paid ? '' : 'Free')}</td></tr>)}
+      <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Code</th><th className="num">Value</th><th className="num">Balance</th><th>Status</th><th className="hide-sm">Issued / by</th><th className="hide-sm">Valid until</th><th className="hide-sm">Buyer / note</th></tr></thead>
+        <tbody>{rows.slice(0, 500).map(({ v, bal, st }) => <tr key={v.id} className="click" onClick={() => setSel(v.id)}><td className="nowrap"><b>{v.code}</b></td><td className="num">{m(v.value)}</td><td className="num">{m(bal)}</td><td><span className={'badge ' + (st === 'active' ? 'green' : 'gray')}>{st}</span></td><td className="hide-sm">{fmtDT(v.issuedAt)}{v.storeId ? ' · ' + storeName(db, v.storeId).replace(/^sini mart /i, '') : ''}<div className="small muted cell-clip">by {db.employees.find((e) => e.id === v.soldBy)?.name || '—'}</div></td><td className="hide-sm">{v.expiry ? fmtIso(v.expiry) : '—'}</td><td className="hide-sm muted">{[v.buyer, v.note].filter(Boolean).join(' · ') || (v.paid ? '' : 'Free')}</td></tr>)}
           {!rows.length && <tr><td colSpan={7} className="muted">No vouchers here. Sell them at the POS (menu → Sell gift voucher) or create free ones for promotions.</td></tr>}</tbody></table></div>
-      {issue && <Modal title="Create free vouchers (promotion)" onClose={() => setIssue(null)} footer={<button className="btn primary" disabled={!(Number(issue.value) > 0)} onClick={doIssue}>CREATE</button>}>
+      {issue && <Modal title="Create free vouchers (promotion)" onClose={() => setIssue(null)} footer={<>{issueWhy && <span className="why">{issueWhy}</span>}<button className="btn primary" disabled={!!issueWhy} onClick={doIssue}>CREATE</button></>}>
         <div className="grid2">
-          <Field label="Value each"><input className="input" type="number" value={issue.value} onChange={(e) => setIssue({ ...issue, value: e.target.value })} /></Field>
-          <Field label="How many"><input className="input" type="number" value={issue.count} onChange={(e) => setIssue({ ...issue, count: e.target.value })} /></Field>
-          <Field label="Valid until"><input className="input" type="date" value={issue.expiry} onChange={(e) => setIssue({ ...issue, expiry: e.target.value })} /></Field>
+          <Field label="Value each" error={issue.value !== '' && issueErr.value}><input className="input" type="number" min="1" max={FREE_MAX} step="0.01" aria-label="Value each" value={issue.value} onChange={(e) => setIssue({ ...issue, value: e.target.value })} /></Field>
+          <Field label="How many" error={issueErr.count}><input className="input" type="number" min="1" max={FREE_COUNT} step="1" aria-label="How many" value={issue.count} onChange={(e) => setIssue({ ...issue, count: e.target.value })} /></Field>
+          <Field label="Valid until" error={issueErr.expiry}><input className="input" type="date" min={isoDay(new Date())} aria-label="Valid until" value={issue.expiry} onChange={(e) => setIssue({ ...issue, expiry: e.target.value })} /></Field>
           <Field label="Note"><input className="input" value={issue.note} onChange={(e) => setIssue({ ...issue, note: e.target.value })} placeholder="e.g. Opening day lucky draw" /></Field>
         </div>
-        <div className="muted small">Up to 10 are printed straight away; more are downloaded as a list (codes) for printing.</div>
+        <div className="muted small">Up to {m(FREE_MAX)} each and {FREE_COUNT} at a time. Only the owner approves free vouchers. Up to 10 are printed straight away; more are downloaded as a list (codes) for printing.</div>
       </Modal>}
       {cur && <Modal title={`Voucher ${cur.code}`} onClose={() => setSel(null)} footer={<>
         {canEdit && !cur.void && <button className="btn danger" onClick={async () => { if (await askConfirm(`Cancel voucher ${cur.code}? It can't be used after this.`)) { setDb((d) => { const v = d.vouchers.find((x) => x.id === cur.id); v.void = true; logAudit(d, { type: 'voucher_void', employeeId: user.id, detail: cur.code, amount: voucherBalance(db, cur) }); return d }); setSel(null) } }}><Ban size={16} />Cancel voucher</button>}

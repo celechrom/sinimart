@@ -612,7 +612,9 @@ img, video, canvas { max-width: 100%; }
 .noshift-bar { display: block; width: 100%; border: 0; background: var(--brand-50); color: var(--brand-700); font-size: 13px; font-weight: 600; padding: 6px 12px; text-align: center; cursor: pointer; min-height: 32px; }
 
 /* M1: new build on the server */
-.update-banner { position: fixed; left: 50%; transform: translateX(-50%); top: 8px; z-index: 300; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; border: 0; background: var(--brand-700, #0f5132); color: #fff; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); cursor: pointer; max-width: calc(100vw - 24px); }
+.update-bar { position: fixed; left: 0; right: 0; top: 0; z-index: 300; display: flex; align-items: center; gap: 10px; padding: 10px 14px calc(10px) 14px; padding-top: calc(10px + env(safe-area-inset-top)); background: var(--brand-700, #0f5132); color: #fff; font-weight: 600; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.update-bar .btn { background: #fff; color: var(--brand-700, #0f5132); border-color: #fff; }
+.outdated { position: fixed; inset: 0; z-index: 400; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .drawer-ver { padding: 0 16px 16px; }
 /* design: long names never break a table (round 3) */
 .tbl td.nowrap, .tbl .badge { white-space: nowrap; }
@@ -623,3 +625,6 @@ img, video, canvas { max-width: 100%; }
   .tile.has-promo .stockpill { top: 17px; }
   .tile.has-promo .swatch { padding-top: 12px; }
 }
+/* M5 (round 4): Back Office lock keeps the screen underneath */
+.lock-overlay { position: fixed; inset: 0; z-index: 500; background: var(--bg, #f4f4f4); overflow: auto; }
+.lock-warn { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 450; background: #5a3d00; color: #fff; padding: 10px 16px; border-radius: 8px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); }

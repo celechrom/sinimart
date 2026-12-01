@@ -3,7 +3,7 @@
 //   beta    — newest version, for testers and a pilot till
 //   preview — a local or test build
 /* global __SM_BUILD__ */
-export const BUILD = typeof __SM_BUILD__ !== 'undefined' ? __SM_BUILD__ : { channel: 'preview', version: '', commit: '', release: '' }
+export const BUILD = typeof __SM_BUILD__ !== 'undefined' ? __SM_BUILD__ : { channel: 'preview', version: '', commit: '', release: '', time: 0 }
 export const CHANNEL = BUILD.channel
 
 // The shops and beta apps are two folders of the same website, so on one device they would
@@ -29,4 +29,15 @@ export function versionText() {
   if (CHANNEL === 'shops') return `v${BUILD.version}${c ? ' · ' + c : ''}`
   if (CHANNEL === 'beta') return `Beta${c ? ' · ' + c : ''}`
   return 'Preview'
+}
+
+// H1 (round 4): the newest build that has used this data, per channel. A till on an older build must update.
+export const BUILD_TIME = Number(BUILD.time) || 0
+export const minBuildOf = (db) => Number(db?.settings?.minBuild?.[CHANNEL]) || 0
+export const isOutdated = (db) => !!BUILD_TIME && minBuildOf(db) > BUILD_TIME
+// record this build as the newest one (returns true when the data changed)
+export function noteBuild(d) {
+  if (!BUILD_TIME || minBuildOf(d) >= BUILD_TIME) return false
+  d.settings.minBuild = { ...(d.settings.minBuild || {}), [CHANNEL]: BUILD_TIME }
+  return true
 }

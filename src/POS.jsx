@@ -15,7 +15,7 @@ import { codesOf, isBundle, bundleAvail, levelsOf, levelPrice, notify } from './
 import { withLog, withLogs, TicketHistory, CreditHistory } from './TicketLog'
 import { pagesFor, shelfSize, sizeFor, resizeTiles, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS, TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
 import { printBill } from './printer'
-import { askReason, askManagerPin, isManagerUser, bigMoneyOk } from './ManagerPin'
+import { askReason, askManagerPin, isManagerUser, bigMoneyOk, bigLimit } from './ManagerPin'
 import { uniqueName, clip, TICKET_NAME_MAX, NAME_MAX, cashOk } from './valid'
 
 export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
@@ -28,7 +28,13 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
-  const [ticket, setTicket] = useState(() => loadDraft(storeId) || emptyTicket())
+  // Low (round 4): the customer (and their points) stay with the person who added them — after
+  // Lock / switch user the next person starts without someone else's customer on the ticket
+  const [ticket, setTicket] = useState(() => {
+    const t = loadDraft(storeId) || emptyTicket()
+    if (t.customerId && t.custBy && t.custBy !== user.id) return { ...t, customerId: null, pointsRedeemedPts: 0, custBy: null }
+    return t
+  })
   useEffect(() => { saveDraft(storeId, ticket) }, [ticket, storeId])
   const [returnMode, setReturnMode] = useState(false)
   const narrow = useNarrow()
@@ -189,7 +195,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     const dg = c.replace(/\D/g, '')
     const cust = db.customers.find((x) => (x.code && x.code === c) || (dg.length >= 9 && (x.phone || '').replace(/\D/g, '').replace(/^6?0/, '') === dg.replace(/^6?0/, '')))
     if (cust) {
-      setTicket((t) => withLog({ ...t, customerId: cust.id, pointsRedeemedPts: 0 }, user, { type: 'customer', name: cust.name }))
+      setTicket((t) => withLog({ ...t, customerId: cust.id, pointsRedeemedPts: 0, custBy: user.id }, user, { type: 'customer', name: cust.name }))
       if (cust.priceLevelId) applyLevel(cust.priceLevelId)
       toast('Customer: ' + cust.name); return true
     }
@@ -214,13 +220,14 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   }
   const openTicket = async (t) => {
     if (ticket.lines.length && !ticket.openId) { if (!(await askConfirm('Current ticket will be cleared. Continue?'))) return }
-    setTicket(withLog({ ...emptyTicket(), lines: t.lines, discountIds: t.discountIds || [], customerId: t.customerId, name: t.name, comment: t.comment || '', openId: t.id, priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk, log: t.log || [] }, user, { type: 'open', name: t.name })); setModal(null)
+    setTicket(withLog({ ...emptyTicket(), lines: t.lines, discountIds: t.discountIds || [], customerId: t.customerId, custBy: user.id, name: t.name, comment: t.comment || '', openId: t.id, priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk, log: t.log || [] }, user, { type: 'open', name: t.name })); setModal(null)
   }
 
   useEffect(() => { window.__smBusy = paying; return () => { window.__smBusy = false } }, [paying])
   const startCharge = async () => {
     if (!ticket.lines.length) return
     if (s.requireShift !== false && !currentShift && !training && !roleOf(db, user).fixed) { toast('Open a shift before taking payments'); goShift(); return }
+    let t = ticket
     // returns without a receipt: a reason always, and a manager's PIN above the limit (N14)
     const noRec = ticket.lines.filter((l) => l.qty < 0 && !l.returnOf)
     if (noRec.length && !ticket.returnReason) {
@@ -230,9 +237,29 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       const limit = Number(s.returnPinAbove ?? 50)
       let by = user
       if (value > limit && !isManagerUser(db, user)) { by = await askManagerPin({ db, title: 'Manager approval', why: `Returns without a receipt above ${m(limit)} need a manager.` }); if (!by) return }
-      const t = { ...ticket, returnReason: reason, returnApprovedBy: by.id }
-      setTicket(t)
+      // M2 (round 4): above the money limit (with earlier returns this shift) only the owner approves
+      const big = await bigMoneyOk(db, user, value, `A return without a receipt of ${m(value)}`, { storeId, owner: true, out: true }); if (!big) return
+      if (big.id !== user.id) by = big
+      // faulty or expired items are kept apart (Stock & valuation → Damaged), never back on the shelf
+      const damaged = /faulty|damaged|expired|rosak|luput/i.test(reason)
+      t = { ...t, returnReason: reason, returnApprovedBy: by.id, lines: t.lines.map((l) => (l.qty < 0 && !l.returnOf ? { ...l, damaged } : l)) }
     }
+    // H2 (round 4): big manual discounts (more than the set % of the bill, more than the money limit, or 100 %)
+    // need a manager; they are written in the Void log and the owner is told
+    const plain = calcTicket({ ...calcIn, discountIds: [], lines: t.lines.map((l) => ({ ...l, discountIds: [] })) }, db, { storeId })
+    const manual = r2(plain.total - calc.total)
+    if (manual > 0.004 && !(t.discountOk >= manual - 0.004)) {
+      const ids = [...(t.discountIds || []), ...t.lines.flatMap((l) => l.discountIds || [])]
+      const free = ids.some((id) => { const d = db.discounts.find((x) => x.id === id); return d && d.type === 'percent' && Number(d.value) >= 100 })
+      const pct = plain.total > 0 ? Math.round(manual / plain.total * 100) : 100
+      const pctLim = Number(s.discountPinPct ?? 20)
+      if (free || pct > pctLim || manual > bigLimit(db)) {
+        let by = user
+        if (!isManagerUser(db, user)) { by = await askManagerPin({ db, title: 'Manager approval', why: `Discount of ${m(manual)} (${pct}% of ${m(plain.total)}). Discounts above ${pctLim}% or ${m(bigLimit(db))} need a manager.` }); if (!by) return }
+        t = { ...t, discountOk: manual, discountBy: by.id, discountPct: pct }
+      }
+    }
+    if (t !== ticket) setTicket(t)
     setPaying(true)
   }
 
@@ -465,7 +492,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
           {customer && (
             <div className="ticket-cust">
               <UserCheck size={18} color="var(--brand-700)" />
-              <div style={{ flex: 1 }}><b>{customer.name}</b><div className="small muted">{customer.points} pts{ticket.pointsRedeemedPts ? ` · redeeming ${ticket.pointsRedeemedPts}` : ''}</div></div>
+              <div style={{ flex: 1 }}><b>{customer.name}</b><div className="small muted">{customer.points} pts{ticket.pointsRedeemedPts ? ` · redeeming ${Math.min(ticket.pointsRedeemedPts, Math.ceil((calc.pointsUsed || 0) / (Number(s.pointValue) || 0.01) - 1e-9))}` : ''}</div></div>
               <button className="iconbtn" aria-label="Remove customer" onClick={() => { const hadLevel = customer?.priceLevelId && customer.priceLevelId === ticket.priceLevelId; setTicket((t) => withLog({ ...t, customerId: null, pointsRedeemedPts: 0 }, user, { type: 'customer_removed', name: customer?.name })); if (hadLevel) applyLevel(null) }}><X size={16} /></button>
             </div>
           )}
@@ -605,9 +632,11 @@ function PriceModal({ item, s, onClose, onOk }) {
 function WeightModal({ item, s, onClose, onOk }) {
   const [v, setV] = useState('')
   const w = Number(v)
+  const err = v === '' ? '' : !(w > 0) ? 'More than 0' : w > 999 ? 'At most 999 kg' : ''
+  const ok = v !== '' && !err
   return (
-    <Modal title={item.name} onClose={onClose} footer={<button className="btn primary" disabled={!(w > 0)} onClick={() => onOk(r2(w * 1000) / 1000)}>ADD</button>}>
-      <Field label="Weight (kg)"><input autoFocus className="input" type="number" inputMode="decimal" step="0.001" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && w > 0 && onOk(w)} /></Field>
+    <Modal title={item.name} onClose={onClose} footer={<>{err && <span className="why">{err}</span>}<button className="btn primary" disabled={!ok} onClick={() => onOk(r2(w * 1000) / 1000)}>ADD</button></>}>
+      <Field label="Weight (kg)" error={err}><input autoFocus className="input" type="number" inputMode="decimal" step="0.001" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ok && onOk(r2(w * 1000) / 1000)} /></Field>
       <div className="muted">{money(item.price, s)}/kg · Amount: <b>{money(r2(w * item.price), s)}</b></div>
     </Modal>
   )
@@ -622,6 +651,7 @@ function ScanModal({ onClose, onScan }) {
   )
 }
 
+const MAX_QTY = 9999, BIG_QTY = 100
 function LineModal({ line, db, user, onClose, onSave, onRemove }) {
   const neg = line.qty < 0
   const [qty, setQty] = useState(String(Math.abs(line.qty)))
@@ -635,7 +665,10 @@ function LineModal({ line, db, user, onClose, onSave, onRemove }) {
   const p = Number(price)
   const [err, setErr] = useState('')
   const save = async () => {
+    // M1 (round 4): plain numbers only, and a ceiling (a barcode scanned into this box is caught)
     if (!(q > 0)) return setErr('Quantity must be more than 0 — use Remove to take the item off')
+    if (!/^\d*\.?\d+$|^\d+\.$/.test(qty.trim())) return setErr('Type a plain number, e.g. 3')
+    if (q > MAX_QTY) return setErr(`At most ${MAX_QTY.toLocaleString()} — was a barcode scanned into the quantity?`)
     if (!byWeight && !Number.isInteger(q)) return setErr('This item is sold by the piece — use a whole number')
     if (line.returnOf && line.maxQty && q > line.maxQty) return setErr(`Only ${line.maxQty} can be returned from that receipt`)
     if (canPrice && !line.returnOf) {
@@ -643,6 +676,7 @@ function LineModal({ line, db, user, onClose, onSave, onRemove }) {
       if (p > MAX_PRICE) return setErr(`Price can't be more than ${money(MAX_PRICE, db.settings)}`)
       if (p !== line.price && p * q >= BIG_AMOUNT && !(await askConfirm(`${line.name}: ${money(r2(p * q), db.settings)} — is that right?`, { ok: 'Yes, correct' }))) return
     }
+    if (q > BIG_QTY && q !== Math.abs(line.qty) && !(await askConfirm(<><b>{q} × {line.name}?</b><p>That is {money(r2(q * (canPrice && !line.returnOf ? p : line.price)), db.settings)} for this line. Is the quantity right?</p></>, { ok: 'Yes, correct' }))) return
     onSave({ qty: (neg ? -1 : 1) * r2(q * 1000) / 1000, price: canPrice && !line.returnOf ? r2(p) : line.price, discountIds: disc, comment })
   }
   return (
@@ -652,7 +686,7 @@ function LineModal({ line, db, user, onClose, onSave, onRemove }) {
         <div className="qty-ctl">
           <button aria-label="Less" onClick={() => setQty(String(Math.max(0, r2(q - 1))))}><Minus size={18} /></button>
           <input value={qty} inputMode={byWeight ? 'decimal' : 'numeric'} aria-label="Quantity" onChange={(e) => { setErr(''); setQty(e.target.value) }} onKeyDown={(e) => e.key === 'Enter' && save()} />
-          <button aria-label="More" onClick={() => setQty(String(line.returnOf ? Math.min(line.maxQty || Infinity, r2(q + 1)) : r2(q + 1)))}><Plus size={18} /></button>
+          <button aria-label="More" onClick={() => setQty(String(line.returnOf ? Math.min(line.maxQty || Infinity, r2(q + 1)) : Math.min(MAX_QTY, r2(q + 1))))}><Plus size={18} /></button>
         </div>
       </Field>
       {neg && <div className="rv-warn" style={{ marginBottom: 10 }}><Undo2 size={16} />Returned item — goes back into stock when the sale is completed</div>}
@@ -697,7 +731,7 @@ function SaveTicketModal({ s, initial, initialComment, title = 'Save ticket', hi
 
 function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, applyLevel, billNoPoints = 0 }) {
   const [hist, setHist] = useState(false)
-  const pick = (c) => { setTicket((t) => withLog({ ...t, customerId: c.id, pointsRedeemedPts: 0 }, user, { type: 'customer', name: c.name })); if (c.priceLevelId) applyLevel(c.priceLevelId); else if (ticket.priceLevelId && db.customers.find((x) => x.id === ticket.customerId)?.priceLevelId === ticket.priceLevelId) applyLevel(null); onClose() }
+  const pick = (c) => { setTicket((t) => withLog({ ...t, customerId: c.id, pointsRedeemedPts: 0, custBy: user.id }, user, { type: 'customer', name: c.name })); if (c.priceLevelId) applyLevel(c.priceLevelId); else if (ticket.priceLevelId && db.customers.find((x) => x.id === ticket.customerId)?.priceLevelId === ticket.priceLevelId) applyLevel(null); onClose() }
   const [pay, setPay] = useState(null)
   const s = db.settings
   const [q, setQ] = useState('')
@@ -708,7 +742,19 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
   const list = db.customers.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()) || (c.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '###'))
   // the latest payment / top up from the last 24 h can be reversed (wrong amount, wrong customer)
   const lastTop = cur && (db.creditTx || []).filter((t) => t.customerId === cur.id && t.type === 'payment').sort((a, b) => b.at - a.at)[0]
-  const lastTopOk = lastTop && lastTop.amount > 0 && !lastTop.reversed && Date.now() - lastTop.at < 864e5 ? lastTop : null
+  // H4 (round 4): only while nothing has been bought with it since (balance no higher than right after it),
+  // in the same open shift of this shop (or within 30 minutes when no shift is open)
+  const reverseWhy = (() => {
+    if (!lastTop || !(lastTop.amount > 0) || lastTop.reversed) return null
+    const all = (db.creditTx || []).filter((t) => t.customerId === cur.id).sort((a, b) => a.at - b.at)
+    let run = 0, after = 0
+    for (const t of all) { run = r2(run + (t.type === 'payment' ? -t.amount : t.amount)); if (t.id === lastTop.id) after = run }
+    const sh = db.shifts.find((x) => !x.closedAt && x.storeId === storeId)
+    if (run > after + 0.004) return 'used since — give a refund instead'
+    if (sh ? lastTop.at < sh.openedAt || lastTop.storeId !== storeId : Date.now() - lastTop.at > 30 * 60000) return 'too late — only in the same shift'
+    return ''
+  })()
+  const lastTopOk = reverseWhy === '' ? lastTop : null
   const reverseTop = async (t, bal) => {
     if (await askConfirm(<><b>Reverse {money(t.amount, s)} {t.note === 'Top up' ? 'top up' : 'payment'} at {new Date(t.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}?</b><p>{cur.name}'s balance goes back by {money(t.amount, s)}.{isCash(t.method) ? ' The cash is taken out of the drawer.' : ''}</p></>, { ok: 'REVERSE' }) !== true) return
     const by = isManagerUser(db, user) ? user : await askManagerPin({ db, title: 'Manager approval', why: 'Reversing a payment needs a manager or the owner.' }); if (!by) return
@@ -754,13 +800,13 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
             {pay && (() => {
               // H5: a top up / repayment is checked, confirmed with the numbers, and big ones need a manager
               const amt = r2(Number(pay.amount)), cash = isCash(pay.type)
-              const err = pay.amount === '' ? 'Type the amount' : !(Number(pay.amount) > 0) ? 'More than 0' : Math.abs(Number(pay.amount) * 100 - Math.round(Number(pay.amount) * 100)) > 1e-6 ? 'Whole sen only' : amt > 10000 ? 'At most RM 10,000 at a time' : cash && !cashOk(amt, Number(s.cashRounding) || 0) ? 'Cash goes in 5 sen steps' : ''
+              const err = pay.amount === '' ? 'Type the amount' : !(Number(pay.amount) > 0) ? 'More than 0' : Math.abs(Number(pay.amount) * 100 - Math.round(Number(pay.amount) * 100)) > 1e-6 ? 'Whole sen only' : amt > 10000 ? 'At most RM 10,000 at a time' : cash && !cashOk(amt, Number(s.cashRounding) || 0) ? 'Cash goes in 5 sen steps' : cash && s.cashNeedsShift !== false && !db.shifts.some((x) => !x.closedAt && x.storeId === storeId) ? 'Open a shift first — cash is counted in the shift' : ''
               const after = r2(bal - amt)
               const save = async () => {
                 if (err) return
                 const ok = await askConfirm(<><b>{bal > 0 ? 'Receive' : 'Top up'} {money(amt, s)} for {cur.name}?</b><p>Paid by {pay.type}. {after < 0 ? `Prepaid balance after this: ${money(-after, s)}.` : `Still owed after this: ${money(after, s)}.`}{bal > 0 && amt > bal ? ` ${money(amt - bal, s)} more than owed becomes prepaid.` : ''}</p></>, { ok: 'YES, PAID' })
                 if (!ok) return
-                const by = await bigMoneyOk(db, user, amt, (bal > 0 ? 'This payment' : 'This top up') + ' of ' + money(amt, s)); if (!by) return
+                const by = await bigMoneyOk(db, user, amt, (bal > 0 ? 'This payment' : 'This top up') + ' of ' + money(amt, s), { storeId, customerId: cur.id }); if (!by) return
                 setDb((d) => {
                   addCredit(d, { customerId: cur.id, type: 'payment', amount: amt, method: pay.type, storeId, employeeId: user.id, note: bal > 0 ? '' : 'Top up', ...(by.id !== user.id ? { approvedBy: by.id } : {}) })
                   // cash goes into this shop's open shift as a pay-in
@@ -780,6 +826,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
                 {!err && amt > 0 && <div className="small muted" style={{ marginTop: 4 }}>{after < 0 ? `Prepaid after: ${money(-after, s)}` : `Still owed after: ${money(after, s)}`}{amt > (Number(s.bigMoneyLimit) || 500) && !isManagerUser(db, user) ? ' · needs a manager PIN' : ''}</div>}
               </div>
             })()}
+            {!pay && lastTop && reverseWhy && <div className="small muted" style={{ marginTop: 8 }}>Last {lastTop.note === 'Top up' ? 'top up' : 'payment'} ({money(lastTop.amount, s)}) can't be reversed: {reverseWhy}.</div>}
             {!pay && lastTopOk && <div className="row" style={{ marginTop: 8 }}><button className="btn sm ghost" onClick={() => reverseTop(lastTopOk, bal)}><Undo2 size={14} />Reverse last {lastTopOk.note === 'Top up' ? 'top up' : 'payment'} ({money(lastTopOk.amount, s)})</button></div>}
           </div>) })()}
         {s.loyaltyEnabled && (

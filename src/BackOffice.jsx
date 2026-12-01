@@ -122,7 +122,7 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
 
 import { useRange, filterReceipts, Delta } from './reportkit'
 import { versionText } from './channel'
-import { bigMoneyOk } from './ManagerPin'
+import { bigMoneyOk, isManagerUser } from './ManagerPin'
 
 const minus = (m, v) => (v ? '-' + m(v) : m(0))
 const signed = (m, v) => (v > 0.004 ? '+' + m(v) : m(v))
@@ -365,6 +365,8 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
     const parts = p.split.map((x) => ({ ...x, amount: split?.[x.key] ?? x.amount })).filter((x) => x.amount > 0)
     const amount = r2(parts.reduce((a, x) => a + x.amount, 0))
     if (Math.abs(amount - p.amount) > 0.001) { toast('The refund split must add up to ' + m(p.amount)); return }
+    // H5 (round 4): cash given back comes out of an open shift's drawer
+    if (s.cashNeedsShift !== false && parts.some((x) => /cash|tunai/i.test(x.type)) && !db.shifts.some((x) => !x.closedAt && x.storeId === orig.storeId)) { toast(`Open a shift at ${storeName(db, orig.storeId)} first — cash given back is counted in the shift`); return }
     const pts = pointsForRefund(orig, amount, p.final)
     const rec = buildReceipt({
       no: loadCfg()?.orgId ? nextDeviceNo('receipt') : s.nextReceiptNo, date: Date.now(), lines: p.rl,
@@ -452,7 +454,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
             const whole = db.items.find((it) => it.id === l.itemId)?.soldBy !== 'weight'
             return (
               <div key={i} className="split-row">
-                <div style={{ flex: 1, minWidth: 0 }} className="clip-cell">{l.name}<div className="small muted">{(() => { const q = Number(refunding[i]) || 0; const paid = l.qty > 0 ? r2((l.net ?? l.gross) / l.qty) : l.price; return q > 0 ? `${m(r2(returnCredit(db, l, q) / q))} back each (paid ${m(paid)} each)` : `paid ${m(paid)} each${paid !== l.price ? ' (' + m(l.price) + ' before discount)' : ''}` })()} · {left} of {l.qty} can come back</div></div>
+                <div style={{ flex: 1, minWidth: 0 }} className="clip-cell">{l.name}<div className="small muted">{(() => { const q = Number(refunding[i]) || 0; const paid = l.qty > 0 ? r2((l.net ?? l.gross) / l.qty) : l.price; const n = q > 0 ? q : Math.max(1, left); const back = l.qty > 0 && left > 0 ? r2(returnCredit(db, l, n) / n) : paid; return q > 0 ? `${m(back)} back each (paid ${m(paid)} each)` : `${m(back)} back each${back !== l.price ? ' (shelf price ' + m(l.price) + ')' : ''}` })()} · {left} of {l.qty} can come back</div></div>
                 <input className="input" style={{ width: 90 }} type="number" min="0" max={left} step={whole ? 1 : 'any'} disabled={left <= 0} value={refunding[i]} onChange={(e) => { const v = [...refunding]; const n = Number(e.target.value) || 0; v[i] = Math.max(0, Math.min(left, whole ? Math.floor(n) : n)); setRefunding(v); setSplit(null) }} />
               </div>
             )
@@ -519,22 +521,25 @@ export function Shifts({ db, setDb, user, cloud, training }) {
   const [view, setView] = useState(null)
   const summarize = (sh) => summarizeShift(db, sh)
 
+  // Low (round 4): blind count — staff who aren't managers count the drawer without seeing what it should hold
+  const blind = !isManagerUser(db, user) && db.settings.blindCount !== false
   const ShiftReport = ({ sh }) => {
     const x = summarize(sh)
+    const hide = blind && !sh.closedAt
     const Row = ({ l, v, b }) => <div className="row" style={{ padding: '7px 0', borderBottom: '1px solid var(--line)', fontWeight: b ? 700 : 400 }}><span className="grow">{l}</span><span className="tnum">{v}</span></div>
     return (
       <>
         <div className="muted small clip" style={{ marginBottom: 10 }}>Opened {fmtDT(sh.openedAt)} by {clip(db.employees.find((e) => e.id === sh.openedBy)?.name || '', 24)}{sh.closedAt ? ` · closed ${fmtDT(sh.closedAt)}` : ''}</div>
         <h4>Cash drawer</h4>
-        <Row l="Starting cash" v={m(sh.startCash)} /><Row l="Cash payments" v={m(x.cashSales)} /><Row l="Cash refunds" v={minus(m, x.cashRefunds)} />
-        <Row l="Paid in" v={m(x.payIn)} /><Row l="Paid out" v={minus(m, x.payOut)} /><Row l="Expected cash amount" v={m(x.expected)} b />
+        <Row l="Starting cash" v={m(sh.startCash)} />{!hide && <><Row l="Cash payments" v={m(x.cashSales)} /><Row l="Cash refunds" v={minus(m, x.cashRefunds)} /></>}
+        <Row l="Paid in" v={m(x.payIn)} /><Row l="Paid out" v={minus(m, x.payOut)} />{hide ? <div className="small muted" style={{ padding: '7px 0' }}>Blind count: the expected cash is shown to managers only.</div> : <Row l="Expected cash amount" v={m(x.expected)} b />}
         {sh.closedAt && <><Row l="Actual cash amount" v={m(sh.actualCash)} /><Row l="Difference (over + / short -)" v={signed(m, r2(sh.actualCash - x.expected))} b /></>}
-        <ShiftCashAi db={db} cloud={cloud} sh={sh} />
+        {!hide && <ShiftCashAi db={db} cloud={cloud} sh={sh} />}
         {sh.counts && <div className="small muted" style={{ padding: '6px 0' }}>Counted: {DENOMS.filter((d) => sh.counts[d]).map((d) => `RM${d >= 1 ? d : d.toFixed(2)}×${sh.counts[d]}`).join(' · ')}</div>}
         <h4 style={{ marginTop: 18 }}>Sales summary</h4>
         <Row l="Gross sales" v={m(x.gross)} />{x.returns > 0 && <Row l="Returns & exchanges" v={'-' + m(x.returns)} />}<Row l="Discounts" v={minus(m, x.disc)} /><Row l="Net sales" v={m(x.net)} b /><Row l="Taxes" v={m(x.tax)} />{Math.abs(x.rounding) > 0.004 && <Row l="Cash rounding" v={signed(m, x.rounding)} />}<Row l="Receipts" v={x.count} />
-        {Object.entries(x.byPay).map(([k, v]) => <Row key={k} l={k} v={m(v)} />)}
-        <button className="btn" style={{ marginTop: 12 }} onClick={() => printShift(db, sh)}><Printer size={16} />Print {sh.closedAt ? 'shift slip' : 'X report'}</button>
+        {!hide && Object.entries(x.byPay).map(([k, v]) => <Row key={k} l={k} v={m(v)} />)}
+        {!hide && <button className="btn" style={{ marginTop: 12 }} onClick={() => printShift(db, sh)}><Printer size={16} />Print {sh.closedAt ? 'shift slip' : 'X report'}</button>}
       </>
     )
   }
@@ -593,21 +598,24 @@ export function Shifts({ db, setDb, user, cloud, training }) {
       {mv && (() => {
         const over = mv.kind === 'out' && Number(mv.amount) > summarize(cur).expected + 0.004
         const err = mv.amount === '' ? '' : !(Number(mv.amount) > 0) ? 'Enter an amount above 0' : cashErr(mv.amount) || (over ? `The drawer should only have ${m(summarize(cur).expected)}` : '')
-        const ok = mv.amount !== '' && !err
+        const noteErr = mv.kind === 'out' && mv.note.trim().length < 3 ? 'Say what the cash is for' : ''
+        const ok = mv.amount !== '' && !err && !noteErr
         const saveMv = async () => {
           if (!ok) return
           if (training) { toast('Training mode: practice only — nothing saved'); setMv(null); return }
           const amt = r2(Number(mv.amount))
           // big pay outs need a manager (Settings → manager approval limit)
-          const by = mv.kind === 'out' ? await bigMoneyOk(db, user, amt, `Paying out ${m(amt)}`) : user; if (!by) return
-          setDb((d) => { d.shifts.find((x) => x.id === cur.id).moves.push({ id: uid(), kind: mv.kind, amount: amt, note: mv.note, at: Date.now(), by: user.id, ...(by.id !== user.id ? { approvedBy: by.id } : {}) }); return d }); setMv(null)
+          // M4 (round 4): a pay out always says what it was for, and is confirmed with the amount
+          if (mv.kind === 'out' && !(await askConfirm(<><b>Pay out {m(amt)} from the drawer?</b><p>For: {mv.note.trim()}. The drawer should then hold {m(r2(summarize(cur).expected - amt))}.</p></>, { ok: 'YES, PAY OUT' }))) return
+          const by = mv.kind === 'out' ? await bigMoneyOk(db, user, amt, `Paying out ${m(amt)}`, { storeId: cur.storeId, out: true }) : user; if (!by) return
+          setDb((d) => { d.shifts.find((x) => x.id === cur.id).moves.push({ id: uid(), kind: mv.kind, amount: amt, note: mv.note.trim(), at: Date.now(), by: user.id, ...(by.id !== user.id ? { approvedBy: by.id } : {}) }); if (mv.kind === 'out') logAudit(d, { type: 'payout', storeId: cur.storeId, employeeId: user.id, detail: mv.note.trim() + (by.id !== user.id ? ' (approved by ' + by.name + ')' : ''), amount: amt }); return d }); setMv(null)
           toast(`${mv.kind === 'in' ? 'Pay in' : 'Pay out'} ${m(amt)} saved`)
         }
         return (
-          <Modal title={(mv.kind === 'in' ? 'Pay in' : 'Pay out') + (training ? ' (training)' : '')} onClose={() => setMv(null)} footer={<button className="btn primary" disabled={!ok} onClick={saveMv}>SAVE</button>}>
+          <Modal title={(mv.kind === 'in' ? 'Pay in' : 'Pay out') + (training ? ' (training)' : '')} onClose={() => setMv(null)} footer={<>{!ok && mv.amount !== '' && (err || noteErr) && <span className="why">{err || noteErr}</span>}<button className="btn primary" disabled={!ok} onClick={saveMv}>SAVE</button></>}>
             <form noValidate onSubmit={(e) => { e.preventDefault(); saveMv() }}>
               <Field label="Amount" error={err}><input autoFocus className="input" type="number" inputMode="decimal" step={cashStep} min="0" value={mv.amount} onChange={(e) => setMv({ ...mv, amount: e.target.value })} /></Field>
-              <Field label="Comment"><input className="input" value={mv.note} onChange={(e) => setMv({ ...mv, note: e.target.value })} placeholder={mv.kind === 'in' ? 'e.g. Change float from the office' : 'e.g. Supplier payment'} /></Field>
+              <Field label={mv.kind === 'out' ? 'What is it for? (needed)' : 'Comment'} error={mv.note && noteErr}><input className="input" aria-label="Comment" maxLength={80} value={mv.note} onChange={(e) => setMv({ ...mv, note: e.target.value })} placeholder={mv.kind === 'in' ? 'e.g. Change float from the office' : 'e.g. Supplier payment'} /></Field>
               <button type="submit" hidden />
             </form>
           </Modal>
@@ -623,7 +631,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
             const diff = r2(actual - exp)
             const parked = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
             const owners = [...new Set(parked.map((t) => clip(db.employees.find((e) => e.id === t.employeeId)?.name || '?', 20)))]
-            if (await askConfirm(<><b>Close the shift?</b><p>Counted {m(actual)} · expected {m(exp)} · {Math.abs(diff) < 0.005 ? 'no difference' : diff > 0 ? `${m(diff)} over` : `${m(-diff)} short`}. The shift can't be opened again.</p>
+            if (await askConfirm(<><b>Close the shift?</b><p>Counted {m(actual)}{blind ? '' : <> · expected {m(exp)} · {Math.abs(diff) < 0.005 ? 'no difference' : diff > 0 ? `${m(diff)} over` : `${m(-diff)} short`}</>}. The shift can't be opened again.</p>
               {parked.length > 0 && <p className="why">⚠️ {parked.length} parked ticket{parked.length === 1 ? '' : 's'} still open ({owners.join(', ')}). They are not paid and not in this shift's cash.</p>}</>, { ok: 'CLOSE SHIFT' })) closeNow()
           }}>CLOSE SHIFT & PRINT</button>}>
             <Field label="Count the cash in the drawer, note by note">
@@ -633,10 +641,10 @@ export function Shifts({ db, setDb, user, cloud, training }) {
                   <b className="tnum small">{(Number(closing.counts[d]) || 0) ? m(d * Number(closing.counts[d])) : ''}</b></label>))}</div>
             </Field>
             <div className="grid2">
-              <Field label="Expected cash"><div className="tnum" style={{ fontSize: 18 }}>{m(exp)}</div></Field>
+              {blind ? <Field label="Expected cash"><div className="muted small">Hidden — count first (blind count)</div></Field> : <Field label="Expected cash"><div className="tnum" style={{ fontSize: 18 }}>{m(exp)}</div></Field>}
               <Field label="Actual cash counted"><input className="input" type="number" step="0.01" min="0" value={closing.actual === '' ? (fromCount ? String(fromCount) : '') : closing.actual} placeholder="0.00" onChange={(e) => setClosing({ ...closing, actual: e.target.value })} />{actual < 0 && <span className="small" style={{ color: 'var(--danger)' }}>Can't be negative</span>}</Field>
             </div>
-            <div className="muted">Difference: <b style={{ color: actual - exp < -0.009 ? 'var(--danger)' : actual - exp > 0.009 ? 'var(--warn)' : 'var(--ok)' }}>{signed(m, r2(actual - exp))}</b> {actual - exp > 0.009 ? '(over)' : actual - exp < -0.009 ? '(short)' : ''}</div>
+            {!blind && <div className="muted">Difference: <b style={{ color: actual - exp < -0.009 ? 'var(--danger)' : actual - exp > 0.009 ? 'var(--warn)' : 'var(--ok)' }}>{signed(m, r2(actual - exp))}</b> {actual - exp > 0.009 ? '(over)' : actual - exp < -0.009 ? '(short)' : ''}</div>}
           </Modal>
         )
       })()}

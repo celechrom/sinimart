@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --open /pos.html",
-    "build": "rm -rf dist && vite build --mode pos && vite build --mode backoffice && vite build --mode cds && mkdir -p dist/supabase && cp supabase/setup.sql dist/supabase/",
+    "build": "node scripts/build.mjs",
     "build:demo": "SINIMART_DEMO=1 npm run build",
     "lint": "oxlint",
     "preview": "vite preview"

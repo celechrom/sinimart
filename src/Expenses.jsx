@@ -50,7 +50,7 @@ export function Expenses({ db, setDb, user, cloud }) {
     if (expenseErrors(f, db).any) return
     // M7: money taken from the till drawer is a pay out in that shop's open shift, so the drawer still balances
     const drawer = f.method === 'Cash drawer'
-    if (drawer && amt > bigLimit(db) && !(f.id && db.expenses?.find((x) => x.id === f.id)?.amount === amt) && !(await bigMoneyOk(db, user, amt, `Taking ${money(amt, db.settings)} from the drawer`))) return
+    if (drawer && amt > bigLimit(db) && !(f.id && db.expenses?.find((x) => x.id === f.id)?.amount === amt) && !(await bigMoneyOk(db, user, amt, `Taking ${money(amt, db.settings)} from the drawer`, { storeId: f.storeId, out: true }))) return
     let note = ''
     setDb((d) => {
       d.expenses = d.expenses || []

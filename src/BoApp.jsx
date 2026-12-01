@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { Lock, ExternalLink } from 'lucide-react'
 import { ToastHost, PrintHost, ConfirmHost, Modal } from './ui'
 import { ManagerPinHost, ReasonHost } from './ManagerPin'
-import { UpdateBanner } from './Update'
+import { UpdateBanner, Outdated } from './Update'
+import { BUILD_TIME, minBuildOf, noteBuild, isOutdated } from './channel'
 import { useSharedDb } from './useSharedDb'
 import Login from './Login'
 import BackOffice, { BO_SECTION_KEYS } from './BackOffice'
@@ -17,13 +18,19 @@ const fromHash = () => { const h = location.hash.slice(1); return BO_SECTION_KEY
 
 export default function BoApp() {
   const [db, setDb, cloud] = useSharedDb('bo')
-  const [user, setUser] = useSessionUser(db, 'bo')
+  const [user, setUser, setPaused] = useSessionUser(db, 'bo')
+  // M5 (round 4): auto-lock covers the screen instead of closing it; the same person's PIN brings it back as it was
+  const [locked, setLockedRaw] = useState(false)
+  const [lockWarn, setLockWarn] = useState(0)
+  const setLocked = (on) => { if (on) { try { document.activeElement?.blur?.() } catch { /* */ } } setLockedRaw(on); setPaused(on, user) }
   const [cloudOpen, setCloudOpen] = useState(false)
   const [section, setSectionRaw] = useState(fromHash)
   const [storeId, setStoreIdRaw] = useState(() => loadDeviceStore('bo') || ALL)
   const setStoreId = (id) => { setStoreIdRaw(id); saveDeviceStore('bo', id) }
   const setSection = (s) => { setSectionRaw(s); try { history.replaceState(null, '', '#' + s) } catch { /* sandboxed */ } }
   useEffect(() => { const h = () => setSectionRaw(fromHash()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
+  // H1 (round 4): this build is the newest the data has seen → record it; an older build is stopped below
+  useEffect(() => { if (db && BUILD_TIME > minBuildOf(db)) setDb((d) => { noteBuild(d); return d }) }, [!!db]) // eslint-disable-line react-hooks/exhaustive-deps
   useDeviceHeartbeat(db, setDb, cloud, 'bo', null)
   // auto-lock (same setting as the POS)
   useEffect(() => {
@@ -33,12 +40,18 @@ export default function BoApp() {
     const bump = () => { last = Date.now() }
     const evs = ['pointerdown', 'keydown', 'touchstart', 'wheel']
     evs.forEach((e) => window.addEventListener(e, bump, true))
-    const t = setInterval(() => { if (Date.now() - last > Math.max(min, 5) * 60000) setUser(null) }, 15000)
+    const t = setInterval(() => {
+      if (locked) return
+      const idle = Date.now() - last, limit = min * 60000
+      setLockWarn(idle > limit - 30000 ? Math.max(1, Math.ceil((limit - idle) / 1000)) : 0)
+      if (idle > limit) { setLockWarn(0); setLocked(true) }
+    }, 1000)
     return () => { evs.forEach((e) => window.removeEventListener(e, bump, true)); clearInterval(t) }
-  }, [user, db?.settings.autoLockMin])
+  }, [user, locked, db?.settings.autoLockMin, db?.settings.autoLockNeverOk]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (wasRemoved()) return <RemovedScreen />
   if (!db) return <div className="splash">Loading Sini Mart…</div>
+  if (isOutdated(db)) return <Outdated />
   const cloudModal = cloudOpen && <Modal title="Connect this device to the cloud" onClose={() => setCloudOpen(false)}><CloudSync db={db} cloud={cloud} app="bo" onDone={() => setCloudOpen(false)} /></Modal>
   if (!user) return <><Login db={db} setDb={setDb} appName="Back Office" allow={(u) => canBackOffice(db, u)} denyMsg="Your role can't use the Back Office"
     onLogin={setUser} footer={<>
@@ -53,15 +66,19 @@ export default function BoApp() {
   return (
     <StoreCtx.Provider value={{ storeId: sid, setStoreId }}>
       <div className="app">
-        <BackOffice db={db} setDb={setDb} user={user} section={section} setSection={setSection} cloud={cloud}
+        <BackOffice key={user.id} db={db} setDb={setDb} user={user} section={section} setSection={setSection} cloud={cloud}
           topRight={<>
             <SyncDot cloud={cloud} />
             <StoreSwitch db={limited ? { ...db, stores: mine } : db} value={sid} onChange={setStoreId} allowAll={!limited} />
             <span className="hide-sm small user-name" style={{ opacity: .9 }} title={user.name}>{user.name}{roleOf(db, user).name !== user.name ? ' · ' + roleOf(db, user).name : ''}</span>
             <a className="applink" href="./pos.html" target="_blank" rel="noopener"><ExternalLink size={14} /><span className="hide-sm">Open </span>POS</a>
-            <button className="iconbtn" title="Lock" onClick={() => setUser(null)}><Lock size={20} /></button>
+            <button className="iconbtn" title="Lock" onClick={() => { setLockedRaw(false); setUser(null) }}><Lock size={20} /></button>
           </>} />
         <ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost /><UpdateBanner />
+        {lockWarn > 0 && !locked && <div className="lock-warn" role="status">Locking in {lockWarn} s — tap anywhere to stay signed in</div>}
+        {locked && <div className="lock-overlay"><Login db={db} appName="Back Office" allow={(u) => canBackOffice(db, u)} denyMsg="Your role can't use the Back Office"
+          top={<div className="muted small" style={{ textAlign: 'center', marginBottom: 6 }}>Locked after {lockMinutes(db.settings)} min without use. {user.name}: your screen comes back as you left it.</div>}
+          onLogin={(u) => { if (u.id === user.id) { setLocked(false) } else { setLockedRaw(false); setPaused(false, u); setUser(u) } }} /></div>}
       </div>
     </StoreCtx.Provider>
   )
