@@ -2,12 +2,14 @@
 // Order of evidence: barcode > SKU/supplier code > learned alias > fuzzy name.
 import { normText } from './parse'
 
-const STOP = new Set(['the', 'and', 'of', 'for', 'with', 'pcs', 'pc', 'ctn', 'ctns', 'carton', 'box', 'pkt', 'pack', 'bag', 'x', 'nos', 'unit', 'units'])
+const STOP = new Set(['fd', 'new', 'can', 'the', 'and', 'of', 'for', 'with', 'pcs', 'pc', 'ctn', 'ctns', 'carton', 'box', 'pkt', 'pack', 'bag', 'x', 'nos', 'unit', 'units'])
 // common Malay/English shorthand on supplier invoices
 const SYN = { gula: 'sugar', pasir: 'sugar', susu: 'milk', segar: 'fresh', telur: 'eggs', beras: 'rice', minyak: 'oil', masak: 'cooking', roti: 'bread', air: 'water', mineral: 'water', kopi: 'coffee', teh: 'tea', inst: 'instant', noodle: 'noodles', mee: 'noodles', choc: 'chocolate', coklat: 'chocolate', biskut: 'crackers', sabun: 'soap', tisu: 'tissue', ubat: 'toothpaste', gigi: 'toothpaste', bwg: 'onions', bawang: 'onions', pisang: 'bananas', tepung: 'flour', kicap: 'soy', mentega: 'butter', kerepek: 'chips', crisps: 'chips' }
 
+// "24 x 250ml", "4x6x250ml" → "250ml": the carton multiplier is not part of the product name
+const PACKMULT = /\b\d+\s*x\s*(?:\d+\s*x\s*)?(?=\d+(?:\.\d+)?\s*(?:ml|l|g|kg|gm)\b)/gi
 function tokens(s) {
-  return normText(s).split(' ').filter((w) => w && !STOP.has(w)).map((w) => SYN[w] || w)
+  return normText(String(s).replace(PACKMULT, '')).split(' ').filter((w) => w && !STOP.has(w)).map((w) => SYN[w] || w)
 }
 function trigrams(s) {
   const t = '  ' + normText(s).replace(/ /g, '  ') + '  '
