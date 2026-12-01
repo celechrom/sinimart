@@ -570,9 +570,16 @@ export function Shifts({ db, setDb, user, cloud, training }) {
         <div className="card card-pad" style={{ maxWidth: 520 }}>
           <h4>Open shift</h4>
           <Field label={`Starting cash in drawer (${s.currency})`} error={cashErr(start, 'Starting cash')}><input className="input" type="number" step={cashStep} min="0" value={start} onChange={(e) => setStart(e.target.value)} placeholder="0.00" />{Number(start) < 0 && <span className="small" style={{ color: 'var(--danger)' }}>Starting cash can't be negative</span>}</Field>
-          <button className="btn primary block" disabled={!!cashErr(start)} onClick={() => {
+          <button className="btn primary block" disabled={!!cashErr(start)} onClick={async () => {
             if (training) { toast('Training mode: practice only — the shift is not opened'); setStart(''); return }
-            setDb((d) => { d.shifts.push({ id: uid('sh_'), storeId, openedAt: Date.now(), openedBy: user.id, startCash: r2(Number(start) || 0), moves: [] }); return d })
+            // round 6: the starting cash should be what the last shift counted — a different float needs a manager and is logged
+            const lastSh = db.shifts.filter((x) => x.closedAt && x.storeId === storeId).sort((a, b) => b.closedAt - a.closedAt)[0]
+            const fd = lastSh ? r2((Number(start) || 0) - (lastSh.actualCash || 0)) : 0
+            if (Math.abs(fd) > 2 && !isManagerUser(db, user)) {
+              const by = await askManagerPin({ db, title: 'Manager approval', why: `The last shift here was closed with ${m(lastSh.actualCash || 0)} counted, but the new shift starts with ${m(Number(start) || 0)}. A manager or the owner approves a different starting cash.` })
+              if (!by) return
+            }
+            setDb((d) => { if (Math.abs(fd) > 2) logAudit(d, { type: 'float_differs', storeId, employeeId: user.id, detail: `Shift opened with ${m(Number(start) || 0)}; the last count was ${m(lastSh.actualCash || 0)}`, amount: Math.abs(fd) }); d.shifts.push({ id: uid('sh_'), storeId, openedAt: Date.now(), openedBy: user.id, startCash: r2(Number(start) || 0), moves: [] }); return d })
             setStart(''); toast('Shift opened')
           }}>OPEN SHIFT</button>
         </div>
@@ -596,7 +603,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
             {!db.shifts.some((x) => x.closedAt) && <tr><td colSpan={5} className="muted">No closed shifts yet</td></tr>}</tbody></table>
       </div>
       {mv && (() => {
-        const over = mv.kind === 'out' && Number(mv.amount) > summarize(cur).expected + 0.004
+        const over = !blind && mv.kind === 'out' && Number(mv.amount) > summarize(cur).expected + 0.004
         const err = mv.amount === '' ? '' : !(Number(mv.amount) > 0) ? 'Enter an amount above 0' : cashErr(mv.amount) || (over ? (blind ? 'That is more than the drawer holds' : `The drawer should only have ${m(summarize(cur).expected)}`) : '')
         const noteErr = mv.kind === 'out' && mv.note.trim().length < 3 ? 'Say what the cash is for' : ''
         const ok = mv.amount !== '' && !err && !noteErr
@@ -629,6 +636,10 @@ export function Shifts({ db, setDb, user, cloud, training }) {
           <Modal title="Close shift" onClose={() => setClosing(null)} footer={<button className="btn primary" disabled={actual < 0 || (closing.actual !== '' && !!cashErr(closing.actual))} onClick={async () => {
             if (training) { toast('Training mode: practice only — turn training off to close the real shift'); setClosing(null); return }
             const diff = r2(actual - exp)
+            // round 6: counts are remembered on the shift — a third try (even after cancelling) needs a manager
+            const tries = (cur.countTries || []).length + 1
+            setDb((d) => { const x = d.shifts.find((y) => y.id === cur.id); if (x) x.countTries = [...(x.countTries || []), r2(actual)]; return d })
+            if (tries >= 3 && !isManagerUser(db, user) && !(await askManagerPin({ db, title: 'Manager approval', why: 'This is the third count of this drawer. A manager or the owner checks it.' }))) return
             // M3 (round 5): a count that is far off is counted once more, then needs a reason and a manager
             const tol = Math.max(2, r2(exp * 0.01)), off = Math.abs(diff) > tol
             if (off && !closing.recount) {

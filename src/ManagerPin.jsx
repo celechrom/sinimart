@@ -97,9 +97,10 @@ export function runningTotal(db, userId, storeId) {
     .reduce((a, e) => a + Math.abs(Number(e.amount) || 0), 0) * 100) / 100
 }
 // money one customer has paid in today (top ups and payments, any member of staff)
-export function customerToday(db, customerId) {
-  const since = new Date().setHours(0, 0, 0, 0)
-  return Math.round((db.creditTx || []).filter((t) => t.customerId === customerId && t.type === 'payment' && t.at >= since).reduce((a, t) => a + Math.max(0, t.amount), 0) * 100) / 100
+// round 6: counted from the open shift (or today when none is open), reversed top ups left out
+export function customerToday(db, customerId, storeId) {
+  const sh = openShiftOf(db, storeId), since = sh ? sh.openedAt : new Date().setHours(0, 0, 0, 0)
+  return Math.round((db.creditTx || []).filter((t) => t.customerId === customerId && t.type === 'payment' && !t.reversed && !t.reversalOf && t.at >= since && (!sh || !t.storeId || t.storeId === storeId)).reduce((a, t) => a + Math.max(0, t.amount), 0) * 100) / 100
 }
 // → the person who approves (the user themselves when allowed), or null when cancelled.
 // opts: { storeId, customerId } count earlier amounts ({ out: true } for money going out);
@@ -109,7 +110,7 @@ export async function bigMoneyOk(db, user, amount, what, opts = {}) {
   const isOwner = roleOf(db, user).fixed
   if (isOwner) return user
   if (!opts.owner && isManagerUser(db, user)) return user
-  const before = Math.max(opts.storeId !== undefined ? runningTotal(db, user.id, opts.storeId) : 0, opts.customerId ? customerToday(db, opts.customerId) : 0)
+  const before = Math.max(opts.storeId !== undefined ? runningTotal(db, user.id, opts.storeId) : 0, opts.customerId ? customerToday(db, opts.customerId, opts.storeId) : 0)
   const total = Math.round((before + Math.abs(amount)) * 100) / 100
   if (total <= limit) return user
   const why = `${what}${before > 0 ? `, with ${money(before, db.settings)} already ${opts.customerId && !opts.storeId ? 'today' : 'this shift'}` : ''}, is more than the ${money(limit, db.settings)} limit — ${opts.owner ? 'the owner' : 'a manager or the owner'} approves it.`
