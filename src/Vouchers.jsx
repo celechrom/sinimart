@@ -2,10 +2,11 @@
 // it becomes a sale when the voucher is spent) or given away for promotions.
 import { useState } from 'react'
 import { Gift, Printer, Plus, Download, MessageCircle, Ban } from 'lucide-react'
-import { money, r2, roundCash, uid, fmtDT, isoDay, toCsv, downloadFile, waLink, openExternal } from './lib'
+import { money, r2, roundCash, uid, fmtDT, isoDay, toCsv, downloadFile, waLink, openExternal, fmtIso } from './lib'
 import { Modal, Field, toast, printNode, askConfirm } from './ui'
 import { storeName, can } from './model'
 import { isCash, logAudit } from './retail'
+import { cashOk } from './valid'
 import { newVoucherCode, voucherBalance, voucherState } from './extras'
 import { printerReady, sendBytes, voucherBytes, printerCfg } from './printer'
 import { Barcode } from './Labels'
@@ -19,13 +20,13 @@ export async function printVoucher(db, v) {
     <div className="c" style={{ fontWeight: 700 }}>GIFT VOUCHER · BAUCAR HADIAH</div><hr />
     <div className="c" style={{ fontSize: 26, fontWeight: 800 }}>{money(v.value, db.settings)}</div>
     <div className="c" style={{ margin: '8px 0' }}><Barcode code={v.code} height={44} width={1.6} fontSize={12} /></div>
-    {v.expiry && <div className="c">Valid until / Sah sehingga {v.expiry}</div>}
+    {v.expiry && <div className="c">Valid until / Sah sehingga {fmtIso(v.expiry)}</div>}
     {v.note && <div className="c">{v.note}</div>}
     <hr /><div className="c">Use at any {db.settings.storeName} shop · Not exchangeable for cash</div>
     <div className="c">{fmtDT(v.issuedAt)}</div>
   </div>)
 }
-const voucherMsg = (db, list) => [`*${db.settings.storeName} gift voucher${list.length > 1 ? 's' : ''}*`, ...list.map((v) => `${v.code} — ${money(v.value, db.settings)}${v.expiry ? ' (until ' + v.expiry + ')' : ''}`), '', 'Show this code at the counter.'].join('\n')
+const voucherMsg = (db, list) => [`*${db.settings.storeName} gift voucher${list.length > 1 ? 's' : ''}*`, ...list.map((v) => `${v.code} — ${money(v.value, db.settings)}${v.expiry ? ' (until ' + fmtIso(v.expiry) + ')' : ''}`), '', 'Show this code at the counter.'].join('\n')
 
 // ---------- POS: sell vouchers ----------
 export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
@@ -34,14 +35,23 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
   const [f, setF] = useState({ value: '', count: 1, method: s.paymentTypes[0] || 'Cash', buyer: '', phone: '', note: '' })
   const [made, setMade] = useState(null)
   const value = r2(Number(f.value) || 0), count = Math.max(1, Math.min(50, Math.floor(Number(f.count) || 1)))
+  const step = Number(s.cashRounding) >= 0.05 ? 0.05 : 0.01
   // cash for vouchers is counted in the open shift's drawer, rounded to 5 sen like any cash sale (M10)
   const shift = db.shifts.find((x) => !x.closedAt && x.storeId === storeId)
   const cash = isCash(f.method)
   const collect = cash ? roundCash(value * count, s.cashRounding) : r2(value * count)
   const blocked = cash && !shift
-  const sell = () => {
+  // N15: whole numbers only, values a customer can actually pay in cash
+  const errs = {
+    value: f.value === '' ? '' : !(Number(f.value) > 0) ? 'Enter a value above 0' : Number(f.value) > 5000 ? 'At most 5,000 per voucher' : !cashOk(f.value, cash ? step : 0.01) ? (cash ? 'Cash vouchers go in 5 sen steps (e.g. 10.55)' : 'At most 2 decimals') : '',
+    count: !/^\d+$/.test(String(f.count).trim()) || Number(f.count) < 1 ? 'A whole number, 1 or more' : Number(f.count) > 50 ? 'At most 50 at a time' : '',
+  }
+  const why = training ? "Vouchers can't be sold in training mode" : f.value === '' ? 'Choose or type the value' : errs.value || errs.count || (blocked ? 'Open a shift first (cash)' : '')
+  const sell = async () => {
     if (training) { toast('Vouchers can\'t be sold in training mode'); return }
     if (blocked) { toast('Open a shift first — cash for vouchers is counted in the drawer'); return }
+    if (why) return
+    if (!(await askConfirm(<><b>Sell {count > 1 ? `${count} vouchers of ${m(value)}` : `a ${m(value)} voucher`}?</b><p>Take {m(collect)} by {f.method} first. The voucher code{count > 1 ? 's are' : ' is'} printed next.</p></>, { ok: 'SOLD — PRINT' }))) return
     const list = []
     setDb((d) => {
       for (let i = 0; i < count; i++) {
@@ -68,20 +78,20 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
     </Modal>
   )
   return (
-    <Modal title="Sell gift voucher" onClose={onClose} footer={<button className="btn primary" disabled={!(value > 0) || blocked} onClick={sell}><Gift size={16} />SELL {count > 1 ? `${count} × ` : ''}{m(value)}{count > 1 ? ` = ${m(value * count)}` : ''}</button>}>
-      <Field label="Voucher value">
+    <Modal title="Sell gift voucher" onClose={onClose} footer={<>{why && <span className="why">{why}</span>}<button className="btn primary" disabled={!!why} onClick={sell}><Gift size={16} />SELL {count > 1 ? `${count} × ` : ''}{m(value)}{count > 1 ? ` = ${m(value * count)}` : ''}</button></>}>
+      <Field label="Voucher value" error={errs.value}>
         <div className="quick" style={{ marginBottom: 8 }}>{[10, 20, 30, 50, 100].map((v) => <button key={v} className={value === v ? 'on' : ''} onClick={() => setF({ ...f, value: String(v) })}>{m(v)}</button>)}</div>
-        <input className="input" type="number" step="1" min="1" placeholder="Other amount" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />
+        <input className="input" type="number" min="0.05" placeholder="Other amount" step={step} value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />
       </Field>
       <div className="grid2">
-        <Field label="How many"><input className="input" type="number" min="1" max="50" value={f.count} onChange={(e) => setF({ ...f, count: e.target.value })} /></Field>
+        <Field label="How many" error={errs.count}><input className="input" type="number" min="1" max="50" step="1" inputMode="numeric" value={f.count} onChange={(e) => setF({ ...f, count: e.target.value })} /></Field>
         <Field label="Paid by"><select className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>{s.paymentTypes.map((t) => <option key={t}>{t}</option>)}</select></Field>
         <Field label="Buyer (optional)"><input className="input" value={f.buyer} onChange={(e) => setF({ ...f, buyer: e.target.value })} /></Field>
         <Field label="Note (optional)"><input className="input" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="e.g. Raya gift" /></Field>
       </div>
       {blocked && <div className="rv-warn" style={{ marginBottom: 8 }}>No shift is open in this shop. Open a shift first so the cash is counted in the drawer — or choose another way to pay.</div>}
       {cash && value > 0 && collect !== r2(value * count) && <div className="small" style={{ marginBottom: 6 }}>Collect <b>{m(collect)}</b> in cash (rounded to 5 sen).</div>}
-      <div className="muted small">{expiryFrom(db) ? `Valid until ${expiryFrom(db)}. ` : ''}{cash ? 'Cash goes into the open shift as a pay-in. ' : ''}It counts as a sale only when the voucher is spent.</div>
+      <div className="muted small">{expiryFrom(db) ? `Valid until ${fmtIso(expiryFrom(db))}. ` : ''}{cash ? 'Cash goes into the open shift as a pay-in. ' : ''}It counts as a sale only when the voucher is spent.</div>
     </Modal>
   )
 }
@@ -102,7 +112,8 @@ export function VouchersPage({ db, setDb, user }) {
   const outstanding = r2(all.filter((r) => r.st === 'active').reduce((a, r) => a + r.bal, 0))
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()
   const soldMonth = r2(all.filter((r) => r.v.issuedAt >= monthStart && r.v.paid).reduce((a, r) => a + r.v.value, 0))
-  const usedMonth = r2(-(db.voucherTx || []).filter((t) => t.at >= monthStart && t.amount < 0).reduce((a, t) => a + t.amount, 0))
+  // spent at the till, less what refunds put back on vouchers (N15)
+  const usedMonth = Math.max(0, r2(-(db.voucherTx || []).filter((t) => t.at >= monthStart && t.receiptId).reduce((a, t) => a + t.amount, 0)))
   const cur = sel && (db.vouchers || []).find((v) => v.id === sel)
   const doIssue = () => {
     const n = Math.max(1, Math.min(200, Math.floor(Number(issue.count) || 1))), value = r2(Number(issue.value) || 0)
@@ -132,7 +143,7 @@ export function VouchersPage({ db, setDb, user }) {
         <button className="btn" onClick={() => downloadFile('gift-vouchers.csv', toCsv([['Code', 'Value', 'Balance', 'Status', 'Issued', 'Shop', 'Paid by', 'Valid until', 'Buyer', 'Note'], ...all.map(({ v, bal, st }) => [v.code, v.value, bal, st, fmtDT(v.issuedAt), v.storeId ? storeName(db, v.storeId) : '', v.method, v.expiry || '', v.buyer || '', v.note || ''])]))}><Download size={16} />Export</button>
       </div>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Code</th><th className="num">Value</th><th className="num">Balance</th><th>Status</th><th className="hide-sm">Issued</th><th className="hide-sm">Valid until</th><th className="hide-sm">Buyer / note</th></tr></thead>
-        <tbody>{rows.slice(0, 500).map(({ v, bal, st }) => <tr key={v.id} className="click" onClick={() => setSel(v.id)}><td><b>{v.code}</b></td><td className="num">{m(v.value)}</td><td className="num">{m(bal)}</td><td><span className={'badge ' + (st === 'active' ? 'green' : 'gray')}>{st}</span></td><td className="hide-sm">{fmtDT(v.issuedAt)}{v.storeId ? ' · ' + storeName(db, v.storeId).replace(/^sini mart /i, '') : ''}</td><td className="hide-sm">{v.expiry || '—'}</td><td className="hide-sm muted">{[v.buyer, v.note].filter(Boolean).join(' · ') || (v.paid ? '' : 'Free')}</td></tr>)}
+        <tbody>{rows.slice(0, 500).map(({ v, bal, st }) => <tr key={v.id} className="click" onClick={() => setSel(v.id)}><td><b>{v.code}</b></td><td className="num">{m(v.value)}</td><td className="num">{m(bal)}</td><td><span className={'badge ' + (st === 'active' ? 'green' : 'gray')}>{st}</span></td><td className="hide-sm">{fmtDT(v.issuedAt)}{v.storeId ? ' · ' + storeName(db, v.storeId).replace(/^sini mart /i, '') : ''}</td><td className="hide-sm">{v.expiry ? fmtIso(v.expiry) : '—'}</td><td className="hide-sm muted">{[v.buyer, v.note].filter(Boolean).join(' · ') || (v.paid ? '' : 'Free')}</td></tr>)}
           {!rows.length && <tr><td colSpan={7} className="muted">No vouchers here. Sell them at the POS (menu → Sell gift voucher) or create free ones for promotions.</td></tr>}</tbody></table></div>
       {issue && <Modal title="Create free vouchers (promotion)" onClose={() => setIssue(null)} footer={<button className="btn primary" disabled={!(Number(issue.value) > 0)} onClick={doIssue}>CREATE</button>}>
         <div className="grid2">

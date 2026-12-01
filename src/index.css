@@ -409,7 +409,7 @@ body { overscroll-behavior: none; }
 
 /* L6: money never breaks between "RM" and the number */
 .pay-amount, .quick button, .tnum, .kpi .v { white-space: nowrap; }
-@media (max-width: 480px) { .pay-amount { font-size: clamp(26px, 9vw, 44px); } .quick button { font-size: 13px; padding: 12px 2px; } }
+@media (max-width: 480px) { .pay-amount { font-size: clamp(26px, 9vw, 44px); } .quick { grid-template-columns: repeat(2, 1fr); } .quick button { font-size: 14px; padding: 12px 4px; overflow: hidden; text-overflow: ellipsis; } }
 /* L20: the two PIN boxes on the first-start screen line up with the other fields */
 .login-card.first-run .grid2 { margin-top: 8px; row-gap: 8px; }
 .login-card.first-run .grid2 .input { margin-top: 0; }
@@ -568,3 +568,44 @@ img, video, canvas { max-width: 100%; }
 .poster-preview { position: sticky; top: 8px; }
 @media print { #print-root .poster-sheet { page-break-after: always; break-after: page; width: 100%; } #print-root .poster-sheet svg { width: 100%; height: auto; } }
 .chip.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+
+/* ---------- inline field errors (stay until fixed) ---------- */
+.field-err { color: var(--danger); font-size: 13px; margin-top: 4px; font-weight: 600; }
+.field.has-err .input { border-color: var(--danger); }
+.why { color: var(--danger); font-size: 13px; font-weight: 600; }
+.lang-toggle { align-items: center; }
+.lang-toggle .lang-ic { padding: 0 8px; color: var(--muted); display: inline-flex; }
+.lang-toggle button { min-height: 40px; min-width: 48px; }
+.mgr-pin { text-align: center; max-width: 320px; margin: 0 auto; }
+.keypad button:disabled { opacity: .45; }
+.drawer nav .nav-group { padding: 12px 16px 4px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; display: flex; align-items: center; gap: 6px; }
+.drawer-lang { padding: 8px 16px 0; }
+.shop-pick { display: flex; flex-direction: column; gap: 8px; }
+.shop-pick button { justify-content: flex-start; min-height: 52px; }
+.shop-pick button.cur { border-color: var(--brand); }
+.fr-label { display: block; text-align: left; font-size: 13px; font-weight: 600; margin: 8px 0 4px; }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; display: block; }
+.reason-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.clip-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
+/* every disabled button looks disabled (L7) */
+.btn:disabled, .btn.danger:disabled, .btn.ghost:disabled { background: #e9e9e9; border-color: #e2e2e2; color: #5f5f5f; cursor: not-allowed; }
+:root.dark .btn:disabled, :root.dark .btn.danger:disabled { background: #2a2a2a; border-color: #2a2a2a; color: #a8a8a8; }
+.btn.cur:disabled { background: var(--brand-50); border-color: var(--brand); color: var(--brand-700); }
+/* long names never push other columns or amounts off-screen (N5) */
+.tbl td { overflow-wrap: anywhere; }
+.tbl td:first-child, .tbl td.name { max-width: 34ch; }
+.list-item > .grow, .list-item > span:first-child, .list-item > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.topbar .user-name { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-head .grow { min-width: 0; }
+.ticket-head .title, .ticket-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.receipt-paper { overflow-wrap: anywhere; }
+.login-card h2 { overflow-wrap: anywhere; }
+.tile .stockpill.low { background: var(--warn); }
+.tile .stockpill.out { background: var(--danger); }
+.shelf.shelf-compact { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; grid-template-rows: none !important; grid-auto-rows: 112px; overflow-y: auto; align-content: start; }
+.shelf.shelf-compact .tile { container-type: normal; }
+.toast.problem { background: #8e1c1c; pointer-events: auto; display: flex; align-items: center; gap: 10px; text-align: left; padding-right: 6px; }
+.toast .toast-x { border: 0; background: rgba(255,255,255,.15); color: #fff; border-radius: 6px; min-width: 36px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.bo-nav .grp-btn { display: flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; user-select: none; }
+.bo-nav .grp-btn:hover { color: var(--text); }
+.bo-nav .grp-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }

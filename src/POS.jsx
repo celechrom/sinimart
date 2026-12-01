@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMore } from './more'
 import { matchOrder } from './sorted'
 import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History, Pencil, Check, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Layers, MessageSquare, Rows3, Columns3, Settings2 } from 'lucide-react'
-import { calcTicket, money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, emailOk } from './lib'
+import { calcTicket, money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, phoneMsg, emailOk, TILE_COLORS } from './lib'
 import { Modal, Field, initials, toast, askConfirm, rowButton } from './ui'
 import Payment from './Payment'
-import { viewItems, can, roleOf } from './model'
+import { viewItems, can, roleOf, canBackOffice } from './model'
 import { useStore } from './store'
 import { useImage } from './images'
 import { unitsOf, findCode, fmtQty, lowLevel, logAudit, balanceOf, promoPriceFor, addCredit, isCash } from './retail'
@@ -15,6 +15,8 @@ import { codesOf, isBundle, bundleAvail, levelsOf, levelPrice, notify } from './
 import { withLog, withLogs, TicketHistory, CreditHistory } from './TicketLog'
 import { pagesFor, shelfSize, sizeFor, resizeTiles, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS, TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
 import { printBill } from './printer'
+import { askReason, askManagerPin, isManagerUser } from './ManagerPin'
+import { uniqueName, clip, TICKET_NAME_MAX, NAME_MAX } from './valid'
 
 export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
@@ -29,6 +31,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const [ticket, setTicket] = useState(() => loadDraft(storeId) || emptyTicket())
   useEffect(() => { saveDraft(storeId, ticket) }, [ticket, storeId])
   const [returnMode, setReturnMode] = useState(false)
+  const narrow = useNarrow()
   // swipe a ticket line to the left to remove it
   const [swipe, setSwipe] = useState(null)
   const drag = useRef(null), dragged = useRef(false)
@@ -194,7 +197,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
 
   // ----- open tickets -----
   const saveTicket = (name, comment = ticket.comment || '') => {
-    const nm = name || 'Ticket ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+    // two parked tickets never share a name (N12): "COUNTER 1" taken → "COUNTER 1 (2)"
+    const nm = uniqueName(clip(name || 'Ticket ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), TICKET_NAME_MAX), db.openTickets.filter((t) => t.id !== ticket.openId && (t.storeId || storeId) === storeId).map((t) => t.name))
     const started = ticket.log?.find((e) => e.type === 'create')
     const rec = { storeId, id: ticket.openId || uid('ot_'), name: nm, comment, lines: ticket.lines, discountIds: ticket.discountIds, customerId: ticket.customerId, pointsRedeemedPts: 0, createdAt: started?.at || Date.now(), employeeId: started?.by || user.id, priceLevelId: ticket.priceLevelId || null, ageOk: !!ticket.ageOk, log: withLog(ticket, user, { type: 'save', name: nm }).log, updatedAt: Date.now(), updatedBy: user.id }
     setDb((d) => { d.openTickets = d.openTickets.filter((t) => t.id !== rec.id); d.openTickets.push(rec); return d })
@@ -206,9 +210,21 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   }
 
   useEffect(() => { window.__smBusy = paying; return () => { window.__smBusy = false } }, [paying])
-  const startCharge = () => {
+  const startCharge = async () => {
     if (!ticket.lines.length) return
     if (s.requireShift && !currentShift && !training) { toast('Open a shift before taking payments'); goShift(); return }
+    // returns without a receipt: a reason always, and a manager's PIN above the limit (N14)
+    const noRec = ticket.lines.filter((l) => l.qty < 0 && !l.returnOf)
+    if (noRec.length && !ticket.returnReason) {
+      const value = r2(noRec.reduce((a, l) => a + Math.abs(l.price * l.qty), 0))
+      const reason = await askReason({ title: 'Return without a receipt', why: `${noRec.length} item${noRec.length === 1 ? '' : 's'} worth ${m(value)} coming back. Why?`, options: ['Faulty / damaged', 'Expired', 'Wrong item bought', 'Changed mind'] })
+      if (!reason) return
+      const limit = Number(s.returnPinAbove ?? 50)
+      let by = user
+      if (value > limit && !isManagerUser(db, user)) { by = await askManagerPin({ db, title: 'Manager approval', why: `Returns without a receipt above ${m(limit)} need a manager.` }); if (!by) return }
+      const t = { ...ticket, returnReason: reason, returnApprovedBy: by.id }
+      setTicket(t)
+    }
     setPaying(true)
   }
 
@@ -231,6 +247,27 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     const size = sizeFor(shelfBox.current?.getBoundingClientRect())
     setDb((d) => { d.salePages = d.salePages || []; d.salePages.push({ id, name: name.trim().toUpperCase(), storeId: null, order: (Math.max(0, ...d.salePages.map((x) => x.order || 0)) + 1), ...size, tiles: {} }); return d })
     setShelfId(id); setEditing(true); setSelSlot(null)
+  }
+  // D6: fill every empty square at once instead of two taps per item
+  const fillShelf = (how) => {
+    if (!how || !shelf) return
+    let picks = []
+    if (how === 'best') {
+      const since = Date.now() - 30 * 86400000, n = {}
+      for (const r of db.receipts) if (r.date >= since && r.type === 'sale' && r.storeId === storeId) for (const l of r.lines) if (l.qty > 0 && l.itemId) n[l.itemId] = (n[l.itemId] || 0) + l.qty
+      const byParent = (id) => db.items.find((x) => x.id === id)?.parentId || id
+      const tot = {}; for (const [id, q] of Object.entries(n)) tot[byParent(id)] = (tot[byParent(id)] || 0) + q
+      picks = Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([id]) => ({ kind: 'item', id })).filter((t) => db.items.some((x) => x.id === t.id && !x.parentId))
+      if (!picks.length) { toast('No sales in the last 30 days yet — fill by category instead'); return }
+    } else if (how === 'cats') picks = db.categories.map((c) => ({ kind: 'category', id: c.id }))
+    else if (how.startsWith('cat:')) { const cid = how.slice(4); picks = db.items.filter((x) => !x.parentId && x.categoryId === cid && x.available !== false).sort((a, b) => a.name.localeCompare(b.name)).map((x) => ({ kind: 'item', id: x.id })) }
+    const have = new Set(Object.values(shelf.tiles || {}).map((t) => t.kind + ':' + t.id))
+    picks = picks.filter((t) => !have.has(t.kind + ':' + t.id))
+    const free = Array.from({ length: cols * rows }, (_, i) => i).filter((i) => !shelf.tiles?.[i])
+    const n = Math.min(free.length, picks.length)
+    if (!n) { toast(free.length ? 'Those are all on the shelf already' : 'No empty squares — make the shelf bigger in Shelf settings'); return }
+    editShelf(shelf.id, (p) => { p.tiles = { ...p.tiles }; for (let k = 0; k < n; k++) p.tiles[free[k]] = picks[k] })
+    toast(`${n} tile${n === 1 ? '' : 's'} added${picks.length > n ? ` (${picks.length - n} more did not fit)` : ''}`)
   }
   const doneEditing = () => { if (shelf && !shelf.name.trim()) editShelf(shelf.id, (p) => { p.name = 'FAVOURITES' }); setEditing(false); setSelSlot(null) }
   const resize = (dc, dr) => {
@@ -257,11 +294,13 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const discountTap = (d) => { const on = ticket.discountIds.includes(d.id); if (!on && !ticket.lines.some((l) => l.qty > 0)) { toast('Add the items first, then the discount'); return } toggleTicketDiscount(d.id) }
   const browseCats = [{ id: 'all', name: 'All items' }, ...db.categories, { id: 'discounts', name: 'Discounts' }]
   const lowCount = (it) => it.trackStock && it.stock <= lowLevel(it, storeId)
+  // tiles are told apart by colour: the item's, its category's, or one picked from its name (D7)
+  const tileColor = (it) => it.color || catMap[it.categoryId]?.color || TILE_COLORS[[...String(it.name)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % TILE_COLORS.length]
   const priceText = (it) => (it.hasVariants ? (() => { const ps = kidsOf(it.id).map((v) => v.price).filter((x) => x != null); return ps.length ? (Math.min(...ps) === Math.max(...ps) ? m(ps[0]) : 'from ' + m(Math.min(...ps))) : '' })() : it.price == null ? 'Variable' : m(it.price)) + (it.soldBy === 'weight' ? '/kg' : '')
   const itemTile = (it, key, onTap) => (
-    <button key={key} className="tile" style={{ '--c': it.color || catMap[it.categoryId]?.color || '#9e9e9e' }} aria-label={`${it.name}, ${priceText(it)}`} onClick={onTap || (() => tapItem(it))}>
-      <TileArt item={it} color={it.color || catMap[it.categoryId]?.color || '#9e9e9e'} />
-      {it.trackStock && !it.hasVariants && <span className={'stockpill' + (lowCount(it) ? ' low' : '')}>{it.stock}</span>}
+    <button key={key} className="tile" style={{ '--c': tileColor(it) }} aria-label={`${it.name}, ${priceText(it)}`} onClick={onTap || (() => tapItem(it))}>
+      <TileArt item={it} color={tileColor(it)} />
+      {it.trackStock && !it.hasVariants && <span className={'stockpill' + (it.stock <= 0 ? ' out' : lowCount(it) ? ' low' : '')}>{it.stock <= 0 ? 'OUT' : it.stock}</span>}
       {isBundle(it) && <span className="stockpill">{bundleAvail(db, it, storeId) ?? '∞'} sets</span>}
       {it.hasVariants && <span className="stockpill">{kidsOf(it.id).length} options</span>}
       {promoOf(it) && <span className="promopill">{promoOf(it).multi ? promoOf(it).label : 'PROMO ' + m(promoOf(it).price)}</span>}
@@ -271,7 +310,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   )
   const itemRow = (it) => (
     <button key={it.id} className="irow" aria-label={`${it.name}, ${priceText(it)}`} onClick={() => tapItem(it)}>
-      <span className="dot" style={{ width: 10, height: 10, background: it.color || catMap[it.categoryId]?.color || '#9e9e9e' }} />
+      <span className="dot" style={{ width: 10, height: 10, background: tileColor(it) }} />
       <span className="grow">{it.name}{promoOf(it) && <span className="badge" style={{ marginLeft: 6 }}>{promoOf(it).multi ? promoOf(it).label : 'PROMO ' + m(promoOf(it).price)}</span>}{it.hasVariants && <span className="muted small"> · {kidsOf(it.id).length} options</span>}</span>
       {it.trackStock && !it.hasVariants && <span className={'small ' + (lowCount(it) ? 'neg' : 'muted')}>{it.stock}</span>}
       <b className="tnum">{priceText(it)}</b>
@@ -339,6 +378,12 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
               {shelf && editing && (
                 <div className="page-edit">
                   <button className="btn sm" onClick={() => setModal({ type: 'shelfset' })}><Settings2 size={14} />Shelf settings</button>
+                  <select className="input sm" aria-label="Fill empty squares" value="" onChange={(e) => { fillShelf(e.target.value); e.target.value = '' }}>
+                    <option value="">Fill empty squares…</option>
+                    <option value="best">Best sellers (last 30 days)</option>
+                    {db.categories.map((c) => <option key={c.id} value={'cat:' + c.id}>Category: {c.name}</option>)}
+                    <option value="cats">One tile per category</option>
+                  </select>
                   {selSlot != null && <button className="btn sm" onClick={() => { editShelf(shelf.id, (p) => { p.tiles = { ...p.tiles }; delete p.tiles[selSlot] }); setSelSlot(null) }}><X size={14} />Remove tile</button>}
                   <span className="grow" />
                   <button className="btn sm primary" onClick={doneEditing}><Check size={14} />Done</button>
@@ -347,6 +392,11 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
               )}
               <div className="shelf-area" ref={shelfBox}>
                 {shelf && (editing || Object.keys(shelf.tiles || {}).length) ? (
+                  narrow && !editing && cols > 3 ? (
+                  // phone: the shelf's tiles in order, 3 to a row, scrolling (N7)
+                  <div className="shelf shelf-compact">
+                    {Object.keys(shelf.tiles || {}).map(Number).sort((a, b) => a - b).map((i) => shelfTile(shelf.tiles[i], i))}
+                  </div>) :
                   <div className={'shelf' + (editing ? ' editing' : '')} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
                     {Array.from({ length: cols * rows }, (_, i) => {
                       const t = shelf.tiles?.[i]
@@ -359,7 +409,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
                     {shelf ? <p>{canLayout ? 'Put your most sold items on this shelf for fast access.' : 'This shelf is empty.'}</p>
                       : <p>{canLayout ? 'Add a shelf with your most sold items for fast access.' : 'No shelves yet.'}</p>}
                     {canLayout ? (shelf ? <button className="btn primary big" onClick={() => { setEditing(true); setSelSlot(null) }}>EDIT SHELF</button> : <button className="btn primary big" onClick={() => setModal({ type: 'newpage' })}>ADD A SHELF</button>) : null}
-                    <p className="small muted">Use search to find any item, or scan a barcode.</p>
+                    {!db.items.length ? <p className="small"><b>No items yet.</b> {canBackOffice(db, user) ? <>Add them in the Back Office → Items (type them in, paste from Excel or import your list). <a href="./backoffice.html" target="_blank" rel="noopener">Open Back Office</a></> : 'Ask the owner or a manager to add the items in the Back Office.'}</p>
+                      : <p className="small muted">Use search to find any item, or scan a barcode.</p>}
                   </div>
                 )}
               </div>
@@ -377,8 +428,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
               {menu && (
                 <div className="card" style={{ position: 'absolute', right: 0, top: 42, width: 220, zIndex: 10, padding: '6px 0' }} onMouseLeave={() => setMenu(false)}>
                   {[
-                    ['Clear ticket', async () => { if (ticket.lines.length && !(await askConfirm(`Clear the ticket? ${ticket.lines.length} item${ticket.lines.length > 1 ? 's' : ''}${customer ? ' and the customer' : ''} will be removed.`, { ok: 'Clear ticket' }))) return; if (ticket.lines.length) audit('clear_ticket', `${ticket.lines.length} items cleared`, calc.total); setTicket(emptyTicket()) }, !ticket.lines.length && !ticket.openId],
-                    ['Open cash drawer (no sale)', () => { if (!training) kickDrawer(); audit('no_sale', 'Drawer opened without a sale'); notify(db, 'noSale', `🔓 Drawer opened without a sale at ${db.stores.find((x) => x.id === storeId)?.name} by ${user.name}`) }, !can(db, user, 'pos.noSale')],
+                    ['Clear ticket', async () => { if (ticket.lines.length && !(await askConfirm(`Clear the ticket? ${ticket.lines.length} item${ticket.lines.length > 1 ? 's' : ''}${customer ? ' and the customer' : ''} will be removed.`, { ok: 'Clear ticket' }))) return; if (ticket.lines.length) audit('clear_ticket', `${ticket.lines.length} item${ticket.lines.length === 1 ? '' : 's'} cleared`, r2(ticket.lines.filter((l) => l.qty > 0).reduce((a, l) => a + l.price * l.qty, 0))); setTicket(emptyTicket()) }, !ticket.lines.length && !ticket.openId],
+                    ['Open cash drawer (no sale)', async () => { const why = await askReason({ title: 'Open the drawer without a sale', why: 'This is logged and the owner is told.', options: ['Give change', 'Count / check cash', 'Wrong payment fixed'] }); if (!why) return; if (!training) kickDrawer(); toast(training ? 'Training: drawer not opened' : 'Drawer opened'); audit('no_sale', 'Drawer opened without a sale: ' + why); notify(db, 'noSale', `🔓 Drawer opened without a sale at ${db.stores.find((x) => x.id === storeId)?.name} by ${user.name} (${why})`) }, !can(db, user, 'pos.noSale')],
                     ['Ticket history', () => setModal({ type: 'history' }), !ticket.log?.length],
                     ['Ticket discounts', () => setModal({ type: 'tdisc' }), false],
                     ...(levels.length ? [['Price level' + (level ? ': ' + level.name : ''), () => setModal({ type: 'level' }), !can(db, user, 'pos.priceLevels')]] : []),
@@ -623,7 +674,7 @@ function SaveTicketModal({ s, initial, initialComment, title = 'Save ticket', hi
   const [comment, setComment] = useState(initialComment || '')
   return (
     <Modal title={title} onClose={onClose} footer={<button className="btn primary" onClick={() => onSave(name.trim(), comment.trim())}>SAVE</button>}>
-      <Field label="Name"><input autoFocus className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Counter 1, Mr Lee" onKeyDown={(e) => e.key === 'Enter' && onSave(name.trim(), comment.trim())} /></Field>
+      <Field label="Name" hint={`At most ${TICKET_NAME_MAX} letters. A name already in use gets a number added.`}><input autoFocus className="input" maxLength={TICKET_NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Counter 1, Mr Lee" onKeyDown={(e) => e.key === 'Enter' && onSave(name.trim(), comment.trim())} /></Field>
       <Field label="Comment (optional)"><input className="input" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="e.g. pay on Friday, deliver to house" /></Field>
       {!hidePredefined && s.predefinedTickets?.length > 0 && <>
         <div className="muted small" style={{ marginBottom: 8 }}>Predefined tickets</div>
@@ -693,12 +744,12 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
   }
   if (adding) {
     return (
-      <Modal title="New customer" onClose={onClose} footer={<button className="btn primary" disabled={!f.name.trim() || !phoneOk(f.phone) || !emailOk(f.email)} onClick={() => {
+      <Modal title="New customer" onEnter={() => document.querySelector(".modal-foot .btn.primary:not(:disabled)")?.click()} onClose={onClose} footer={<>{!f.name.trim() && <span className="why">Type the name</span>}<button className="btn primary" disabled={!f.name.trim() || !phoneOk(f.phone) || !emailOk(f.email)} onClick={() => {
         const c = { id: uid('cu_'), ...f, name: f.name.trim(), phone: f.phone.trim(), email: f.email.trim(), points: 0, visits: 0, spent: 0, note: '', createdAt: Date.now() }
         setDb((d) => { d.customers.push(c); return d }); pick(c); toast('Customer added')
-      }}>SAVE</button>}>
-        <Field label="Name"><input autoFocus className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-        <Field label="Phone"><input className="input" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />{!phoneOk(f.phone) && <span className="small" style={{ color: 'var(--danger)' }}>Use digits only, e.g. 012-345 6789</span>}</Field>
+      }}>SAVE</button></>}>
+        <Field label="Name"><input autoFocus className="input" maxLength={NAME_MAX} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label="Phone"><input className="input" type="tel" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />{!phoneOk(f.phone) && <span className="small" style={{ color: 'var(--danger)' }}>{phoneMsg(f.phone)}</span>}</Field>
         <Field label="Email"><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />{!emailOk(f.email) && <span className="small" style={{ color: 'var(--danger)' }}>Not a valid email, e.g. name@gmail.com</span>}</Field>
         <Field label="Member card (optional) — scan to link"><input className="input" value={f.code || ''} onChange={(e) => setF({ ...f, code: e.target.value.trim() })} /></Field>
       </Modal>
@@ -730,6 +781,13 @@ function TileArt({ item, color }) {
   const img = useImage(item.image)
   if (img) return <div className="photo" style={{ backgroundImage: `url(${img})` }} />
   return <div className="swatch" style={{ background: color, color: inkOn(color) }} aria-hidden="true">{initials(item.name)}</div>
+}
+// phones: below 520 px wide
+function useNarrow() {
+  const q = '(max-width: 520px)'
+  const [n, setN] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(q).matches)
+  useEffect(() => { const mq = window.matchMedia?.(q); if (!mq) return; const f = () => setN(mq.matches); mq.addEventListener?.('change', f); return () => mq.removeEventListener?.('change', f) }, [])
+  return n
 }
 // white letters on dark tiles, dark letters on light ones (yellow, lime…), so they stay readable
 export function inkOn(hex) {
@@ -787,23 +845,23 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
       {canVoid && <button className="btn danger" disabled={!sel.length} onClick={del}><Trash2 size={16} />Delete</button>}
       <button className="btn ghost" onClick={() => setSel(null)}>Cancel</button></>}>
       <div className="row" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
-        <input autoFocus className="input grow" placeholder="Search name, comment, customer, staff" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input" style={{ width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value)}><option value="time">Latest change</option><option value="name">Name</option><option value="amount">Amount</option><option value="employee">Staff</option></select>
+        <input autoFocus className="input grow" aria-label="Search tickets" placeholder="Search name, comment, customer, staff" value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input" aria-label="Sort tickets" style={{ width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value)}><option value="time">Latest change</option><option value="name">Name</option><option value="amount">Amount</option><option value="employee">Staff</option></select>
         {!sel && tickets.length > 0 && <button className="btn" onClick={() => setSel([])}>Select</button>}
       </div>
       {rows.map(({ t, c, cust }) => (
         <div key={t.id} className="list-item" {...rowButton(() => (sel ? t.id !== currentId && toggle(t.id) : onOpen(t)))}>
-          {sel && <input type="checkbox" disabled={t.id === currentId} checked={sel.includes(t.id)} readOnly />}
-          <div style={{ flex: 1 }}><b>{t.name}</b>{t.id === currentId && <span className="badge" style={{ marginLeft: 6 }}>on screen</span>}{cust && <span className="badge gray" style={{ marginLeft: 6 }}>{cust.name}</span>}
+          {sel && <input type="checkbox" aria-label={'Select ' + t.name} disabled={t.id === currentId} checked={sel.includes(t.id)} readOnly />}
+          <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}><b>{t.name}</b>{t.id === currentId && <span className="badge" style={{ marginLeft: 6 }}>on screen</span>}{cust && <span className="badge gray" style={{ marginLeft: 6 }}>{cust.name}</span>}
             {t.comment && <div className="small"><MessageSquare size={11} /> {t.comment}</div>}
-            <div className="small muted">{name(t.employeeId)} · {c.qty} items · {new Date(t.updatedAt || t.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}{t.updatedBy && t.updatedBy !== t.employeeId ? ` · last change ${name(t.updatedBy)}` : ''}</div></div>
-          <b className="tnum">{m(c.total)}</b>
+            <div className="small muted">{name(t.employeeId)} · {c.qty} item{c.qty === 1 ? '' : 's'} · {new Date(t.updatedAt || t.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}{t.updatedBy && t.updatedBy !== t.employeeId ? ` · last change ${name(t.updatedBy)}` : ''}</div></div>
+          <b className="tnum" style={{ flex: 'none' }}>{m(c.total)}</b>
         </div>
       ))}
       {!rows.length && <div className="empty">{tickets.length ? 'No tickets match' : 'No open tickets'}</div>}
       {act === 'assign' && <Modal title="Give the tickets to" onClose={() => setAct(null)}>{staff.map((e) => <div key={e.id} className="list-item" onClick={() => assign(e.id)}><span className="grow">{e.name}</span><span className="muted small">{roleOf(db, e).name}</span></div>)}</Modal>}
       {act === 'merge' && <Modal title={`Merge ${sel.length} tickets`} onClose={() => setAct(null)} footer={<button className="btn primary" onClick={merge}>MERGE</button>}>
-        <Field label="Name of the merged ticket"><input autoFocus className="input" value={mergeName} onChange={(e) => setMergeName(e.target.value)} /></Field>
+        <Field label="Name of the merged ticket"><input autoFocus className="input" maxLength={TICKET_NAME_MAX} value={mergeName} onChange={(e) => setMergeName(e.target.value)} /></Field>
         <div className="muted small">All items go onto one ticket; the ticket history of each is kept.</div>
       </Modal>}
     </Modal>

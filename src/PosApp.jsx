@@ -1,6 +1,8 @@
 // Sini Mart POS — the counter app (sales, receipts, shift, receive stock)
 import { useCallback, useEffect, useState } from 'react'
-import { ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap } from 'lucide-react'
+import { ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X } from 'lucide-react'
+import { askManagerPin, ManagerPinHost, ReasonHost } from './ManagerPin'
+import { LangToggle } from './LangToggle'
 import { uid, buildReceipt, r2 } from './lib'
 import { ToastHost, PrintHost, ConfirmHost, toast, askConfirm } from './ui'
 import { useSharedDb } from './useSharedDb'
@@ -39,6 +41,7 @@ export default function PosApp() {
   const [storeId, setStoreIdRaw] = useState(() => loadDeviceStore('pos'))
   const [clock, setClock] = useState(false)
   const [voucher, setVoucher] = useState(false)
+  const [shopPick, setShopPick] = useState(null)
   const [training, setTrainingRaw] = useState(() => { try { return sessionStorage.getItem(TRAIN) === '1' } catch { return false } })
   const setStoreId = (id) => { setStoreIdRaw(id); saveDeviceStore('pos', id) }
   const isManager = !!user && can(db, user, 'bo.approveStock')
@@ -78,6 +81,7 @@ export default function PosApp() {
     })
     // training: nothing is saved, stock and cash don't change
     if (training) { receipt.no = 'TRAINING'; receipt.training = true; return receipt }
+    if (ticket.returnReason) receipt.returnReason = ticket.returnReason
     let touched = []
     setDb((d) => {
       // receipt number taken from the freshest copy (back office may have issued refunds)
@@ -102,7 +106,7 @@ export default function PosApp() {
       }
       // returns without a receipt are the riskiest refunds: they go in the void log (M11)
       const noRec = lines.filter((l) => l.qty < 0 && !l.returnOf)
-      if (noRec.length) logAudit(d, { type: 'return_no_receipt', storeId, employeeId: user.id, detail: `#${receipt.no}: ` + noRec.map((l) => `${Math.abs(l.qty)} × ${l.name}`).join(', '), amount: r2(noRec.reduce((a, l) => a + l.net, 0)) })
+      if (noRec.length) logAudit(d, { type: 'return_no_receipt', storeId, employeeId: user.id, detail: `#${receipt.no}: ` + noRec.map((l) => `${Math.abs(l.qty)} × ${l.name}`).join(', ') + (ticket.returnReason ? ` — ${ticket.returnReason}` : '') + (ticket.returnApprovedBy && ticket.returnApprovedBy !== user.id ? ` (approved by ${d.employees.find((e) => e.id === ticket.returnApprovedBy)?.name || '?'})` : ''), amount: r2(noRec.reduce((a, l) => a + l.net, 0)) })
       if (ticket.customerId) {
         const c = d.customers.find((x) => x.id === ticket.customerId)
         if (c) { c.points = Math.max(0, c.points - (ticket.pointsRedeemedPts || 0) + pointsEarned); c.visits++; c.spent = r2(c.spent + receipt.total); c.lastVisit = receipt.date }
@@ -152,7 +156,7 @@ export default function PosApp() {
   if (!storeId || !db.stores.some((x) => x.id === storeId)) return <><StorePicker db={db} stores={db.stores} onPick={setStoreId}
     footer={!cloud.cfg?.orgId && <button className="btn ghost block" onClick={() => setCloudOpen(true)}>Connect this device to Sini Mart cloud first</button>} />{cloudModal}<ToastHost /><ConfirmHost /></>
   if (clock) return <><ClockInOut db={db} setDb={setDb} storeId={storeId} onDone={() => setClock(false)} /><ToastHost /></>
-  if (!user) return <><Login db={db} setDb={setDb} appName={'POS' + (storeId ? ' · ' + storeName(db, storeId) : '')} allow={(u) => roleOf(db, u).pos} denyMsg="This role can't use the POS"
+  if (!user) return <><Login db={db} setDb={setDb} top={<div style={{ display: 'flex', justifyContent: 'center', margin: '4px 0 8px' }}><LangToggle compact /></div>} appName={'POS' + (storeId ? ' · ' + storeName(db, storeId) : '')} allow={(u) => roleOf(db, u).pos} denyMsg="This role can't use the POS"
     onLogin={(u) => { setUser(u); setView('pos') }}
     footer={<>
       {!cloud.cfg?.orgId && <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setCloudOpen(true)}>Connect to cloud</button>}
@@ -182,7 +186,7 @@ export default function PosApp() {
           <main className="bo-main">
             {view === 'receipts' && <Receipts {...props} onExchange={startExchange} training={training} />}
             {view === 'pricecheck' && <PriceCheck db={db} storeId={storeId} user={user} />}
-            {view === 'shift' && <Shifts {...props} />}
+            {view === 'shift' && <Shifts {...props} training={training} />}
             {view === 'receive' && <ReceiveStock {...props} />}
             {view === 'labels' && <LabelsPage {...props} />}
             {view === 'voids' && <AuditLog {...props} />}
@@ -195,29 +199,68 @@ export default function PosApp() {
           <aside className="drawer">
             <div className="drawer-head">
               <img src={mascot} alt="" />
-              <div className="grow"><b>{storeName(db, storeId)}</b><span className="small">{user.name} · {roleOf(db, user).name}</span></div>
+              <div className="grow clip"><b className="clip">{storeName(db, storeId)}</b><span className="small clip">{user.name} · {roleOf(db, user).name}</span></div>
               <SyncDot cloud={cloud} />
             </div>
+            <div className="drawer-lang"><LangToggle compact /></div>
             <nav>
               {nav.map(([k, label, Ic]) => (
                 <button key={k} className={view === k ? 'active' : ''} onClick={() => { setView(k); setDrawer(false) }}><Ic size={22} />{label}{k === 'receive' && pending > 0 && isManager && <span className="nav-count">{pending}</span>}</button>
               ))}
-              <hr />
-              {can(db, user, 'pos.vouchers') && <button onClick={() => { setDrawer(false); setVoucher(true) }}><Gift size={22} />Sell gift voucher</button>}
-              {(training || can(db, user, 'pos.training')) && <button onClick={async () => { setDrawer(false); if (training || await askConfirm('Turn on training mode? Sales are not saved, stock does not change and the drawer does not open. Use it to teach new cashiers.')) setTraining(!training) }}><GraduationCap size={22} />{training ? 'Turn training mode off' : 'Training mode'}</button>}
-              {myStores.length > 1 && <button onClick={() => { setDrawer(false); setUser(null); setStoreIdRaw(null) }}><Store size={22} />Change shop</button>}
-              {canBackOffice(db, user) && <a className="navlink" href="./backoffice.html" target="_blank" rel="noopener"><button tabIndex={-1}><ExternalLink size={22} />Open Back Office</button></a>}
-              {!cloud.cfg?.orgId && roleOf(db, user).fixed && <button onClick={() => { setDrawer(false); setCloudOpen(true) }}><Store size={22} />Connect to cloud</button>}
               <button onClick={() => { setDrawer(false); setUser(null) }}><Lock size={22} />Lock / switch user</button>
+              {can(db, user, 'pos.vouchers') && <button onClick={() => { setDrawer(false); setVoucher(true) }}><Gift size={22} />Sell gift voucher</button>}
+              {canBackOffice(db, user) && <a className="navlink" href="./backoffice.html" target="_blank" rel="noopener"><button tabIndex={-1}><ExternalLink size={22} />Open Back Office</button></a>}
+              <hr />
+              <div className="nav-group"><ShieldCheck size={14} />Manager (PIN needed)</div>
+              <button onClick={async () => {
+                setDrawer(false)
+                if (training) { setTraining(false); return }
+                const ok = await askManagerPin({ db, title: 'Training mode', why: 'Sales are not saved, stock does not change and the drawer does not open. Use it to teach new cashiers.', need: (e) => can(db, e, 'pos.training') })
+                if (ok) setTraining(true)
+              }}><GraduationCap size={22} />{training ? 'Turn training mode off' : 'Training mode'}</button>
+              {db.stores.length > 1 && <button onClick={async () => {
+                setDrawer(false)
+                const by = await askManagerPin({ db, title: 'Change shop', why: `This till belongs to ${storeName(db, storeId)}. Changing it moves the till to another shop.` })
+                if (by) setShopPick({ by })
+              }}><Store size={22} />Change shop</button>}
+              {!cloud.cfg?.orgId && <button onClick={async () => { setDrawer(false); const by = await askManagerPin({ db, title: 'Connect to cloud', need: (e) => roleOf(db, e).fixed, why: 'Owner only.' }); if (by) setCloudOpen(true) }}><Cloud size={22} />Connect to cloud</button>}
             </nav>
             <div className="muted small" style={{ padding: 16 }}>Sini Mart POS · {cloud.cfg?.orgId ? 'synced with the cloud' : 'data saved on this device'}</div>
           </aside>
         </>
       )}
+      {shopPick && <ChangeShop db={db} storeId={storeId} by={shopPick.by} onCancel={() => setShopPick(null)} onPick={(to) => {
+        const from = storeId
+        setDb((d) => { logAudit(d, { type: 'change_shop', storeId: from, employeeId: shopPick.by.id, detail: `${storeName(d, from)} → ${storeName(d, to)} (approved by ${shopPick.by.name})`, amount: 0 }); return d })
+        notify(db, 'pinFail', `🏪 A till was moved from ${storeName(db, from)} to ${storeName(db, to)} by ${shopPick.by.name}`)
+        setShopPick(null); setUser(null); setStoreId(to)
+      }} />}
       {voucher && <SellVoucher db={db} setDb={setDb} user={user} storeId={storeId} training={training} onClose={() => setVoucher(false)} />}
       {cloudModal}
-      <ToastHost /><PrintHost /><ConfirmHost />
+      <ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost />
     </div>
     </StoreCtx.Provider>
+  )
+}
+
+// Moving a till to another shop: manager PIN first (asked before this opens), current shop shown,
+// Cancel, and blocked while this shop still has an open shift, parked tickets or a ticket in progress.
+function ChangeShop({ db, storeId, by, onPick, onCancel }) {
+  const shift = db.shifts.find((x) => !x.closedAt && x.storeId === storeId)
+  const parked = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
+  const draft = loadDraft(storeId)
+  const blockers = [
+    shift && `The shift at ${storeName(db, storeId)} is still open — close it first (Shift → Close shift).`,
+    parked.length > 0 && `${parked.length} parked ticket${parked.length === 1 ? '' : 's'} at ${storeName(db, storeId)} — finish or delete ${parked.length === 1 ? 'it' : 'them'} first.`,
+    draft?.lines?.length > 0 && `The ticket on the sales screen has ${draft.lines.length} item${draft.lines.length === 1 ? '' : 's'} — charge, save or clear it first.`,
+  ].filter(Boolean)
+  return (
+    <Modal title="Change shop" onClose={onCancel} footer={<button className="btn" onClick={onCancel}><X size={16} />Cancel</button>}>
+      <div className="small" style={{ marginBottom: 10 }}>This till is now at <b>{storeName(db, storeId)}</b>. Approved by {by.name}.</div>
+      {blockers.length > 0 && <div className="rv-warn red" style={{ alignItems: 'flex-start' }}><div>{blockers.map((b) => <div key={b}>• {b}</div>)}</div></div>}
+      <div className="shop-pick">{db.stores.map((st) => st.id === storeId
+        ? <button key={st.id} className="btn cur" disabled><Store size={18} />{st.name} <span className="badge">current</span></button>
+        : <button key={st.id} className="btn" disabled={blockers.length > 0} onClick={() => onPick(st.id)}><Store size={18} />Move this till to {st.name}</button>)}</div>
+    </Modal>
   )
 }

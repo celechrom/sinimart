@@ -4,15 +4,29 @@ import { X } from 'lucide-react'
 import { money, fmtDT } from './lib'
 import mascot from './assets/mascot.png'
 import { tr } from './i18n'
+import { clip } from './valid'
 
-export function Modal({ title, onClose, children, footer, wide, headExtra }) {
+// Escape closes only the top dialog (one press = one dialog, D10).
+// onEnter: Enter in a text/number field saves the dialog, like the SAVE button.
+const modalStack = []
+export function Modal({ title, onClose, children, footer, wide, headExtra, onEnter }) {
+  const me = useRef({})
+  const closeRef = useRef(onClose); closeRef.current = onClose
   useEffect(() => {
-    const k = (e) => e.key === 'Escape' && onClose?.()
+    const mine = me.current
+    modalStack.push(mine)
+    const k = (e) => { if (e.key === 'Escape' && modalStack[modalStack.length - 1] === mine) { e.stopPropagation(); closeRef.current?.() } }
     window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
+    return () => { window.removeEventListener('keydown', k); const i = modalStack.indexOf(mine); if (i >= 0) modalStack.splice(i, 1) }
+  }, [])
+  const enter = (e) => {
+    if (!onEnter || e.key !== 'Enter' || e.defaultPrevented || e.nativeEvent.isComposing) return
+    const t = e.target
+    if (t.tagName !== 'INPUT' || ['checkbox', 'radio', 'button', 'submit'].includes(t.type)) return
+    e.preventDefault(); onEnter()
+  }
   return (
-    <div className="modal-wrap" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div className="modal-wrap" onKeyDown={enter} onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className={'modal' + (wide ? ' wide' : '')}>
         <div className="modal-head">
           <h3>{title}</h3>
@@ -30,14 +44,16 @@ export function Modal({ title, onClose, children, footer, wide, headExtra }) {
 export const rowButton = (fn) => ({ role: 'button', tabIndex: 0, onClick: fn, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } } })
 
 // The label is linked to the field when there is one input / select / textarea (screen readers, tap on label)
-export function Field({ label, children }) {
+// error: a message shown under the field (stays until fixed); hint: grey help text
+export function Field({ label, children, error, hint }) {
   const auto = useId()
   const kids = Children.toArray(children)
   const i = kids.findIndex((c) => isValidElement(c) && ['input', 'select', 'textarea'].includes(c.type))
   const one = i >= 0 && kids.filter((c) => isValidElement(c) && ['input', 'select', 'textarea'].includes(c.type)).length === 1
   const id = one ? kids[i].props.id || auto : null
-  if (one && !kids[i].props.id) kids[i] = cloneElement(kids[i], { id })
-  return <div className="field"><label htmlFor={id || undefined}>{label}</label>{kids}</div>
+  const msgId = id ? id + '-msg' : undefined
+  if (one) kids[i] = cloneElement(kids[i], { id, ...(error ? { 'aria-invalid': true, 'aria-describedby': msgId } : {}) })
+  return <div className={'field' + (error ? ' has-err' : '')}><label htmlFor={id || undefined}>{label}</label>{kids}{error ? <div className="field-err" id={msgId} role="alert">{error}</div> : hint ? <div className="small muted" id={msgId}>{hint}</div> : null}</div>
 }
 
 export function Switch({ checked, onChange }) {
@@ -59,12 +75,17 @@ export function SwitchRow({ label, hint, checked, onChange }) {
 }
 
 let toastSetter = null
-export function toast(msg) { toastSetter?.(msg) }
+// problems stay on screen until closed (D4); everything else fades after a few seconds
+const PROBLEM = /not found|can't|cannot|couldn't|could not|failed|not saved|first\b|refused|invalid|too many|is only|no internet|wrong|expired|not enough|missing|blocked|error|isn't|is not|limit/i
+export function toast(msg, opts = {}) { toastSetter?.({ msg, sticky: opts.error ?? (typeof msg === 'string' && PROBLEM.test(msg)), at: Date.now() }) }
 export function ToastHost() {
-  const [msg, setMsg] = useState(null)
-  useEffect(() => { toastSetter = setMsg; return () => { toastSetter = null } }, [])
-  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), 2400); return () => clearTimeout(t) }, [msg])
-  return msg ? <div className="toast" role="status" aria-live="polite">{msg}</div> : null
+  const [t, setT] = useState(null)
+  useEffect(() => { toastSetter = setT; return () => { toastSetter = null } }, [])
+  useEffect(() => { if (!t) return; const x = setTimeout(() => setT(null), t.sticky ? 12000 : 2600); return () => clearTimeout(x) }, [t])
+  if (!t) return null
+  return t.sticky
+    ? <div className="toast problem" role="alert">{t.msg}<button type="button" className="toast-x" aria-label="Close message" onClick={() => setT(null)}><X size={16} /></button></div>
+    : <div className="toast" role="status" aria-live="polite">{t.msg}</div>
 }
 
 export function ReceiptPaper({ receipt, db }) {
@@ -89,9 +110,9 @@ export function ReceiptPaper({ receipt, db }) {
       {refund && receipt.refundOfNo && <div className="c">{t('Refund of receipt')} #{receipt.refundOfNo}</div>}
       {receipt.exchange && <div className="c" style={{ fontWeight: 700 }}>*** {t('EXCHANGE')} ***</div>}
       <div className="r"><span>{t('Receipt')} #{receipt.no}</span><span>{fmtDT(receipt.date)}</span></div>
-      <div>{t('Cashier')}: {emp?.name || '-'}</div>
-      {receipt.ticketName && <div>{t('Ticket')}: {receipt.ticketName}</div>}
-      {cust && s.receiptShowCustomer !== false && <div>{t('Customer')}: {cust.name}{cust.phone ? ` (${cust.phone})` : ''}</div>}
+      <div>{t('Cashier')}: {clip(emp?.name || '-', 24)}</div>
+      {receipt.ticketName && <div>{t('Ticket')}: {clip(receipt.ticketName, 24)}</div>}
+      {cust && s.receiptShowCustomer !== false && <div>{t('Customer')}: {clip(cust.name, 24)}{cust.phone ? ` (${cust.phone})` : ''}</div>}
       {receipt.priceLevel && <div>{t('Price level')}: {receipt.priceLevel}</div>}
       <hr />
       {receipt.lines.map((l, i) => (
@@ -115,6 +136,14 @@ export function ReceiptPaper({ receipt, db }) {
       {receipt.payments.map((p, i) => <div className="r" key={i}><span>{p.type}{p.voucherCode ? ' ' + p.voucherCode : ''}</span><span>{m(p.tendered > p.amount && receipt.change > 0 ? p.tendered : p.amount)}</span></div>)}
       {receipt.change > 0 && <div className="r"><span>{t('Change')}</span><span>{m(receipt.change)}</span></div>}
       {receipt.creditBalance != null && <div className="r"><span>{receipt.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed')}</span><span>{m(Math.abs(receipt.creditBalance))}</span></div>}
+      {cust && (receipt.pointsReversed > 0 || receipt.pointsRestored > 0) && (
+        <>
+          <hr />
+          {receipt.pointsReversed > 0 && <div className="r"><span>{t('Points taken back')}</span><span>-{receipt.pointsReversed}</span></div>}
+          {receipt.pointsRestored > 0 && <div className="r"><span>{t('Points returned')}</span><span>+{receipt.pointsRestored}</span></div>}
+          <div className="r"><span>{t('Points balance')}</span><span>{cust.points}</span></div>
+        </>
+      )}
       {cust && (receipt.pointsEarned > 0 || receipt.pointsRedeemed > 0) && (
         <>
           <hr />

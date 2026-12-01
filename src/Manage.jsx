@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMore } from './more'
 import { matchOrder } from './sorted'
 import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste, Sparkles } from 'lucide-react'
-import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, emailOk } from './lib'
+import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, phoneMsg, emailOk } from './lib'
 import { Modal, Field, SwitchRow, toast, initials, askConfirm } from './ui'
 import { stockOf, setStock, addStock, priceOf, storeName, nameCase, can, ALL } from './model'
 import { useStore } from './store'
 import { useImage, putImage, deleteImage, photoToDataUrl } from './images'
-import { recordPrice, queueTag, fmtQty, lowLevel, addBatch, findCode, baseUnit } from './retail'
+import { recordPrice, queueTag, fmtQty, lowLevel, addBatch, findCode, baseUnit, isCash } from './retail'
+import { NAME_MAX, ITEM_NAME_MAX, uniqueName, sameName } from './valid'
 import { codesOf, parseCodes, bundleCost, levelsOf } from './extras'
 import { CloudSync } from './Cloud'
 import { hashPin, hasPin, pinInUse, WEAK_PINS } from './pins'
@@ -142,8 +143,8 @@ export function Items({ db, setDb, user, cloud }) {
   const [busy, setBusy] = useState(null)
   const later = (label, fn) => { setBusy(label); requestAnimationFrame(() => setTimeout(() => { try { fn() } finally { setBusy(null) } }, 30)) }
   const packsOf = (groups, answers) => Object.fromEntries(groups.map((g) => [g, packFactors(g, answers[g.handle])]).filter(([g, f]) => f && answers[g.handle]?.on !== false).map(([g, f]) => [g.handle, { base: answers[g.handle].base, factors: f }]))
-  const runImport = ({ rows, target, groups, answers }) => {
-    const res = importItemRows(db, setDb, rows, target, packsOf(groups, answers))
+  const runImport = ({ rows, target, groups, answers, stockMode }) => {
+    const res = importItemRows(db, setDb, rows, target, packsOf(groups, answers), { stockMode })
     if (res.error) return toast(res.error)
     toast(`Import done: ${res.added} added, ${res.updated} updated${res.problems.length ? `, ${res.problems.length} skipped` : ''}${res.warnings.length ? `, ${res.warnings.length} changed (see the check)` : ''}`)
   }
@@ -152,9 +153,9 @@ export function Items({ db, setDb, user, cloud }) {
     const target = storeId === ALL ? db.stores[0].id : storeId
     const groups = packGroups(db, rows)
     const answers = Object.fromEntries(groups.map((g) => [g.handle, { ...g.answers, on: true }]))
-    const res = previewItemImport(db, rows, target, packsOf(groups, answers))
+    const res = previewItemImport(db, rows, target, packsOf(groups, answers), { stockMode: 'replace' })
     if (res.error) return toast(res.error)
-    setPreview({ rows, target, res, groups, answers })
+    setPreview({ rows, target, res, groups, answers, stockMode: 'replace' })
   }
   const [paste, setPaste] = useState(null)
   const newItem = () => ({ id: null, name: '', categoryId: db.categories[0]?.id || null, description: '', price: '', cost: '', sku: '', barcode: '', trackStock: true, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, stockBy: {}, priceBy: {}, image: null })
@@ -265,12 +266,23 @@ export function Items({ db, setDb, user, cloud }) {
         return <Modal wide title="Check the import" onClose={() => setPreview(null)} footer={<><div className="grow small muted">{res.problems.length ? `${res.problems.length} row${res.problems.length > 1 ? 's are' : ' is'} skipped — fix them and import again later.` : 'No problems found.'}</div>
           <button className="btn primary" disabled={!(res.added + res.updated)} onClick={() => { const p = preview; setPreview(null); later(`Importing ${res.added + res.updated} items…`, () => runImport(p)) }}>IMPORT {res.added + res.updated} ITEM{res.added + res.updated === 1 ? '' : 'S'}</button></>}>
           <div className="kpis-row"><b>{res.added}</b> new · <b>{res.updated}</b> updated · <b>{res.problems.length}</b> skipped · {res.rows} rows{res.merged ? <> · <b>{res.merged}</b> with pack sizes</> : ''}</div>
-          {hasStock && <Field label="Stock in the file goes to">{storeId === ALL ? <select className="input" value={preview.target} onChange={(e) => setPreview({ ...preview, target: e.target.value, res: previewItemImport(db, preview.rows, e.target.value, packsOf(preview.groups, preview.answers)) })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select> : <b>{storeName(db, preview.target)}</b>}<span className="small muted">Columns named "Stock: shop name" go to that shop.</span></Field>}
+          {hasStock && <Field label="Stock in the file goes to">{storeId === ALL ? <select className="input" value={preview.target} onChange={(e) => setPreview({ ...preview, target: e.target.value, res: previewItemImport(db, preview.rows, e.target.value, packsOf(preview.groups, preview.answers), { stockMode: preview.stockMode }) })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select> : <b>{storeName(db, preview.target)}</b>}<span className="small muted">Columns named "Stock: shop name" go to that shop.</span></Field>}
           {preview.groups.length > 0 && <PackSizes db={db} preview={preview} onChange={(answers) => {
             setPreview((p) => ({ ...p, answers }))
             clearTimeout(recheck.current)
-            recheck.current = setTimeout(() => setPreview((p) => (p ? { ...p, res: previewItemImport(db, p.rows, p.target, packsOf(p.groups, p.answers)) } : p)), 700)
+            recheck.current = setTimeout(() => setPreview((p) => (p ? { ...p, res: previewItemImport(db, p.rows, p.target, packsOf(p.groups, p.answers), { stockMode: p.stockMode }) } : p)), 700)
           }} />}
+          {res.changes?.some((c) => c.stock.length) && <Field label="Items you already have — stock in the file">
+            <div className="seg" style={{ flexWrap: 'wrap' }}>{[['replace', 'Replace (file is a stock count)'], ['add', 'Add (file is a delivery)'], ['keep', "Don't change their stock"]].map(([k, l]) => <button key={k} type="button" className={preview.stockMode === k ? 'on' : ''} onClick={() => setPreview({ ...preview, stockMode: k, res: previewItemImport(db, preview.rows, preview.target, packsOf(preview.groups, preview.answers), { stockMode: k }) })}>{l}</button>)}</div>
+          </Field>}
+          {res.changes?.length > 0 && <div className="pay-card"><b>{res.changes.length} existing item{res.changes.length === 1 ? '' : 's'} will change</b>
+            <div className="tbl-wrap" style={{ maxHeight: 280, marginTop: 6 }}><table className="tbl small"><thead><tr><th>Item</th><th className="num">Price</th><th className="num">Stock</th></tr></thead><tbody>
+              {res.changes.slice(0, 300).map((c) => <tr key={c.id}><td className="clip-cell">{c.name}{c.oldName ? <div className="muted">was {c.oldName}</div> : null}</td>
+                <td className="num">{c.oldPrice !== c.newPrice ? <><s className="muted">{c.oldPrice == null ? 'open' : money(c.oldPrice, s)}</s> → <b>{c.newPrice == null ? 'open' : money(c.newPrice, s)}</b></> : <span className="muted">same</span>}</td>
+                <td className="num">{c.stock.length ? c.stock.map((x) => <div key={x.shop} style={{ color: x.new < x.old ? 'var(--danger)' : undefined }}>{db.stores.length > 1 ? storeName(db, x.shop) + ': ' : ''}{x.old} → <b>{x.new}</b></div>) : <span className="muted">same</span>}</td></tr>)}
+            </tbody></table></div>
+            {res.changes.length > 300 && <div className="small muted">…and {res.changes.length - 300} more</div>}
+          </div>}
           {res.problems.length > 0 && <div className="pay-card"><b>Skipped rows</b><ul className="small" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{res.problems.slice(0, 100).map((p, i) => <li key={i}>Row {p.row}: {p.msg}</li>)}</ul></div>}
           {res.warnings.length > 0 && <div className="pay-card"><b>Imported with a change</b><ul className="small" style={{ margin: '6px 0 0', paddingLeft: 18 }}>{warningGroups(res.warnings).map((g) => <li key={g.kind}><b>{g.list.length}</b> item{g.list.length > 1 ? 's' : ''} with {g.text} — e.g. {g.list.slice(0, 3).map((w) => `${w.name} (${w.detail})`).join('; ')}</li>)}</ul></div>}
         </Modal>
@@ -283,7 +295,7 @@ export function Items({ db, setDb, user, cloud }) {
 
 // ---------- Item editor: per-shop stock & price, variants, photo ----------
 const comb = (opts) => opts.filter((o) => o.name.trim() && o.values.length).reduce((acc, o) => acc.flatMap((a) => o.values.map((v) => [...a, v])), [[]]).filter((x) => x.length)
-export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true, allowVariants = true }) {
+export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true, allowVariants = true, stockNote = '' }) {
   const [id] = useState(() => item.id || uid('i_'))
   const [f, setF] = useState(() => ({ ...item, id, stockBy: { ...(item.stockBy || {}) }, priceBy: { ...(item.priceBy || {}) }, lowBy: { ...(item.lowBy || {}) }, levelPrices: { ...(item.levelPrices || {}) }, units: (item.units || []).map((u) => ({ ...u })), unitName: item.unitName || 'PCS', barcodesText: (item.barcodes || []).join(', '), bundle: (item.bundle || []).map((c) => ({ ...c })) }))
   const [bq, setBq] = useState('')
@@ -307,17 +319,27 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
   const setOpt = (k, patch) => { const o = opts.map((x, j) => (j === k ? { ...x, ...patch } : x)); setOpts(o); syncVariants(o) }
   const pickPhoto = async (file) => { try { const url = await photoToDataUrl(file); const key = 'img_' + id + '_' + Date.now().toString(36); await putImage(key, url); setF({ ...f, image: key }) } catch { toast('Could not read that photo') } }
   const neg = (v) => v !== '' && v != null && Number(v) < 0
-  const priceErr = [f.price, f.cost, ...Object.values(f.priceBy || {}), ...Object.values(f.levelPrices || {}), ...(f.units || []).flatMap((u) => [u.price, u.cost]), ...(vOn ? vars.flatMap((v) => [v.price, v.cost]) : [])].some(neg) ? 'Prices and costs can\'t be negative' : Number(f.price) > 99999.99 ? 'Price is too high' : ''
-  const valid = f.name.trim() && (!vOn || vars.length) && !priceErr
+  // each problem is shown beside the field it belongs to (N13)
+  const bad = (v) => v !== '' && v != null && (isNaN(Number(v)) || Number(v) < 0)
+  const errs = {
+    price: bad(f.price) ? "Price can't be negative" : Number(f.price) > 99999.99 ? 'The most is 99,999.99' : '',
+    cost: bad(f.cost) ? "Cost can't be negative" : '',
+    shopPrice: Object.fromEntries(db.stores.map((x) => [x.id, bad(f.priceBy?.[x.id]) ? "Can't be negative" : Number(f.priceBy?.[x.id]) > 99999.99 ? 'Too high' : ''])),
+    shopStock: Object.fromEntries(db.stores.map((x) => { const v = f.stockBy?.[x.id]; return [x.id, v === '' || v == null ? '' : isNaN(Number(v)) ? 'Not a number' : f.soldBy !== 'weight' && !Number.isInteger(Number(v)) ? 'Whole number (sold by the piece)' : ''] })),
+    other: [...Object.values(f.levelPrices || {}), ...(f.units || []).flatMap((u) => [u.price, u.cost]), ...(vOn ? vars.flatMap((v) => [v.price, v.cost]) : [])].some(neg) ? 'Pack, variant and price-level prices can\'t be negative' : '',
+  }
+  const priceErr = errs.price || errs.cost || Object.values(errs.shopPrice).find(Boolean) || Object.values(errs.shopStock).find(Boolean) || errs.other
+  const itemWhy = !f.name.trim() ? 'Type the item name' : vOn && !vars.length ? 'Add at least one variant value' : priceErr ? 'Fix the field marked in red' + (errs.other ? ': ' + errs.other : '') : ''
+  const valid = !itemWhy
   return (
     <Modal wide title={item.id ? 'Edit item' : 'Create item'} onClose={onClose} footer={<>
       {item.id && onDelete && <button className="btn danger" onClick={onDelete}><Trash2 size={16} />Delete</button>}
-      <div style={{ flex: 1 }} /><button className="btn" onClick={onClose}>Cancel</button>
+      <div style={{ flex: 1 }} />{itemWhy && <span className="why">{itemWhy}</span>}<button className="btn" onClick={onClose}>Cancel</button>
       <button className="btn primary" disabled={!valid} onClick={() => { const { barcodesText, isBundle: _b, ...rest } = f; const bundle = bundleOn ? f.bundle.filter((c) => c.itemId && Number(c.qty) > 0).map((c) => ({ itemId: c.itemId, qty: Number(c.qty) })) : []; onSave({ ...rest, name: nameCase(db, f.name.trim()), options: vOn ? opts : [], barcodes: parseCodes(barcodesText).filter((c) => c !== f.barcode), bundle, ...(bundle.length ? { trackStock: false, cost: bundleCost(db, { bundle }) } : {}) }, vOn ? vars.map((v) => ({ ...v, variantName: nameCase(db, v.variantName) })) : null) }}>SAVE</button></>}>
       <div className="row" style={{ alignItems: 'flex-start', gap: 18 }}>
         <div style={{ flex: 1 }}>
           <div className="grid2">
-            <Field label="Name"><input autoFocus className="input caps" value={f.name} onChange={(e) => setF({ ...f, name: nameCase(db, e.target.value) })} /></Field>
+            <Field label="Name"><input autoFocus className="input caps" maxLength={ITEM_NAME_MAX} value={f.name} onChange={(e) => setF({ ...f, name: nameCase(db, e.target.value) })} /></Field>
             <Field label="Category"><select className="input" value={f.categoryId || ''} onChange={set('categoryId')}><option value="">No category</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
           </div>
           <Field label="Description (optional)"><input className="input" value={f.description || ''} onChange={set('description')} /></Field>
@@ -339,8 +361,8 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
 
       {!vOn ? <>
         <div className="grid2" style={{ marginTop: 14 }}>
-          <Field label={`Price (${db.settings.currency}) — empty = ask at sale`}><input className="input" type="number" step="0.01" min="0" value={f.price ?? ''} onChange={set('price')} placeholder="Variable" />{priceErr && <span className="small" style={{ color: 'var(--danger)' }}>{priceErr}</span>}</Field>
-          {showCost && <Field label="Cost"><input className="input" type="number" step="0.01" value={f.cost} onChange={set('cost')} /></Field>}
+          <Field label={`Price (${db.settings.currency}) — empty = ask at sale`}><input className="input" type="number" step="0.01" min="0" value={f.price ?? ''} onChange={set('price')} placeholder="Variable" />{errs.price && <span className="field-err">{errs.price}</span>}</Field>
+          {showCost && <Field label="Cost" error={errs.cost}><input className="input" type="number" step="0.01" value={f.cost} onChange={set('cost')} /></Field>}
           <Field label="SKU"><input className="input" value={f.sku} onChange={set('sku')} /></Field>
           <Field label="Barcode"><div className="row"><input className="input grow" value={f.barcode} onChange={set('barcode')} /><button className="btn sm" onClick={() => setF({ ...f, barcode: genBarcode() })}>Generate</button></div></Field>
           <Field label="Other barcodes (same product, other packaging) — separate with commas"><input className="input" value={f.barcodesText} onChange={set('barcodesText')} placeholder="e.g. 9556001000011, 9300601000011" /></Field>
@@ -367,8 +389,8 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
         <Field label="Per shop">
           <table className="tbl"><thead><tr><th>Shop</th>{f.trackStock && <th className="num">In stock ({f.unitName})</th>}<th className="num">Price at this shop</th>{f.trackStock && <th className="num">Low stock alert</th>}</tr></thead>
             <tbody>{db.stores.map((x) => <tr key={x.id}><td>{x.name}</td>
-              {f.trackStock && <td className="num"><input className="input rv-n" type="number" step="any" value={f.stockBy[x.id] ?? 0} onChange={(e) => setF({ ...f, stockBy: { ...f.stockBy, [x.id]: e.target.value } })} /></td>}
-              <td className="num"><input className="input rv-n" style={{ width: 110 }} type="number" step="0.01" placeholder={f.price === '' || f.price == null ? 'Variable' : String(f.price)} value={f.priceBy[x.id] ?? ''} onChange={(e) => setF({ ...f, priceBy: { ...f.priceBy, [x.id]: e.target.value } })} /></td>
+              {f.trackStock && <td className="num">{stockNote ? <span className="muted small">{stockNote}</span> : <><input className="input rv-n" type="number" step="any" aria-label={'In stock at ' + x.name} aria-invalid={!!errs.shopStock[x.id]} value={f.stockBy[x.id] ?? 0} onChange={(e) => setF({ ...f, stockBy: { ...f.stockBy, [x.id]: e.target.value } })} />{errs.shopStock[x.id] && <div className="field-err">{errs.shopStock[x.id]}</div>}</>}</td>}
+              <td className="num"><input className="input rv-n" style={{ width: 110 }} type="number" step="0.01" aria-label={'Price at ' + x.name} aria-invalid={!!errs.shopPrice[x.id]} placeholder={f.price === '' || f.price == null ? 'Variable' : String(f.price)} value={f.priceBy[x.id] ?? ''} onChange={(e) => setF({ ...f, priceBy: { ...f.priceBy, [x.id]: e.target.value } })} />{errs.shopPrice[x.id] && <div className="field-err">{errs.shopPrice[x.id]}</div>}</td>
               {f.trackStock && <td className="num"><input className="input rv-n" type="number" step="any" placeholder={String(f.lowStock)} value={f.lowBy[x.id] ?? ''} onChange={(e) => setF({ ...f, lowBy: { ...f.lowBy, [x.id]: e.target.value } })} /></td>}</tr>)}</tbody></table>
           <div className="muted small">Leave a shop's price or alert empty to use the normal one.</div>
         </Field>
@@ -431,16 +453,18 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
 
 export function Categories({ db, setDb }) {
   const [edit, setEdit] = useState(null)
+  const catWhy = !edit ? '' : !edit.name.trim() ? 'Type a name' : db.categories.some((c) => c.id !== edit.id && sameName(c.name, edit.name)) ? 'There is already a category with this name' : ''
   return (
     <>
       <Toolbar><button className="btn primary" onClick={() => setEdit({ id: null, name: '', color: TILE_COLORS[0] })}><Plus size={16} />ADD CATEGORY</button></Toolbar>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Category</th><th className="num">Items</th></tr></thead>
         <tbody>{db.categories.map((c) => <tr key={c.id} className="click" onClick={() => setEdit(c)}><td><div className="row" style={{ gap: 10 }}><span className="dot" style={{ background: c.color, width: 18, height: 18 }} />{c.name}</div></td><td className="num">{db.items.filter((i) => i.categoryId === c.id).length}</td></tr>)}</tbody></table></div>
-      {edit && <Modal title={edit.id ? 'Edit category' : 'Create category'} onClose={() => setEdit(null)} footer={<>
-        {edit.id && <button className="btn danger" onClick={() => { setDb((d) => { d.categories = d.categories.filter((c) => c.id !== edit.id); d.items.forEach((i) => { if (i.categoryId === edit.id) i.categoryId = null }); return d }); setEdit(null) }}><Trash2 size={16} />Delete</button>}
+      {edit && <Modal title={edit.id ? 'Edit category' : 'Create category'} onEnter={() => !catWhy && document.querySelector('.modal-foot .btn.primary')?.click()} onClose={() => setEdit(null)} footer={<>
+        {edit.id && <button className="btn danger" onClick={async () => { const n = db.items.filter((i) => i.categoryId === edit.id).length; if (!(await askConfirm(`Delete the category ${edit.name}?${n ? ` Its ${n} item${n === 1 ? '' : 's'} will have no category.` : ''}`, { ok: 'Delete' }))) return; setDb((d) => { d.categories = d.categories.filter((c) => c.id !== edit.id); d.items.forEach((i) => { if (i.categoryId === edit.id) i.categoryId = null }); return d }); setEdit(null) }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />
-        <button className="btn primary" disabled={!edit.name.trim()} onClick={() => { setDb((d) => { if (edit.id) Object.assign(d.categories.find((c) => c.id === edit.id), edit); else d.categories.push({ ...edit, id: uid('c_') }); return d }); setEdit(null) }}>SAVE</button></>}>
-        <Field label="Name"><input autoFocus className="input caps" value={edit.name} onChange={(e) => setEdit({ ...edit, name: nameCase(db, e.target.value) })} /></Field>
+        {catWhy && <span className="why">{catWhy}</span>}
+        <button className="btn primary" disabled={!!catWhy} onClick={() => { const v = { ...edit, name: edit.name.trim() }; setDb((d) => { if (v.id) Object.assign(d.categories.find((c) => c.id === v.id), v); else d.categories.push({ ...v, id: uid('c_') }); return d }); setEdit(null) }}>SAVE</button></>}>
+        <Field label="Name" error={edit.name && catWhy}><input autoFocus className="input caps" maxLength={NAME_MAX} value={edit.name} onChange={(e) => setEdit({ ...edit, name: nameCase(db, e.target.value) })} /></Field>
         <Field label="Colour"><ColorPick value={edit.color} onChange={(c) => setEdit({ ...edit, color: c })} /></Field>
         <SwitchRow label="Age check (18+) for every item in this category" hint="e.g. CIGARETTES — the cashier confirms the customer is 18 or older" checked={!!edit.ageCheck} onChange={(v) => setEdit({ ...edit, ageCheck: v })} />
       </Modal>}
@@ -452,17 +476,19 @@ export function Categories({ db, setDb }) {
 export function Discounts({ db, setDb }) {
   const [edit, setEdit] = useState(null)
   const s = db.settings
+  const discWhy = !edit ? '' : !edit.name.trim() ? 'Type a name' : db.discounts.some((x) => x.id !== edit.id && sameName(x.name, edit.name)) ? 'There is already a discount with this name — staff could pick the wrong one' : edit.value === '' ? 'Type the value' : !(Number(edit.value) > 0) ? 'Enter a value above 0' : edit.type === 'percent' && Number(edit.value) > 100 ? 'A percentage discount can be at most 100%' : ''
   return (
     <>
       <Toolbar><button className="btn primary" onClick={() => setEdit({ id: null, name: '', type: 'percent', value: '' })}><Plus size={16} />ADD DISCOUNT</button></Toolbar>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Name</th><th className="num">Value</th></tr></thead>
         <tbody>{db.discounts.map((d) => <tr key={d.id} className="click" onClick={() => setEdit(d)}><td>{d.name}{d.restricted && <span className="badge" style={{ marginLeft: 6 }}>restricted</span>}</td><td className="num">{d.type === 'percent' ? d.value + '%' : money(d.value, s)}</td></tr>)}
           {!db.discounts.length && <tr><td colSpan={2} className="muted">No discounts</td></tr>}</tbody></table></div>
-      {edit && <Modal title={edit.id ? 'Edit discount' : 'Create discount'} onClose={() => setEdit(null)} footer={<>
-        {edit.id && <button className="btn danger" onClick={() => { setDb((d) => { d.discounts = d.discounts.filter((x) => x.id !== edit.id); return d }); setEdit(null) }}><Trash2 size={16} />Delete</button>}
+      {edit && <Modal title={edit.id ? 'Edit discount' : 'Create discount'} onEnter={() => !discWhy && document.querySelector('.modal-foot .btn.primary')?.click()} onClose={() => setEdit(null)} footer={<>
+        {edit.id && <button className="btn danger" onClick={async () => { if (!(await askConfirm(`Delete the discount ${edit.name}?`, { ok: 'Delete' }))) return; setDb((d) => { d.discounts = d.discounts.filter((x) => x.id !== edit.id); return d }); setEdit(null) }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />
-        <button className="btn primary" disabled={!edit.name.trim() || !(Number(edit.value) > 0) || (edit.type === 'percent' && Number(edit.value) > 100)} onClick={() => { const v = { ...edit, value: r2(Number(edit.value)) }; setDb((d) => { if (v.id) Object.assign(d.discounts.find((x) => x.id === v.id), v); else d.discounts.push({ ...v, id: uid('d_') }); return d }); setEdit(null) }}>SAVE</button></>}>
-        <Field label="Name"><input autoFocus className="input caps" value={edit.name} onChange={(e) => setEdit({ ...edit, name: nameCase(db, e.target.value) })} /></Field>
+        {discWhy && <span className="why">{discWhy}</span>}
+        <button className="btn primary" disabled={!!discWhy} onClick={() => { const v = { ...edit, name: edit.name.trim(), value: r2(Number(edit.value)) }; setDb((d) => { if (v.id) Object.assign(d.discounts.find((x) => x.id === v.id), v); else d.discounts.push({ ...v, id: uid('d_') }); return d }); setEdit(null) }}>SAVE</button></>}>
+        <Field label="Name"><input autoFocus className="input caps" maxLength={NAME_MAX} value={edit.name} onChange={(e) => setEdit({ ...edit, name: nameCase(db, e.target.value) })} /></Field>
         <Field label="Type"><div className="seg" style={{ alignSelf: 'flex-start' }}><button className={edit.type === 'percent' ? 'on' : ''} onClick={() => setEdit({ ...edit, type: 'percent' })}>%</button><button className={edit.type === 'amount' ? 'on' : ''} onClick={() => setEdit({ ...edit, type: 'amount' })}>{s.currency}</button></div></Field>
         <Field label="Value"><input className="input" type="number" step="0.01" min="0.01" max={edit.type === 'percent' ? 100 : undefined} value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })} />
           {edit.type === 'percent' && Number(edit.value) > 100 && <span className="small" style={{ color: 'var(--danger)' }}>A percentage discount can be at most 100%</span>}
@@ -602,13 +628,14 @@ export function Customers({ db, setDb }) {
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Customer</th><th className="hide-sm">Contacts</th><th className="num">Visits</th><th className="num hide-sm">Last visit</th><th className="num">Total spent</th><th className="num">Points</th></tr></thead>
         <tbody>{shownCustomers.map((c) => <tr key={c.id} className="click" onClick={() => setEdit(c)}><td>{c.name}</td><td className="hide-sm muted">{[c.phone, c.email].filter(Boolean).join(' · ') || '—'}</td><td className="num">{c.visits}</td><td className="num hide-sm">{c.lastVisit ? fmtDT(c.lastVisit) : '—'}</td><td className="num">{m(c.spent)}</td><td className="num">{c.points}</td></tr>)}
           {!list.length && <tr><td colSpan={6} className="muted">No customers</td></tr>}</tbody></table>{moreCustomers}</div>
-      {edit && <Modal title={edit.id ? edit.name : 'New customer'} onClose={() => setEdit(null)} footer={<>
+      {edit && <Modal title={edit.id ? edit.name : 'New customer'} onEnter={() => document.querySelector('.modal-foot .btn.primary:not(:disabled)')?.click()} onClose={() => setEdit(null)} footer={<>
         {edit.id && <button className="btn danger" onClick={async () => { if (await askConfirm('Delete customer?')) { setDb((d) => { d.customers = d.customers.filter((c) => c.id !== edit.id); return d }); setEdit(null) } }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />
+        {!edit.name.trim() && <span className="why">Type the name</span>}
         <button className="btn primary" disabled={!edit.name.trim() || !phoneOk(edit.phone) || !emailOk(edit.email)} onClick={() => { const v = { ...edit, phone: String(edit.phone || '').trim(), email: String(edit.email || '').trim(), points: Math.max(0, Math.floor(Number(edit.points) || 0)), creditLimit: Math.max(0, Number(edit.creditLimit) || 0) }; setDb((d) => { if (v.id) Object.assign(d.customers.find((c) => c.id === v.id), v); else d.customers.push({ ...v, id: uid('cu_'), visits: 0, spent: 0, createdAt: Date.now() }); return d }); setEdit(null) }}>SAVE</button></>}>
-        <Field label="Name"><input autoFocus className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+        <Field label="Name"><input autoFocus className="input" maxLength={NAME_MAX} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
         <div className="grid2">
-          <Field label="Phone"><input className="input" type="tel" value={edit.phone || ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} />{!phoneOk(edit.phone) && <span className="small" style={{ color: 'var(--danger)' }}>Use digits only, e.g. 012-345 6789</span>}</Field>
+          <Field label="Phone"><input className="input" type="tel" value={edit.phone || ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} />{!phoneOk(edit.phone) && <span className="small" style={{ color: 'var(--danger)' }}>{phoneMsg(edit.phone)}</span>}</Field>
           <Field label="Email"><input className="input" type="email" value={edit.email || ''} onChange={(e) => setEdit({ ...edit, email: e.target.value })} />{!emailOk(edit.email) && <span className="small" style={{ color: 'var(--danger)' }}>Not a valid email, e.g. name@gmail.com</span>}</Field>
         </div>
         <Field label="Member card / code (optional — scan it at the POS to add the customer)"><input className="input" value={edit.code || ''} onChange={(e) => setEdit({ ...edit, code: e.target.value.trim() })} placeholder="Scan the card barcode" /></Field>
@@ -634,11 +661,16 @@ export function Employees({ db, setDb, user }) {
   const [saving, setSaving] = useState(false)
   // PINs are stored scrambled: an existing PIN can't be shown, only replaced
   const open = (e) => { setPinErr(''); setEdit(e) }
-  const pinOk = edit && (edit.newPin ? /^\d{4}$/.test(edit.newPin) : !!edit.id && hasPin(db.employees.find((x) => x.id === edit.id)))
+  const pinOk = edit && (edit.newPin ? /^\d{4}$/.test(edit.newPin) && edit.newPin === edit.newPin2 : !!edit.id && hasPin(db.employees.find((x) => x.id === edit.id)))
+  // why SAVE is grey, said next to it (D3)
+  const empWhy = !edit ? '' : !edit.name.trim() ? 'Type the name' : db.employees.some((x) => x.id !== edit.id && sameName(x.name, edit.name)) ? 'Another employee has this name — add a surname or initial'
+    : !edit.id && !edit.newPin ? 'Choose a 4-digit PIN' : edit.newPin && !/^\d{4}$/.test(edit.newPin) ? 'The PIN must be 4 digits' : edit.newPin && edit.newPin !== edit.newPin2 ? 'Type the same PIN again in "PIN again"' : ''
   const save = async () => {
     if (saving) return
     const id = edit.id || uid('e_')
-    const { newPin, ...rest } = edit
+    if (empWhy) return
+    const { newPin, newPin2: _p2, ...rest } = edit
+    rest.name = rest.name.trim()
     let pinHash = null
     if (newPin) {
       if (WEAK_PINS.includes(newPin)) return setPinErr('Too easy to guess — choose another PIN')
@@ -665,15 +697,17 @@ export function Employees({ db, setDb, user }) {
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Name</th><th>Role</th><th className="hide-sm">Shops</th><th className="num">Sales (30 days)</th></tr></thead>
         <tbody>{db.employees.map((e) => { const since = Date.now() - 30 * 86400000; const v = db.receipts.filter((r) => r.employeeId === e.id && r.date >= since).reduce((a, r) => a + r.subtotal - r.discountTotal, 0); return (
           <tr key={e.id} className="click" onClick={() => { const { pin: _p, pinHash: _h, ...rest } = e; open({ ...rest, newPin: '', storeIds: e.storeIds || [] }) }}><td>{e.name}</td><td><span className="badge">{roleName(e.roleId)}</span></td><td className="hide-sm muted">{shops(e)}</td><td className="num">{money(v, db.settings)}</td></tr>) })}</tbody></table></div>
-      {edit && <Modal title={edit.id ? 'Edit employee' : 'Add employee'} onClose={() => setEdit(null)} footer={<>
-        {edit.id && edit.id !== user.id && <button className="btn danger" onClick={() => { setDb((d) => { d.employees = d.employees.filter((x) => x.id !== edit.id); return d }); setEdit(null) }}><Trash2 size={16} />Delete</button>}
+      {edit && <Modal title={edit.id ? 'Edit employee' : 'Add employee'} onEnter={() => !empWhy && pinOk && save()} onClose={() => setEdit(null)} footer={<>
+        {edit.id && edit.id !== user.id && <button className="btn danger" onClick={async () => { if (!(await askConfirm(`Delete ${edit.name}? They can no longer log in. Their past sales stay in the reports.`, { ok: 'Delete' }))) return; setDb((d) => { d.employees = d.employees.filter((x) => x.id !== edit.id); return d }); setEdit(null) }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />
-        <button className="btn primary" disabled={!edit.name.trim() || !pinOk || saving} onClick={save}>SAVE</button></>}>
-        <Field label="Name"><input autoFocus className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+        {(empWhy || pinErr) && <span className="why">{pinErr || empWhy}</span>}
+        <button className="btn primary" disabled={!!empWhy || !pinOk || saving} onClick={save}>SAVE</button></>}>
+        <Field label="Name"><input autoFocus className="input" maxLength={NAME_MAX} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
         <div className="grid2">
-          <Field label={edit.id ? 'New 4-digit PIN' : '4-digit PIN'}><input className="input" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} placeholder={edit.id ? 'Leave empty to keep' : ''} value={edit.newPin} onChange={(e) => { setPinErr(''); setEdit({ ...edit, newPin: e.target.value.replace(/\D/g, '') }) }} />{pinErr && <span className="small" style={{ color: 'var(--danger)' }}>{pinErr}</span>}</Field>
-          <Field label="Phone (optional)"><input className="input" value={edit.phone || ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></Field>
+          <Field label={edit.id ? 'New 4-digit PIN' : '4-digit PIN'} error={pinErr}><input className="input" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} placeholder={edit.id ? 'Leave empty to keep' : ''} value={edit.newPin} onChange={(e) => { setPinErr(''); setEdit({ ...edit, newPin: e.target.value.replace(/\D/g, '') }) }} /></Field>
+          <Field label="PIN again" error={edit.newPin2 && edit.newPin && edit.newPin2.length >= edit.newPin.length && edit.newPin2 !== edit.newPin ? "The two PINs don't match" : ''}><input className="input" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} disabled={!edit.newPin} value={edit.newPin2 || ''} onChange={(e) => setEdit({ ...edit, newPin2: e.target.value.replace(/\D/g, '') })} /></Field>
         </div>
+        <Field label="Phone (optional)"><input className="input" type="tel" value={edit.phone || ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></Field>
         <Field label="Role"><select className="input" value={edit.roleId} disabled={edit.id === user.id || (edit.roleId === 'r_owner' && owners <= 1)} onChange={(e) => setEdit({ ...edit, roleId: e.target.value })}>{db.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
         <Field label="Works at">
           <label className="check"><input type="checkbox" checked={!edit.storeIds.length} onChange={(e) => setEdit({ ...edit, storeIds: e.target.checked ? [] : [db.stores[0].id] })} />All shops</label>
@@ -685,58 +719,84 @@ export function Employees({ db, setDb, user }) {
 }
 
 // ---------------- Settings ----------------
+// ----- shop-wide settings: what may be saved -----
+const dedupe = (list) => { const seen = new Set(); return (list || []).map((x) => String(x).trim()).filter((x) => { const k = x.toLowerCase(); if (!x || seen.has(k)) return false; seen.add(k); return true }) }
+export function settingsErrors(f) {
+  const e = {}, num = (v) => (v === '' || v == null ? NaN : Number(v))
+  if (!String(f.storeName || '').trim()) e.storeName = 'Type the business name'
+  if (!String(f.currency || '').trim()) e.currency = 'Type the currency, e.g. RM'
+  const pt = dedupe(f.paymentTypes)
+  if (!pt.some(isCash)) e.paymentTypes = 'Cash must be one of the payment types'
+  else if (pt.length !== (f.paymentTypes || []).length) e.paymentTypes = 'Each payment type only once (' + (f.paymentTypes || []).filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) !== i).join(', ') + ' is twice)'
+  const lp = num(f.loyaltyPercent); if (!(lp >= 0 && lp <= 50)) e.loyaltyPercent = 'Between 0 and 50'
+  const pv = num(f.pointValue); if (!(pv > 0 && pv <= 100)) e.pointValue = 'More than 0, at most 100'
+  const tm = num(f.targetMargin); if (!(tm >= 0 && tm < 90)) e.targetMargin = 'Between 0 and 89'
+  const ex = num(f.expiryWarnDays); if (!(ex >= 1 && ex <= 365 && Number.isInteger(ex))) e.expiryWarnDays = 'Whole days, 1 to 365'
+  return e
+}
+export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays) })
+
+const SET_TABS = [['shop', 'Shop rules'], ['pos', 'Payments & POS'], ['alerts', 'Owner alerts'], ['device', 'This device'], ['cloud', 'Cloud & data']]
 export function SettingsPage({ db, setDb, cloud }) {
+  const [tab, setTab] = useState(() => { try { return sessionStorage.getItem('sinimart-set-tab') || 'shop' } catch { return 'shop' } })
+  useEffect(() => { try { sessionStorage.setItem('sinimart-set-tab', tab) } catch { /* */ } }, [tab])
 
   const s = db.settings
   const [f, setF] = useState(s)
   const [tax, setTax] = useState(null)
   const fileRef = useRef()
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
-  const save = () => { setDb((d) => { d.settings = { ...d.settings, ...f, cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent) || 0, pointValue: Number(f.pointValue) || 0.01, targetMargin: Number(f.targetMargin) || 20, expiryWarnDays: Number(f.expiryWarnDays) || 30 }; return d }); toast('Settings saved') }
+  const [errs, setErrs] = useState({})
+  const save = () => {
+    const e = settingsErrors(f)
+    setErrs(e)
+    if (Object.keys(e).length) { toast('Not saved — fix the fields marked in red'); return }
+    setDb((d) => { d.settings = { ...d.settings, ...f, ...cleanSettings(f) }; return d }); toast('Settings saved')
+  }
   const live = (k, v) => { setF({ ...f, [k]: v }); setDb((d) => { d.settings[k] = v; return d }) }
   return (
     <div style={{ maxWidth: 760 }}>
-      {cloud && <div className="card card-pad"><h4>Cloud sync — all shops & devices</h4><CloudSync db={db} cloud={cloud} app="bo" /></div>}
-      <div className="card card-pad">
+      <div className="seg settings-tabs" role="tablist" style={{ marginBottom: 14, flexWrap: 'wrap' }}>{SET_TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {tab === 'cloud' && cloud && <div className="card card-pad"><h4>Cloud sync — all shops & devices</h4><CloudSync db={db} cloud={cloud} app="bo" /></div>}
+      {tab === 'shop' && <div className="card card-pad">
         <h4>Store & receipt</h4>
         <div className="grid2">
-          <Field label="Business name"><input className="input" value={f.storeName} onChange={set('storeName')} /></Field>
+          <Field label="Business name" error={errs.storeName}><input className="input" maxLength={NAME_MAX} value={f.storeName} onChange={set('storeName')} /></Field>
           <Field label="Phone"><input className="input" value={f.phone} onChange={set('phone')} /></Field>
         </div>
         <div className="muted small" style={{ marginBottom: 12 }}>Each shop's own name, address and phone are set in Shops and printed on its receipts.</div>
         <Field label="Receipt header"><input className="input" value={f.receiptHeader} onChange={set('receiptHeader')} /></Field>
         <Field label="Receipt footer"><input className="input" value={f.receiptFooter} onChange={set('receiptFooter')} /></Field>
         <div className="grid2">
-          <Field label="Currency symbol"><input className="input" value={f.currency} onChange={set('currency')} /></Field>
+          <Field label="Currency symbol" error={errs.currency}><input className="input" maxLength={4} value={f.currency} onChange={set('currency')} /></Field>
           <Field label="Cash rounding"><select className="input" value={f.cashRounding} onChange={set('cashRounding')}><option value={0}>None</option><option value={0.05}>0.05</option><option value={0.1}>0.10</option><option value={0.5}>0.50</option><option value={1}>1.00</option></select></Field>
         </div>
-        <Field label="Payment types (comma separated)"><input className="input" value={f.paymentTypes.join(', ')} onChange={(e) => setF({ ...f, paymentTypes: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
+        <Field label="Payment types (comma separated)" error={errs.paymentTypes} hint="Cash must stay. Each name once."><input className="input" value={f.paymentTypes.join(', ')} onChange={(e) => setF({ ...f, paymentTypes: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
         <Field label="Predefined ticket names (comma separated)"><input className="input" value={(f.predefinedTickets || []).join(', ')} onChange={(e) => setF({ ...f, predefinedTickets: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
         <h4 style={{ marginTop: 10 }}>Loyalty</h4>
         <SwitchRow label="Loyalty points" hint="Customers earn points on every purchase and can redeem them as a discount" checked={f.loyaltyEnabled} onChange={(v) => setF({ ...f, loyaltyEnabled: v })} />
         <div className="grid2" style={{ marginTop: 12 }}>
-          <Field label="Points earned (% of sale value)"><input className="input" type="number" step="0.1" value={f.loyaltyPercent} onChange={set('loyaltyPercent')} /></Field>
-          <Field label={`Value of 1 point (${f.currency})`}><input className="input" type="number" step="0.01" value={f.pointValue} onChange={set('pointValue')} /></Field>
+          <Field label="Points earned (% of sale value)" error={errs.loyaltyPercent}><input className="input" type="number" step="0.1" value={f.loyaltyPercent} onChange={set('loyaltyPercent')} /></Field>
+          <Field label={`Value of 1 point (${f.currency})`} error={errs.pointValue}><input className="input" type="number" step="0.01" value={f.pointValue} onChange={set('pointValue')} /></Field>
         </div>
         <h4 style={{ marginTop: 10 }}>Pricing, credit & expiry</h4>
         <div className="grid2">
-          <Field label="Target margin % (price suggestions)"><input className="input" type="number" value={f.targetMargin} onChange={set('targetMargin')} /></Field>
+          <Field label="Target margin % (price suggestions)" error={errs.targetMargin}><input className="input" type="number" value={f.targetMargin} onChange={set('targetMargin')} /></Field>
           <Field label="Round suggested prices"><select className="input" value={f.priceRounding} onChange={set('priceRounding')}><option value="none">No rounding</option><option value="0.05">Up to 0.05</option><option value="0.10">Up to 0.10</option><option value="0.50">Up to 0.50</option><option value=".90">End in .90</option><option value=".99">End in .99</option></select></Field>
-          <Field label="Warn about expiry (days before)"><input className="input" type="number" value={f.expiryWarnDays} onChange={set('expiryWarnDays')} /></Field>
+          <Field label="Warn about expiry (days before)" error={errs.expiryWarnDays}><input className="input" type="number" value={f.expiryWarnDays} onChange={set('expiryWarnDays')} /></Field>
         </div>
         <SwitchRow label="Allow credit (hutang)" hint="Customers with a credit limit can pay later at the POS" checked={f.creditEnabled !== false} onChange={(v) => setF({ ...f, creditEnabled: v })} />
+        {Object.keys(errs).length > 0 && <div className="why" style={{ marginBottom: 8 }}>Not saved — fix the fields marked in red</div>}
         <button className="btn primary" onClick={save}>SAVE SETTINGS</button>
-      </div>
+      </div>}
 
-      <div className="card card-pad"><DeviceSettings db={db} />
-        <DuitNowCard db={db} setDb={setDb} />
-      </div>
-
+      {tab === 'device' && <div className="card card-pad"><DeviceSettings db={db} /></div>}
+      {tab === 'pos' && <><div className="card card-pad"><DuitNowCard db={db} setDb={setDb} /></div>
       <PosOptionsCard db={db} setDb={setDb} />
-      <PriceLevelsCard db={db} setDb={setDb} />
-      <AlertsCard db={db} setDb={setDb} />
+      <PriceLevelsCard db={db} setDb={setDb} /></>}
+      {tab === 'alerts' && <AlertsCard db={db} setDb={setDb} />}
 
-      <div className="card card-pad">
+      {tab === 'shop' && <div className="card card-pad">
         <h4>Features</h4>
         <SwitchRow label="Open tickets" hint="Save orders and finish them later" checked={f.openTicketsEnabled} onChange={(v) => live('openTicketsEnabled', v)} />
         <SwitchRow label="Require open shift to sell" hint="Track cash drawer per shift" checked={f.requireShift} onChange={(v) => live('requireShift', v)} />
@@ -746,15 +806,15 @@ export function SettingsPage({ db, setDb, cloud }) {
         <SwitchRow label="Show customer name on receipt" checked={f.receiptShowCustomer !== false} onChange={(v) => live('receiptShowCustomer', v)} />
         <SwitchRow label="Show item comments on receipt" checked={f.receiptShowComments !== false} onChange={(v) => live('receiptShowComments', v)} />
         <SwitchRow label="Dark mode" checked={f.darkMode} onChange={(v) => live('darkMode', v)} />
-      </div>
+      </div>}
 
-      <div className="card card-pad">
+      {tab === 'shop' && <div className="card card-pad">
         <div className="row" style={{ marginBottom: 8 }}><h4 className="grow" style={{ margin: 0 }}>Taxes</h4><button className="btn sm" onClick={() => setTax({ id: null, name: '', rate: '', inclusive: false, enabled: true })}><Plus size={14} />Add tax</button></div>
         {db.taxes.map((t) => <div key={t.id} className="list-item" onClick={() => setTax(t)}><span className="grow">{t.name}</span><span className="muted">{t.rate}% · {t.inclusive ? 'included in price' : 'added to price'} · {db.items.filter((i) => i.taxIds.includes(t.id)).length} items</span></div>)}
         {!db.taxes.length && <div className="muted">No taxes</div>}
-      </div>
+      </div>}
 
-      <div className="card card-pad">
+      {tab === 'cloud' && <div className="card card-pad">
         <h4>Data</h4>
         <div className="muted small" style={{ marginBottom: 12 }}>{cloud?.cfg?.orgId ? 'Everything is saved in the cloud. A backup file is still handy before big changes.' : 'All data is stored in this browser on this device. Back it up regularly — or turn on cloud sync.'}{db.settings.demo ? ' This device still has demo data — remove it in Settings → Go live.' : ''}</div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -763,7 +823,7 @@ export function SettingsPage({ db, setDb, cloud }) {
           <button className="btn" onClick={() => fileRef.current.click()}><Upload size={16} />Restore</button>
           <button className="btn danger" onClick={async () => { if (await askConfirm('Delete all receipts, shifts and stock history? Items and customers stay.')) { setDb((d) => { d.receipts = []; d.shifts = []; d.stockMoves = []; d.openTickets = []; d.settings.nextReceiptNo = 1; d.customers.forEach((c) => { c.visits = 0; c.spent = 0 }); return d }); toast('Sales data cleared') } }}>Clear sales data</button>
         </div>
-      </div>
+      </div>}
 
       {tax && <Modal title={tax.id ? 'Edit tax' : 'Create tax'} onClose={() => setTax(null)} footer={<>
         {tax.id && <button className="btn danger" onClick={() => { setDb((d) => { d.taxes = d.taxes.filter((t) => t.id !== tax.id); d.items.forEach((i) => { i.taxIds = i.taxIds.filter((x) => x !== tax.id) }); return d }); setTax(null) }}><Trash2 size={16} />Delete</button>}

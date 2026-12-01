@@ -4,7 +4,7 @@ import { Printer, MonitorSmartphone, Usb, Cable, Smartphone, Wallet, Languages }
 import { Field, SwitchRow, toast } from './ui'
 import { printerCfg, savePrinterCfg, connectPrinter, sendBytes, testBytes, openDrawer, isNativeApp } from './printer'
 import { openCdsWindow, cdsSend, hasNativeDisplay } from './cds'
-import { getLang, setLang } from './i18n'
+import { LangToggle } from './LangToggle'
 import { getItemLayout, setItemLayout } from './SalePages'
 import { isIOS } from './IosHint'
 
@@ -18,7 +18,7 @@ export function DeviceSettings({ db, pos }) {
     <div>
       {pos && <>
         <h4><Languages size={16} /> Language on this POS</h4>
-        <div className="seg" style={{ marginBottom: 18 }}>{[['en', 'English'], ['ms', 'Bahasa Melayu']].map(([k, l]) => <button key={k} className={getLang() === k ? 'on' : ''} onClick={() => { if (getLang() !== k) { setLang(k); location.reload() } }}>{l}</button>)}</div>
+        <div style={{ marginBottom: 18 }}><LangToggle /></div>
         <h4>Items on the sales screen</h4>
         <div className="seg" style={{ marginBottom: 6 }}>{[['grid', 'Tiles (pictures)'], ['list', 'List (names & prices)']].map(([k, l]) => <button key={k} className={layout === k ? 'on' : ''} onClick={() => { setItemLayout(k); setLayout(k) }}>{l}</button>)}</div>
         <div className="small muted" style={{ marginBottom: 18 }}>List suits small screens (Sunmi V3 Plus) and long item names. Favourite pages always show tiles.</div>

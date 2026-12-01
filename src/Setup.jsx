@@ -342,6 +342,7 @@ export function AlertsCard({ db, setDb }) {
         <SwitchRow label="Low stock" hint="Once a day per item, when it drops to its alert level" checked={t.lowStock !== false} onChange={(v) => set({ lowStock: v })} />
         <SwitchRow label="Refunds & exchanges" hint="When money is given back" checked={t.refunds !== false} onChange={(v) => set({ refunds: v })} />
         <SwitchRow label="Drawer opened without a sale, training mode" checked={t.noSale !== false} onChange={(v) => set({ noSale: v })} />
+        <SwitchRow label="Wrong PINs" hint="When a till locks after 5 wrong PINs, and when a till is moved to another shop" checked={t.pinFail !== false} onChange={(v) => set({ pinFail: v })} />
         <SwitchRow label="App errors" hint="If a till or the Back Office hits a bug: what broke and where (once an hour per error)" checked={t.crash !== false} onChange={(v) => set({ crash: v })} />
         <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
           <button className="btn" onClick={async () => { const msg = `🟠 ${db.settings.storeName}\n` + daySummaryText(db, db.stores.map((x) => x.id)); try { if (tgOn) await sendTelegram(t.token, t.chatId, msg); if (waOn) await sendWhatsApp(w.phone, w.apikey, msg); toast('Sent') } catch (e) { toast(e.message) } }}><Send size={16} />Send today's sales now</button>
@@ -360,8 +361,9 @@ export function PosOptionsCard({ db, setDb }) {
     <div className="card card-pad">
       <h4>POS options</h4>
       <div className="grid2">
-        <Field label="Lock the POS after no use for"><select className="input" value={s.autoLockMin || 0} onChange={(e) => set('autoLockMin', Number(e.target.value))}>{[[0, 'Never'], [1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+        <Field label="Lock the POS after no use for"><select className="input" value={s.autoLockMin || 0} onChange={(e) => set('autoLockMin', Number(e.target.value))}>{[[1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [0, 'Never (not recommended)']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         <Field label="Receipt language"><select className="input" value={s.receiptLang || 'en'} onChange={(e) => set('receiptLang', e.target.value)}><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></Field>
+        <Field label={`Returns without a receipt need a manager above (${s.currency})`}><select className="input" value={s.returnPinAbove ?? 50} onChange={(e) => set('returnPinAbove', Number(e.target.value))}>{[0, 20, 50, 100, 200, 500].map((v) => <option key={v} value={v}>{v ? `${s.currency} ${v}` : 'Always'}</option>)}</select></Field>
         <Field label="Gift vouchers valid for"><select className="input" value={s.voucherMonths ?? 12} onChange={(e) => set('voucherMonths', Number(e.target.value))}>{[[3, '3 months'], [6, '6 months'], [12, '12 months'], [24, '24 months'], [0, 'No expiry']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
       </div>
       <div className="muted small">The ticket being rung up is kept when the POS locks, so the next person can carry on. Screen language is chosen on each POS (Printer & display).</div>

@@ -5,6 +5,7 @@ import { money, fmtDT, r2 } from './lib'
 import { printReceipt as browserPrint, toast, printNode } from './ui'
 import { summarizeShift, DENOMS } from './extras'
 import { tr } from './i18n'
+import { clip } from './valid'
 
 const KEY = 'sinimart-printer'
 export function printerCfg() { try { return { mode: 'auto', width: 48, autoPrint: false, drawerOnCash: true, copies: 1, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return { mode: 'auto', width: 48, autoPrint: false, drawerOnCash: true, copies: 1 } } }
@@ -55,9 +56,11 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   if (r.exchange) e.align('center').bold(true).line('*** ' + t('EXCHANGE') + ' ***').bold(false).align('left')
   e.lr(t('Receipt') + ' #' + r.no, fmtDT(r.date))
   const emp = db.employees.find((x) => x.id === r.employeeId)
-  e.line(t('Cashier') + ': ' + (emp?.name || '-'))
+  const room = Math.max(8, (width >= 80 ? 48 : 32) - 12)
+  e.line(t('Cashier') + ': ' + clip(emp?.name || '-', room))
+  if (r.ticketName) e.line(t('Ticket') + ': ' + clip(r.ticketName, room))
   const cust = db.customers.find((c) => c.id === r.customerId)
-  if (cust && s.receiptShowCustomer !== false) e.line(t('Customer') + ': ' + cust.name)
+  if (cust && s.receiptShowCustomer !== false) e.line(t('Customer') + ': ' + clip(cust.name, room))
   if (r.priceLevel) e.line(t('Price level') + ': ' + r.priceLevel)
   e.hr()
   for (const l of r.lines) {
@@ -75,6 +78,14 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   if (r.change) e.lr(t('Change'), m(r.change))
   if (r.promos?.length) { const saved = r.promos.reduce((a, x) => a + x.amount, 0); e.align('center').line(`${t('You saved')} ${m(saved)}!`).align('left') }
   if (r.creditBalance != null) e.lr(r.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed'), m(Math.abs(r.creditBalance)))
+  if (cust && (r.pointsEarned > 0 || r.pointsRedeemed > 0 || r.pointsReversed > 0 || r.pointsRestored > 0)) {
+    e.hr()
+    if (r.pointsRedeemed > 0) e.lr(t('Points redeemed'), String(r.pointsRedeemed))
+    if (r.pointsEarned > 0) e.lr(t('Points earned'), String(r.pointsEarned))
+    if (r.pointsReversed > 0) e.lr(t('Points taken back'), '-' + r.pointsReversed)
+    if (r.pointsRestored > 0) e.lr(t('Points returned'), '+' + r.pointsRestored)
+    e.lr(t('Points balance'), String(cust.points))
+  }
   if (s.receiptFooter && !back) e.hr().align('center').line(s.receiptFooter)
   e.feed(4).cut()
   return e.bytes()

@@ -60,9 +60,11 @@ export function parseNum(v) {
 }
 
 // every stock change goes through the stock history (needed for multi-shop sync)
-function importStock(d, it, storeId, qty) {
-  const delta = r2(qty - stockOf(it, storeId)); if (!delta) return
-  setStock(it, storeId, qty)
+// stockMode for items that already exist: 'replace' (file = count), 'add' (file = delivery), 'keep' (stock untouched)
+function importStock(d, it, storeId, qty, isNew, mode = 'replace') {
+  if (!isNew && mode === 'keep') return
+  const delta = !isNew && mode === 'add' ? r2(qty) : r2(qty - stockOf(it, storeId)); if (!delta) return
+  setStock(it, storeId, r2(stockOf(it, storeId) + delta))
   d.stockMoves.push({ id: uid('m_'), date: Date.now(), itemId: it.id, storeId, qty: delta, reason: 'CSV import', note: '' })
 }
 
@@ -165,7 +167,15 @@ export function packFactors(group, a) {
 
 // Runs the import on `d` (the real data, or a copy for the preview).
 // packs: { [handle]: { base: 'PCS', factors: { [option value]: pieces } } } — groups merged into one item.
-export function runItemImport(d, rows, target, packs = {}) {
+export function runItemImport(d, rows, target, packs = {}, opts = {}) {
+  const mode = opts.stockMode || 'replace'
+  const changes = [] // existing items: what changes (shown on the check screen)
+  const snap = (it) => ({ price: it.price, cost: it.cost, name: it.name, stock: Object.fromEntries(d.stores.map((x) => [x.id, stockOf(it, x.id)])) })
+  const diff = (it, before, fileStock) => {
+    const st = d.stores.map((x) => ({ shop: x.id, old: before.stock[x.id], file: fileStock[x.id], new: stockOf(it, x.id) })).filter((x) => x.file !== undefined && x.old !== x.new || (x.file !== undefined && x.file !== x.old))
+    const priceCh = before.price !== it.price, costCh = before.cost !== it.cost, nameCh = before.name !== it.name
+    if (st.length || priceCh || costCh || nameCh) changes.push({ id: it.id, name: it.name, oldName: nameCh ? before.name : null, oldPrice: before.price, newPrice: it.price, oldCost: before.cost, newCost: it.cost, stock: st })
+  }
   const { h, data, map, shopCol } = reader(rows)
   if (!h) return { error: 'Nothing to import' }
   if (map.name === undefined) return { error: 'Need a column called Name (or Nama / Item / Product)' }
@@ -182,7 +192,7 @@ export function runItemImport(d, rows, target, packs = {}) {
   data.forEach((r, k) => {
     const rowNo = k + 2
     const bad = (msg) => problems.push({ row: rowNo, msg })
-    const g = (key) => (map[key] !== undefined ? String(r[map[key]] ?? '').trim() : undefined)
+    const g = (key) => (map[key] !== undefined ? String(r[map[key]] ?? '').trim().replace(/^'(?=[=+\-@])/, '') : undefined)
     const handle = g('handle')
     let name = g('name'), cn = g('category'), gw = g('weight'), gt = g('track')
     // option rows inherit name, category, sold by weight and track stock from the item's first row
@@ -237,11 +247,13 @@ export function runItemImport(d, rows, target, packs = {}) {
       lowStock: parseNum(rec.low) ?? it?.lowStock ?? 5, available, ageCheck: yes(rec.age, it?.ageCheck ?? false) }
     if (rec.desc !== undefined) patch.description = rec.desc
     if (rec.barcodes !== undefined) patch.barcodes = parseCodes(rec.barcodes)
+    const isNew = !it, before = it ? snap(it) : null
     if (!it) { it = { id: id && !byId.has(id) ? id : uid('i_'), taxIds: [], color: null, stockBy: {}, priceBy: {}, ...patch }; d.items.push(it); byId.set(it.id, it); added++ } else { Object.assign(it, patch); updated++ }
     touched.add(it.id)
     if (it.barcode && !byBc.has(it.barcode)) byBc.set(it.barcode, it)
     if (it.sku && !bySku.has(it.sku)) bySku.set(it.sku, it)
-    for (const [shopId, q] of stocks) { importStock(d, it, shopId, q); stockRows++ }
+    for (const [shopId, q] of stocks) { importStock(d, it, shopId, q, isNew, mode); stockRows++ }
+    if (!isNew) diff(it, before, Object.fromEntries(stocks))
     it.priceBy = it.priceBy || {}
     for (const x of d.stores) { if (shopPrice[x.id] != null && shopPrice[x.id] !== it.price) it.priceBy[x.id] = shopPrice[x.id]; else if (map[`price@${lc(x.name)}`] !== undefined || shopCol('price', x) >= 0) delete it.priceBy[x.id] }
     if (Object.keys(shopLow).length) it.lowBy = { ...(it.lowBy || {}), ...shopLow }
@@ -261,13 +273,15 @@ export function runItemImport(d, rows, target, packs = {}) {
       ...(one?.barcodes !== undefined ? { barcodes: parseCodes(one.barcodes).filter((c) => c !== one.bc) } : {}),
       units: recs.filter((x) => x !== one).map((x) => ({ id: `${handle}~${slug(x.vals.join('-'))}`, name: packName(parseOption(x.vals[0])), qty: f(x), price: x.price == null ? '' : r2(x.price), cost: x.cost != null ? r2(x.cost) : '', barcode: x.bc || '',
         ...(Object.keys(x.shopPrice).some((s) => x.shopPrice[s] !== x.price) ? { priceBy: Object.fromEntries(Object.entries(x.shopPrice).filter(([, v]) => v !== x.price)) } : {}) })) }
+    const isNew = !it, before = it ? snap(it) : null
     if (!it) { it = { id: byId.has(handle) ? uid('i_') : handle, taxIds: [], color: null, stockBy: {}, priceBy: {}, ...patch }; d.items.push(it); byId.set(it.id, it); added++ } else { Object.assign(it, patch); updated++ }
     touched.add(it.id)
     merged++
     // stock: each option's stock × pieces in it, added up per shop (negative stock included)
     const total = {}
     for (const x of recs) for (const [shopId, q] of x.stocks) total[shopId] = r2((total[shopId] || 0) + q * f(x))
-    for (const [shopId, q] of Object.entries(total)) { importStock(d, it, shopId, q); stockRows++ }
+    for (const [shopId, q] of Object.entries(total)) { importStock(d, it, shopId, q, isNew, mode); stockRows++ }
+    if (!isNew) diff(it, before, total)
     it.priceBy = {}
     if (one) for (const [s, v] of Object.entries(one.shopPrice)) if (v !== it.price) it.priceBy[s] = v
     if (Object.keys(first.shopLow).length) it.lowBy = { ...first.shopLow }
@@ -279,7 +293,7 @@ export function runItemImport(d, rows, target, packs = {}) {
       else { d.items = d.items.filter((i) => i.id !== old.id); byId.delete(old.id) }
     }
   }
-  return { added, updated, merged, problems, warnings, stockRows, rows: data.length }
+  return { added, updated, merged, problems, warnings, stockRows, rows: data.length, changes }
 }
 
 const WARN_TEXT = { negStock: 'negative stock — kept as in the file', fracStock: 'stock that is not a whole number for an item sold by the piece — kept as in the file', badStock: 'stock that is not a number — stock left as it was', dupBarcode: 'share a barcode with another item — scanning picks the first one' }
@@ -289,13 +303,13 @@ export function warningGroups(warnings) {
   return Object.entries(g).map(([kind, list]) => ({ kind, text: WARN_TEXT[kind] || kind, list }))
 }
 // what the import would do, without saving anything
-export function previewItemImport(db, rows, target, packs) {
+export function previewItemImport(db, rows, target, packs, opts) {
   const copy = { ...db, items: JSON.parse(JSON.stringify(db.items)), categories: JSON.parse(JSON.stringify(db.categories)), stockMoves: [], receipts: db.receipts }
-  return runItemImport(copy, rows, target, packs)
+  return runItemImport(copy, rows, target, packs, opts)
 }
-export function importItemRows(db, setDb, rows, target, packs) {
-  const pre = previewItemImport(db, rows, target, packs)
+export function importItemRows(db, setDb, rows, target, packs, opts) {
+  const pre = previewItemImport(db, rows, target, packs, opts)
   if (pre.error) return pre
-  setDb((d) => { runItemImport(d, rows, target, packs); return d })
+  setDb((d) => { runItemImport(d, rows, target, packs, opts); return d })
   return pre
 }

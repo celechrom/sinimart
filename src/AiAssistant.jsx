@@ -130,7 +130,7 @@ export function MorningReport({ db, setDb, cloud, go }) {
         <h4><Sunrise size={16} /> Morning report</h4>
         <SwitchRow label="Send every morning at 7:00" hint="Yesterday's sales for each shop, things to look at (refunds, voids, discounts by staff, below-cost prices), what to order, slow stock, expenses" checked={!!ai.morning} onChange={(v) => set({ morning: v })} />
         <Field label="Language"><select className="input" value={ai.lang || 'en'} onChange={(e) => set({ lang: e.target.value })}><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></Field>
-        <div className="small" style={{ margin: '6px 0 12px' }}><Bell size={14} /> Goes to: {channels.length ? <b>{channels.join(' and ')}</b> : <span style={{ color: 'var(--danger)' }}>nowhere yet</span>} · <button className="linkbtn" onClick={() => go('settings')}>Set up in Settings → Owner alerts</button></div>
+        <div className="small" style={{ margin: '6px 0 12px' }}><Bell size={14} /> Goes to: {channels.length ? <b>{channels.join(' and ')}</b> : <span style={{ color: 'var(--danger)' }}>nowhere yet</span>} · <button className="linkbtn" onClick={() => { try { sessionStorage.setItem('sinimart-set-tab', 'alerts') } catch { /* */ } go('settings') }}>Set up in Settings → Owner alerts</button></div>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <button className="btn" disabled={busy || !aiReady(cloud)} onClick={() => run('yesterday', false)}><Sparkles size={16} />Preview yesterday</button>
           <button className="btn" disabled={busy || !aiReady(cloud)} onClick={() => run('today', false)}>Today so far</button>

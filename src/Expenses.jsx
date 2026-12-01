@@ -46,7 +46,7 @@ export function Expenses({ db, setDb, user, cloud }) {
   }
   const save = (f) => {
     const amt = r2(Number(f.amount))
-    if (!(amt > 0)) return toast('Enter the amount')
+    if (expenseErrors(f).any) return
     setDb((d) => {
       d.expenses = d.expenses || []
       const row = { ...f, id: f.id || uid('ex_'), amount: amt, tax: f.tax === '' ? 0 : r2(Number(f.tax)), by: f.by || user.id, at: f.at || Date.now() }
@@ -56,7 +56,9 @@ export function Expenses({ db, setDb, user, cloud }) {
       if (row.category && !expenseCats(d).includes(row.category)) d.settings.expenseCats = [...(d.settings.expenseCats || []), row.category]
       return d
     })
-    setEdit(null); toast('Expense saved')
+    setEdit(null)
+    const d = new Date(f.date), mo = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    if (mo !== month) { setMonth(mo); toast(`Expense saved in ${mo} — showing that month`) } else toast('Expense saved')
   }
   return (
     <div style={{ maxWidth: 980 }}>
@@ -90,22 +92,35 @@ export function Expenses({ db, setDb, user, cloud }) {
   )
 }
 
+export function expenseErrors(f) {
+  const amt = Number(f.amount), tax = f.tax === '' || f.tax == null ? 0 : Number(f.tax)
+  const e = {
+    amount: f.amount === '' || f.amount == null ? 'Type the amount' : isNaN(amt) ? 'Not a number' : amt <= 0 ? 'The amount must be above 0' : amt > 1e7 ? 'Too large' : Math.abs(amt * 100 - Math.round(amt * 100)) > 1e-6 ? 'At most 2 decimals' : '',
+    tax: isNaN(tax) || tax < 0 ? "Tax can't be negative" : tax > amt ? 'Tax can\'t be more than the amount' : '',
+    date: !f.date ? 'Choose the date' : f.date > Date.now() + 86400000 * 31 ? 'This date is more than a month ahead — check the year' : '',
+  }
+  e.any = !!(e.amount || e.tax || e.date)
+  return e
+}
+
 function ExpenseModal({ db, f0, onClose, onSave, onDelete }) {
   const [f, setF] = useState(f0)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  const errs = expenseErrors(f)
+  const ahead = !errs.date && f.date > Date.now() + 86400000
   return (
-    <Modal title={f.id ? 'Expense' : 'New expense'} onClose={onClose} footer={<>{onDelete && <button className="btn ghost danger" onClick={onDelete}><Trash2 size={16} />Delete</button>}<div style={{ flex: 1 }} /><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={() => onSave(f)}>SAVE</button></>}>
+    <Modal title={f.id ? 'Expense' : 'New expense'} onEnter={() => !errs.any && onSave(f)} onClose={onClose} footer={<>{onDelete && <button className="btn ghost danger" onClick={onDelete}><Trash2 size={16} />Delete</button>}<div style={{ flex: 1 }} /><button className="btn" onClick={onClose}>Cancel</button>{errs.any && <span className="why">{errs.amount || errs.tax || errs.date}</span>}<button className="btn primary" disabled={errs.any} onClick={() => onSave(f)}>SAVE</button></>}>
       {f.fromAi && <div className="rv-warn" style={{ marginBottom: 10 }}><Sparkles size={16} />Read by AI — please check the amount and date.</div>}
       {f.photo && <img src={f.photo} alt="Bill" style={{ maxWidth: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 8, marginBottom: 10 }} />}
       <div className="grid2">
-        <Field label="Date"><input className="input" type="date" value={dayInput(f.date)} onChange={(e) => e.target.value && setF({ ...f, date: fromDayInput(e.target.value) })} /></Field>
+        <Field label="Date" error={errs.date} hint={ahead ? 'This date is in the future' : ''}><input className="input" type="date" value={dayInput(f.date)} onChange={(e) => e.target.value && setF({ ...f, date: fromDayInput(e.target.value) })} /></Field>
         <Field label="Shop"><select className="input" value={f.storeId || ''} onChange={(e) => setF({ ...f, storeId: e.target.value || null })}><option value="">All shops (shared)</option>{db.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
         <Field label="Category"><select className="input" value={f.category} onChange={set('category')}>{expenseCats(db).map((c) => <option key={c}>{c}</option>)}</select></Field>
-        <Field label="Amount (incl. tax)"><input className="input" type="number" inputMode="decimal" step="0.01" value={f.amount} onChange={set('amount')} /></Field>
+        <Field label="Amount (incl. tax)" error={f.amount !== '' ? errs.amount : ''}><input className="input" type="number" inputMode="decimal" step="0.01" value={f.amount} onChange={set('amount')} /></Field>
         <Field label="Paid to"><input className="input" value={f.vendor} onChange={set('vendor')} placeholder="TNB, landlord, …" /></Field>
         <Field label="Paid by"><select className="input" value={f.method} onChange={set('method')}>{['Cash', 'Bank transfer', 'Card', 'Cash drawer', 'Other'].map((x) => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Bill / invoice no."><input className="input" value={f.invoiceNo} onChange={set('invoiceNo')} /></Field>
-        <Field label="Tax in the amount"><input className="input" type="number" step="0.01" value={f.tax} onChange={set('tax')} /></Field>
+        <Field label="Tax in the amount" error={errs.tax}><input className="input" type="number" step="0.01" value={f.tax} onChange={set('tax')} /></Field>
       </div>
       <Field label="Note"><input className="input" value={f.note} onChange={set('note')} /></Field>
     </Modal>

@@ -2,6 +2,7 @@
 // The POS screens are translated on the fly: text on screen that matches the
 // dictionary is swapped for the Malay version (English stays the source text).
 // Receipts use their own language setting (Back Office → Settings).
+import { useEffect, useState } from 'react'
 import { MS, MS_PATTERNS } from './i18n-ms'
 
 const KEY = 'sinimart-lang'
@@ -22,12 +23,34 @@ export function tr(text, lang = getLang()) {
 const cap = (k) => k.charAt(0) + k.slice(1).toLowerCase()
 
 // Translate the page as React draws it. Only text nodes and a few attributes are
-// changed in place (never replaced), so React keeps working normally.
+// changed in place (never replaced), so React keeps working normally. The English
+// text is remembered, so the language can be switched back without reloading.
+const origText = new WeakMap(), setText = new WeakMap(), origAttr = new WeakMap()
+const ATTRS = ['placeholder', 'title', 'aria-label']
+let running = null
 export function startTranslator(root = document.body) {
   if (getLang() !== 'ms' || typeof MutationObserver === 'undefined') return () => {}
+  if (running) return running
   const skip = (n) => { const el = n.nodeType === 3 ? n.parentElement : n; return !el || !!el.closest?.('[data-notr], input, textarea, script, style') }
-  const doText = (n) => { if (skip(n)) return; const v = n.nodeValue; const t = tr(v, 'ms'); if (t !== v) n.nodeValue = t }
-  const doAttrs = (el) => { if (el.closest?.('[data-notr]')) return; for (const a of ['placeholder', 'title', 'aria-label']) { const v = el.getAttribute?.(a); if (v) { const t = tr(v, 'ms'); if (t !== v) el.setAttribute(a, t) } } }
+  const doText = (n) => {
+    if (skip(n)) return
+    const v = n.nodeValue
+    if (setText.get(n) === v) return // already ours
+    const t = tr(v, 'ms')
+    origText.set(n, v)
+    if (t !== v) { setText.set(n, t); n.nodeValue = t } else setText.delete(n)
+  }
+  const doAttrs = (el) => {
+    if (el.closest?.('[data-notr]')) return
+    for (const a of ATTRS) {
+      const v = el.getAttribute?.(a); if (!v) continue
+      const mem = origAttr.get(el) || {}
+      if (mem[a]?.set === v) continue
+      const t = tr(v, 'ms')
+      mem[a] = { orig: v, set: t }; origAttr.set(el, mem)
+      if (t !== v) el.setAttribute(a, t)
+    }
+  }
   const walk = (n) => {
     if (n.nodeType === 3) return doText(n)
     if (n.nodeType !== 1) return
@@ -43,7 +66,29 @@ export function startTranslator(root = document.body) {
       else for (const n of m.addedNodes) walk(n)
     }
   })
-  obs.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label'] })
+  obs.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS })
   document.documentElement.lang = 'ms'
-  return () => obs.disconnect()
+  running = () => {
+    obs.disconnect(); running = null
+    // put the English back
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+    for (let x = w.nextNode(); x; x = w.nextNode()) {
+      if (x.nodeType === 3) { if (setText.has(x) && setText.get(x) === x.nodeValue) { x.nodeValue = origText.get(x); setText.delete(x) } }
+      else { const mem = origAttr.get(x); if (mem) { for (const a of ATTRS) if (mem[a] && x.getAttribute(a) === mem[a].set) x.setAttribute(a, mem[a].orig); origAttr.delete(x) } }
+    }
+    document.documentElement.lang = 'en-GB'
+  }
+  return running
+}
+// switch language now, without reloading (POS, PIN screen, menu)
+export function switchLang(l) {
+  if (getLang() === l) return
+  setLang(l)
+  if (l === 'ms') startTranslator(document.body); else running?.()
+  window.dispatchEvent(new Event('sm-lang'))
+}
+export function useLang() {
+  const [l, setL] = useState(getLang())
+  useEffect(() => { const f = () => setL(getLang()); window.addEventListener('sm-lang', f); return () => window.removeEventListener('sm-lang', f) }, [])
+  return l
 }

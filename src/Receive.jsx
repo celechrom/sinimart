@@ -275,7 +275,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
           <div className="card">
             <div className="tbl-wrap">
               <table className="tbl rv-tbl">
-                <thead><tr><th style={{ width: 34 }} /><th>Invoice line</th><th>Item in Sini Mart</th><th className="num">Qty</th><th className="num">Units/pack</th><th className="num">Price</th><th className="num">Amount</th><th className="num">Stock +</th><th>Expiry</th><th /></tr></thead>
+                <thead><tr><th style={{ width: 34 }} /><th>Invoice line</th><th>Item in Sini Mart</th><th className="num">Qty</th><th className="num">Units/pack</th><th className="num" title="Cost of one invoiced unit (e.g. one carton)">Unit cost</th><th className="num">Line total</th><th className="num">Stock +</th><th>Expiry</th><th /></tr></thead>
                 <tbody>
                   {rows.map((r) => {
                     const it = itemById[r.itemId]
@@ -294,8 +294,8 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
                         </td>
                         <td className="num" data-l="Qty"><input className="input rv-n" disabled={readOnly} type="number" step="any" value={r.qty} onChange={(e) => upd(r.key, { qty: e.target.value, mathOk: null, repaired: false })} /></td>
                         <td className="num" data-l="Units/pack"><input className="input rv-n" disabled={readOnly} type="number" min="1" step="1" value={r.packSize} onChange={(e) => upd(r.key, { packSize: e.target.value })} /></td>
-                        <td className="num" data-l="Price"><input className="input rv-n" disabled={readOnly} type="number" step="0.01" value={r.unitPrice ?? ''} onChange={(e) => upd(r.key, { unitPrice: e.target.value === '' ? null : e.target.value, amount: null, mathOk: null, repaired: false })} /></td>
-                        <td className="num" data-l="Amount">{r.amount != null ? m(r.amount) : '—'}</td>
+                        <td className="num" data-l="Unit cost"><input className="input rv-n" aria-label="Unit cost" disabled={readOnly} type="number" step="0.01" value={r.unitPrice ?? ''} onChange={(e) => upd(r.key, { unitPrice: e.target.value === '' ? null : e.target.value, amount: null, mathOk: null, repaired: false })} /></td>
+                        <td className="num" data-l="Line total">{r.amount != null ? m(r.amount) : '—'}</td>
                         <td className="num" data-l="Stock +"><b style={{ color: r.stockQty > 0 ? undefined : 'var(--danger)' }}>{r.stockQty > 0 ? '+' + r.stockQty : '—'}</b>{itemById[r.itemId]?.price > 0 && r.unitCost > itemById[r.itemId].price && <div className="small" style={{ color: 'var(--danger)' }}>cost above selling price {m(itemById[r.itemId].price)}</div>}{r.unitCost != null && <div className="small muted">@ {Number(r.unitCost).toFixed(2)}{it?.cost ? <> (now {it.cost.toFixed(2)})</> : null}</div>}
                           {poLine(r.itemId) && (() => { const l = poLine(r.itemId), left = r2(l.qty - (l.received || 0)); return <div className="small" style={{ color: left === r.stockQty ? 'var(--ok)' : 'var(--warn)' }}>PO: {left} to receive</div> })()}</td>
                         <td data-l="Expiry">{(it?.trackExpiry || r.expiry) ? <input className="input" style={{ width: 140, padding: 7 }} type="date" disabled={readOnly} value={r.expiry || ''} onChange={(e) => upd(r.key, { expiry: e.target.value })} /> : <span className="muted small">—</span>}</td>
@@ -336,6 +336,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
         <div className="rv-foot">
           {d.status === 'pending' && isManager && <button className="btn danger" onClick={reject}><X size={16} />Reject</button>}
           <div style={{ flex: 1 }} />
+          {(() => { const why = !inc.length ? 'Tick at least one line' : unmatched ? `${unmatched} line${unmatched === 1 ? '' : 's'} still need an item (red)` : badQty.length ? 'A quantity is missing or not valid' : badPrice.length ? 'A unit cost is not valid' : ''; return isManager && why ? <span className="why">{why}</span> : !isManager && !inc.length ? <span className="why">Tick at least one line</span> : null })()}
           {isManager ? <>
             <button className="btn" onClick={savePending} disabled={!rows.length}>Save for later</button>
             <button className="btn primary" disabled={!canAccept} onClick={accept}><Check size={18} />ACCEPT & ADD TO STOCK</button>
@@ -348,11 +349,11 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
           onPick={(itemId) => { upd(pick, { itemId, confirmed: true, score: 1, how: 'manual' }); setPick(null) }}
           onCreate={() => { setNewItem(row); setPick(null) }} />
       })()}
-      {newItem && <ItemModal db={db} allowVariants={false} item={{ id: null, name: nameCase(db, titleCase(newItem.desc)), categoryId: null, description: '', price: newItem.unitCost ? Math.ceil(newItem.unitCost * 1.25 * 10) / 10 : '', cost: newItem.unitCost ? r2(newItem.unitCost) : '', sku: newItem.code || '', barcode: newItem.barcode || '', trackStock: true, stockBy: {}, priceBy: {}, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, image: null }}
+      {newItem && <ItemModal db={db} allowVariants={false} stockNote="from this delivery" item={{ id: null, name: nameCase(db, titleCase(newItem.desc)), categoryId: null, description: '', price: newItem.unitCost ? Math.ceil(newItem.unitCost * 1.25 * 10) / 10 : '', cost: newItem.unitCost ? r2(newItem.unitCost) : '', sku: newItem.code || '', barcode: newItem.barcode || '', trackStock: true, stockBy: {}, priceBy: {}, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, image: null }}
         onClose={() => setNewItem(null)}
         onSave={(it) => {
           const id = it.id
-          setDb((db2) => { db2.items.push({ ...it, id, price: it.price === '' ? null : r2(Number(it.price)), cost: r2(Number(it.cost) || 0), stockBy: {}, priceBy: {}, lowStock: Number(it.lowStock) || 0 }); return db2 })
+          setDb((db2) => { db2.items.push({ ...it, id, price: it.price === '' || it.price == null ? null : r2(Number(it.price)), cost: r2(Number(it.cost) || 0), stockBy: {}, priceBy: Object.fromEntries(Object.entries(it.priceBy || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, r2(Number(v))])), lowStock: Number(it.lowStock) || 0 }); return db2 })
           upd(newItem.key, { itemId: id, confirmed: true, score: 1, how: 'new' }); setNewItem(null); toast('Item created')
         }} />}
     </div>

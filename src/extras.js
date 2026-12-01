@@ -113,8 +113,9 @@ export const DENOMS = [100, 50, 20, 10, 5, 1, 0.5, 0.2, 0.1, 0.05]
 export function summarizeShift(db, sh) {
   const rec = db.receipts.filter((r) => r.shiftId === sh.id)
   const cashOf = (r) => r.payments.filter((p) => isCash(p.type)).reduce((a, p) => a + p.amount, 0)
-  const cashSales = r2(rec.filter((r) => r.type === 'sale').reduce((a, r) => a + cashOf(r), 0))
-  const cashRefunds = r2(-rec.filter((r) => r.type === 'refund').reduce((a, r) => a + cashOf(r), 0))
+  // cash in vs cash given back (a return without a receipt is a sale with negative cash: it is a refund)
+  const cashSales = r2(rec.reduce((a, r) => a + Math.max(0, cashOf(r)), 0))
+  const cashRefunds = r2(rec.reduce((a, r) => a + Math.max(0, -cashOf(r)), 0))
   const payIn = r2(sh.moves.filter((x) => x.kind === 'in').reduce((a, x) => a + x.amount, 0))
   const payOut = r2(sh.moves.filter((x) => x.kind === 'out').reduce((a, x) => a + x.amount, 0))
   const expected = r2(sh.startCash + cashSales - cashRefunds + payIn - payOut)
@@ -125,7 +126,8 @@ export function summarizeShift(db, sh) {
   const returns = r2(-rec.reduce((a, r) => a + (r.type === 'refund' ? r.subtotal : r.lines.filter((l) => l.qty < 0).reduce((b, l) => b + l.gross, 0)), 0))
   const disc = r2(rec.reduce((a, r) => a + r.discountTotal, 0))
   const tax = r2(rec.reduce((a, r) => a + r.taxAdded + r.taxIncluded, 0))
-  return { cashSales, cashRefunds, payIn, payOut, expected, byPay, net, gross, returns, disc, tax, count: rec.filter((r) => r.type === 'sale').length }
+  const rounding = r2(rec.reduce((a, r) => a + (Number(r.rounding) || 0), 0))
+  return { cashSales, cashRefunds, payIn, payOut, expected, byPay, net, gross, returns, disc, tax, rounding, count: rec.filter((r) => r.type === 'sale').length }
 }
 export function shiftText(db, sh) {
   const s = db.settings, m = (n) => money(n, s), x = summarizeShift(db, sh)

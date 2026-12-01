@@ -45,6 +45,8 @@ export function money(n, settings) {
 }
 // Contact checks (bug report M15): a phone needs 7–15 digits and only + - ( ) and spaces; email needs name@domain.tld
 export const phoneOk = (v) => !String(v || '').trim() || (/^[+\d\s()-]+$/.test(String(v).trim()) && (String(v).replace(/\D/g, '').length >= 7) && String(v).replace(/\D/g, '').length <= 15)
+// L6: say what is wrong with a phone number (letters vs too short / too long)
+export const phoneMsg = (v) => { const t = String(v || '').trim(); const n = t.replace(/\D/g, '').length; return !/^[+\d\s()-]+$/.test(t) ? 'Use digits only, e.g. 012-345 6789' : n < 7 ? 'Too short — a phone number has at least 7 digits' : 'Too long — at most 15 digits' }
 export const emailOk = (v) => !String(v || '').trim() || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v).trim())
 
 // Limits for prices typed at the counter (bug report M7): above BIG_AMOUNT the cashier confirms
@@ -149,7 +151,9 @@ export function openExternal(url) {
 }
 export function toCsv(rows) {
   return rows.map((r) => r.map((c) => {
-    const s = String(c ?? '')
+    let s = String(c ?? '')
+    // a typed name like =HYPERLINK(...) must not run as a formula in Excel (L15); numbers stay numbers
+    if (typeof c === 'string' && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?$/.test(s)) s = "'" + s
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
   }).join(',')).join('\n')
 }
@@ -213,3 +217,6 @@ export function buildReceipt({ no, date, lines, calc, discountIds, customerId, e
     refunded: false, note, storeId: storeId || null, ...extra,
   }
 }
+
+// '2027-12-01' (stored dates) shown like every other date: '01 Dec 2027' (L14)
+export const fmtIso = (iso) => (iso ? fmtDate(new Date(String(iso).slice(0, 10) + 'T12:00:00')) : '')

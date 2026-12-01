@@ -1,3 +1,4 @@
+import { NAME_MAX } from './valid'
 import { useState } from 'react'
 import { Plus, Trash2, Store, ShieldCheck } from 'lucide-react'
 import { uid } from './lib'
@@ -59,7 +60,7 @@ export function Shops({ db, setDb }) {
           }}><Trash2 size={16} />Delete</button>}
           <div style={{ flex: 1 }} />
           <button className="btn primary" disabled={!edit.name.trim()} onClick={() => { const v = { ...edit, name: edit.name.trim() }; setDb((d) => { if (v.id) Object.assign(d.stores.find((x) => x.id === v.id), v); else d.stores.push({ ...v, id: uid('st_') }); return d }); setEdit(null); toast('Shop saved') }}>SAVE</button></>}>
-          <Field label="Shop name"><input autoFocus className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+          <Field label="Shop name"><input autoFocus className="input" maxLength={NAME_MAX} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
           <Field label="Address (printed on receipts)"><textarea className="input" rows={2} value={edit.address || ''} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></Field>
           <Field label="Phone"><input className="input" value={edit.phone || ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></Field>
         </Modal>

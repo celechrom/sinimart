@@ -55,7 +55,7 @@ export default function BoApp() {
           topRight={<>
             <SyncDot cloud={cloud} />
             <StoreSwitch db={limited ? { ...db, stores: mine } : db} value={sid} onChange={setStoreId} allowAll={!limited} />
-            <span className="hide-sm small" style={{ opacity: .9 }}>{user.name}{roleOf(db, user).name !== user.name ? ' · ' + roleOf(db, user).name : ''}</span>
+            <span className="hide-sm small user-name" style={{ opacity: .9 }} title={user.name}>{user.name}{roleOf(db, user).name !== user.name ? ' · ' + roleOf(db, user).name : ''}</span>
             <a className="applink" href="./pos.html" target="_blank" rel="noopener"><ExternalLink size={14} /><span className="hide-sm">Open </span>POS</a>
             <button className="iconbtn" title="Lock" onClick={() => setUser(null)}><Lock size={20} /></button>
           </>} />

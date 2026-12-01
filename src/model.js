@@ -159,13 +159,20 @@ export function migrateMulti(db) {
     if (st.targetMargin === undefined) st.targetMargin = 20
     if (!st.priceRounding) st.priceRounding = '0.10'
     if (st.expiryWarnDays === undefined) st.expiryWarnDays = 30
-    if (st.autoLockMin === undefined) st.autoLockMin = 0
+    if (st.autoLockMin === undefined) st.autoLockMin = 5
     if (!st.receiptLang) st.receiptLang = 'en'
     if (!st.priceLevels) st.priceLevels = []
     if (st.voucherMonths === undefined) st.voucherMonths = 12
     // demo data still in use? (decides whether demo PINs are shown on the login screen)
     if (st.demo === undefined) st.demo = db.employees.some((e) => e.id === 'e_cashier' && e.pin === '1111')
     if (!st.paymentTypes.some((t) => /credit|hutang/i.test(t))) st.creditEnabled = st.creditEnabled ?? true
+    // repair settings a till can't sell with (no Cash, duplicate types, no currency / name)
+    { const seen = new Set(); st.paymentTypes = (st.paymentTypes || []).map((t) => String(t).trim()).filter((t) => { const k = t.toLowerCase(); if (!t || seen.has(k)) return false; seen.add(k); return true }) }
+    if (!st.paymentTypes.some((t) => /cash|tunai/i.test(t))) st.paymentTypes.unshift('Cash')
+    if (!String(st.currency ?? '').trim()) st.currency = 'RM'
+    if (!String(st.storeName ?? '').trim()) st.storeName = 'Sini Mart'
+    // auto-lock now defaults to 5 minutes (once; the owner can still choose Never afterwards)
+    if (!st.lockDefault5) { if (!st.autoLockMin) st.autoLockMin = 5; st.lockDefault5 = true }
   }
   db.purchaseOrders = db.purchaseOrders || []
   db.transfers = db.transfers || []
