@@ -6,6 +6,7 @@ import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_
 import { Modal, Field, SwitchRow, toast, initials, askConfirm } from './ui'
 import { stockOf, setStock, addStock, priceOf, storeName, nameCase, can, ALL, roleOf } from './model'
 import { askManagerPin, bigMoneyOk, bigLimit, askReason } from './ManagerPin'
+import { ScanButton } from './Scanner'
 import { useStore } from './store'
 import { useImage, putImage, deleteImage, photoToDataUrl } from './images'
 import { recordPrice, queueTag, fmtQty, lowLevel, addBatch, findCode, baseUnit, isCash, logAudit } from './retail'
@@ -389,8 +390,8 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
           <Field label={`Price (${db.settings.currency}) — empty = ask at sale`}><input className="input" type="number" step="0.01" min="0" value={f.price ?? ''} onChange={set('price')} placeholder="Variable" />{errs.price && <span className="field-err">{errs.price}</span>}</Field>
           {showCost && <Field label="Cost" error={errs.cost}><input className="input" type="number" step="0.01" value={f.cost} onChange={set('cost')} /></Field>}
           <Field label="SKU"><input className="input" value={f.sku} onChange={set('sku')} /></Field>
-          <Field label="Barcode"><div className="row"><input className="input grow" value={f.barcode} onChange={set('barcode')} /><button className="btn sm" onClick={() => setF({ ...f, barcode: genBarcode() })}>Generate</button></div></Field>
-          <Field label="Other barcodes (same product, other packaging) — separate with commas"><input className="input" value={f.barcodesText} onChange={set('barcodesText')} placeholder="e.g. 9556001000011, 9300601000011" /></Field>
+          <Field label="Barcode"><div className="row"><input className="input grow" value={f.barcode} onChange={set('barcode')} inputMode="numeric" /><ScanButton onCode={(c) => setF((x) => ({ ...x, barcode: c }))} /><button className="btn sm" onClick={() => setF({ ...f, barcode: genBarcode() })}>Generate</button></div></Field>
+          <Field label="Other barcodes (same product, other packaging) — separate with commas"><div className="row"><input className="input grow" value={f.barcodesText} onChange={set('barcodesText')} placeholder="e.g. 9556001000011, 9300601000011" /><ScanButton onCode={(c) => setF((x) => ({ ...x, barcodesText: [x.barcodesText, c].filter((t) => t && t.trim()).join(', ') }))} /></div></Field>
           {f.trackStock && <Field label="Low stock alert at"><input className="input" type="number" step="any" value={f.lowStock} onChange={set('lowStock')} /></Field>}
         </div>
         {bundleOn && <Field label="Items inside this bundle / hamper">
@@ -427,7 +428,7 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
                 <td className="num"><input className="input rv-n" type="number" min="2" step={f.soldBy === 'weight' ? 'any' : 1} aria-label={(u.name || 'Pack') + ' inside'} aria-invalid={!!errs.packs[k]} value={u.qty} onChange={(e) => up({ qty: e.target.value })} />{errs.packs[k] && <div className="field-err">{errs.packs[k]}</div>}{!errs.packs[k] && packWarn[k] && <div className="small" style={{ color: 'var(--warn)' }}>{packWarn[k]}</div>}</td>
                 <td className="num"><input className="input rv-n" style={{ width: 96 }} type="number" step="0.01" placeholder="not sold" value={u.price ?? ''} onChange={(e) => up({ price: e.target.value })} />{u.price !== '' && u.price != null && f.price ? <div className="small muted">{each.toFixed(2)}/{f.unitName} · {Math.round((1 - each / f.price) * 100)}% off</div> : null}</td>
                 {showCost && <td className="num"><input className="input rv-n" style={{ width: 96 }} type="number" step="0.01" placeholder={f.cost ? (f.cost * (Number(u.qty) || 1)).toFixed(2) : ''} value={u.cost ?? ''} onChange={(e) => up({ cost: e.target.value })} /></td>}
-                <td><div className="row" style={{ gap: 4 }}><input className="input" style={{ width: 140 }} value={u.barcode || ''} onChange={(e) => up({ barcode: e.target.value })} /><button className="btn sm" title="Generate" onClick={() => up({ barcode: genBarcode() })}>#</button></div></td>
+                <td><div className="row" style={{ gap: 4 }}><input className="input" style={{ width: 140 }} value={u.barcode || ''} onChange={(e) => up({ barcode: e.target.value })} /><ScanButton onCode={(c) => up({ barcode: c })} /><button className="btn sm" title="Generate" onClick={() => up({ barcode: genBarcode() })}>#</button></div></td>
                 <td><button className="iconbtn" aria-label="Remove" onClick={() => setF({ ...f, units: f.units.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}</tbody></table>}
           <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
             {[['CARTON', 24], ['CARTON', 12], ['PACK', 6], ['DOZEN', 12], ['BOX', 10]].map(([n, q]) => <button key={n + q} className="btn sm" onClick={() => setF({ ...f, units: [...f.units, { id: uid('u_'), name: n, qty: q, price: '', cost: '', barcode: '' }] })}><Plus size={12} />{n} {q}</button>)}
@@ -457,7 +458,7 @@ export function ItemModal({ db, item, onClose, onSave, onDelete, showCost = true
                 <td className="num"><input className="input rv-n" type="number" step="0.01" value={v.price ?? ''} onChange={(e) => up({ price: e.target.value })} /></td>
                 {showCost && <td className="num"><input className="input rv-n" type="number" step="0.01" value={v.cost ?? ''} onChange={(e) => up({ cost: e.target.value })} /></td>}
                 <td><input className="input" style={{ width: 100 }} value={v.sku || ''} onChange={(e) => up({ sku: e.target.value })} /></td>
-                <td><div className="row" style={{ gap: 4 }}><input className="input" style={{ width: 140 }} value={v.barcode || ''} onChange={(e) => up({ barcode: e.target.value })} /><button className="btn sm" title="Generate" onClick={() => up({ barcode: genBarcode() })}>#</button></div></td>
+                <td><div className="row" style={{ gap: 4 }}><input className="input" style={{ width: 140 }} value={v.barcode || ''} onChange={(e) => up({ barcode: e.target.value })} /><ScanButton onCode={(c) => up({ barcode: c })} /><button className="btn sm" title="Generate" onClick={() => up({ barcode: genBarcode() })}>#</button></div></td>
                 {f.trackStock && db.stores.map((x) => <td key={x.id} className="num"><input className="input rv-n" type="number" step="any" value={v.stockBy?.[x.id] ?? 0} onChange={(e) => up({ stockBy: { ...v.stockBy, [x.id]: e.target.value } })} /></td>)}
               </tr>
             })}

@@ -15,6 +15,7 @@ import { codesOf, isBundle, bundleAvail, levelsOf, levelPrice, notify } from './
 import { withLog, withLogs, TicketHistory, CreditHistory } from './TicketLog'
 import { pagesFor, shelfSize, sizeFor, resizeTiles, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS, TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
 import { printBill } from './printer'
+import { ScanButton } from './Scanner'
 import { askReason, askManagerPin, isManagerUser, bigMoneyOk, bigLimit } from './ManagerPin'
 import { uniqueName, clip, TICKET_NAME_MAX, NAME_MAX, cashOk } from './valid'
 
@@ -364,6 +365,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
         {searching ? (
           <>
             <input autoFocus={searching === 'type'} className="search" placeholder="Search name, SKU or scan barcode…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onSearchKey} onFocus={() => setSearching('type')} />
+            <ScanButton className="iconbtn" title="Scan a barcode with the camera" onCode={(c) => { if (!scan(c)) setQ(c) }} />
             <button className="iconbtn" aria-label="Close search" title="Back to the shelves" onClick={closeSearch}><X size={22} /></button>
           </>
         ) : <div className="title">Sales</div>}

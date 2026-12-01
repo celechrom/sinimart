@@ -61,7 +61,14 @@ async function claude(body: Record<string, unknown>) {
 }
 const textOf = (m: any) => (m.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n').trim()
 async function forcedTool(system: string, content: unknown[], tool: Record<string, unknown>) {
-  const m = await claude({ system, messages: [{ role: 'user', content }], tools: [tool], tool_choice: { type: 'tool', name: tool.name } })
+  let m
+  try {
+    m = await claude({ system, messages: [{ role: 'user', content }], tools: [tool], tool_choice: { type: 'tool', name: tool.name } })
+  } catch (e) {
+    // some models (and models with thinking on) refuse a forced tool choice — ask for the tool in words instead
+    if (!/tool_choice/i.test(String((e as Error)?.message))) throw e
+    m = await claude({ system: `${system}\n\nAlways answer by calling the tool "${tool.name}" exactly once. Do not write anything else.`, messages: [{ role: 'user', content }], tools: [tool], tool_choice: { type: 'auto' } })
+  }
   const use = (m.content || []).find((c: any) => c.type === 'tool_use')
   if (!use) throw new Error('The AI did not return a result')
   return use.input
