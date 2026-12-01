@@ -609,3 +609,4 @@ img, video, canvas { max-width: 100%; }
 .bo-nav .grp-btn { display: flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; user-select: none; }
 .bo-nav .grp-btn:hover { color: var(--text); }
 .bo-nav .grp-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.noshift-bar { display: block; width: 100%; border: 0; background: var(--brand-50); color: var(--brand-700); font-size: 13px; font-weight: 600; padding: 6px 12px; text-align: center; cursor: pointer; min-height: 32px; }

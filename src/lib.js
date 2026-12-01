@@ -195,7 +195,7 @@ export function seedDb() {
       cashRounding: 0.05, loyaltyEnabled: true, loyaltyPercent: 1, pointValue: 0.01,
       paymentTypes: ['Cash', 'Card', 'DuitNow QR', 'E-wallet'], openTicketsEnabled: true,
       predefinedTickets: ['Counter 1', 'Counter 2', 'Delivery', 'Phone order'],
-      requireShift: false, nextReceiptNo: 1, darkMode: false, demo: false,
+      requireShift: true, nextReceiptNo: 1, darkMode: false, demo: false,
     },
     categories: [], items: [], taxes: [], discounts: [], customers: [], suppliers: [],
     employees: [{ id: 'e_owner', name: 'Owner', pin: '', role: 'owner' }],

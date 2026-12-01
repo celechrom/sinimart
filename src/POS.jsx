@@ -212,7 +212,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   useEffect(() => { window.__smBusy = paying; return () => { window.__smBusy = false } }, [paying])
   const startCharge = async () => {
     if (!ticket.lines.length) return
-    if (s.requireShift && !currentShift && !training) { toast('Open a shift before taking payments'); goShift(); return }
+    if (s.requireShift !== false && !currentShift && !training && !roleOf(db, user).fixed) { toast('Open a shift before taking payments'); goShift(); return }
     // returns without a receipt: a reason always, and a manager's PIN above the limit (N14)
     const noRec = ticket.lines.filter((l) => l.qty < 0 && !l.returnOf)
     if (noRec.length && !ticket.returnReason) {
@@ -319,6 +319,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
 
   return (
     <>
+      {!training && !currentShift && s.requireShift !== false && roleOf(db, user).fixed && <button type="button" className="noshift-bar" onClick={goShift}>No shift open — owner sales today are not in a shift's cash count. <u>Open a shift</u></button>}
       {training && <div className="training-bar"><GraduationCap size={16} />TRAINING MODE — sales are not saved, stock doesn't change</div>}
       <div className="topbar">
         <button className="iconbtn" onClick={openDrawer} aria-label="Menu"><Menu size={24} /></button>

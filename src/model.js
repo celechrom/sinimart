@@ -172,6 +172,8 @@ export function migrateMulti(db) {
     if (!String(st.currency ?? '').trim()) st.currency = 'RM'
     if (!String(st.storeName ?? '').trim()) st.storeName = 'Sini Mart'
     // auto-lock now defaults to 5 minutes (once; the owner can still choose Never afterwards)
+    // owner's rule (1 Dec 2026): cashiers and managers sell only with an open shift; the owner always can
+    if (!st.shiftRuleV2) { st.requireShift = true; st.shiftRuleV2 = true }
     if (!st.lockDefault5) { if (!st.autoLockMin) st.autoLockMin = 5; st.lockDefault5 = true }
   }
   db.purchaseOrders = db.purchaseOrders || []

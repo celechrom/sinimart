@@ -167,6 +167,24 @@ export default function PosApp() {
   const myStores = userStores(db, user)
   if (!myStores.some((s) => s.id === storeId)) return <><StorePicker db={db} stores={myStores} onPick={setStoreId} title={`${user.name} doesn't work at ${storeName(db, storeId)}. Switch this device to:`} /><ToastHost /></>
 
+  // cashiers and managers use the POS only while a shift is open in this shop; the owner always can
+  const needShift = db.settings.requireShift !== false && !roleOf(db, user).fixed && !currentShift && !training
+  if (needShift) return (
+    <StoreCtx.Provider value={{ storeId, setStoreId }}>
+      <div className="app">
+        <div className="topbar">
+          <div className="title">Open the shift</div>
+          <button className="btn sm" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.6)' }} onClick={() => setUser(null)}><Lock size={16} />Lock</button>
+        </div>
+        <main className="bo-main">
+          <div className="rv-warn" style={{ maxWidth: 620 }}><Clock size={16} /><span>{`No shift is open at ${storeName(db, storeId)}.`}</span> <span>{can(db, user, 'pos.shift') ? 'Count the cash in the drawer and open the shift to start selling.' : 'Ask a manager or the owner to open the shift.'}</span></div>
+          {can(db, user, 'pos.shift') && <Shifts db={db} setDb={setDb} user={user} isManager={isManager} posMode training={training} />}
+        </main>
+      </div>
+      <ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost />
+    </StoreCtx.Provider>
+  )
+
   const pending = db.receivings.filter((r) => r.status === 'pending').length
   const nav = [['pos', 'Sales', ShoppingBasket], ['receipts', 'Receipts', ReceiptText], ['pricecheck', 'Price check', ScanSearch], ['shift', 'Shift', Clock, 'pos.shift'], ['receive', 'Receive stock', ScanLine, 'pos.receiveStock'], ['labels', 'Price tags', Tags, 'pos.labels'], ['voids', 'Void log', ShieldAlert, 'pos.viewAllReceipts'], ['device', 'Printer & display', Printer]]
     .filter((n) => !n[3] || can(db, user, n[3]))

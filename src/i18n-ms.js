@@ -246,6 +246,10 @@ export const MS = {
   'Claude reads the photos — best for handwriting and faded paper': 'Claude membaca gambar — terbaik untuk tulisan tangan dan kertas pudar', 'Scan failed:': 'Imbasan gagal:',
   'e.g. FAVOURITES, DRINKS, CIGARETTES': 'cth. KEGEMARAN, MINUMAN, ROKOK',
 
+  'Open the shift': 'Buka syif', Lock: 'Kunci', 'Count the cash in the drawer and open the shift to start selling.': 'Kira tunai dalam laci dan buka syif untuk mula menjual.',
+  'Ask a manager or the owner to open the shift.': 'Minta pengurus atau pemilik membuka syif.', 'Open a shift': 'Buka syif', "No shift open — owner sales today are not in a shift's cash count.": 'Tiada syif dibuka — jualan pemilik hari ini tidak dikira dalam tunai syif.',
+  'Open a shift before taking payments': 'Buka syif sebelum menerima bayaran',
+
 }
 
 const MONTH_MS = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ogo', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Dis' }
@@ -286,7 +290,7 @@ export const MS_PATTERNS = [
   [/^Give back (.+) by (.+)\?$/, 'Pulangkan $1 melalui $2?'], [/^This finishes the (return|exchange) and can't be undone\.$/, 'Ini menamatkan transaksi dan tidak boleh dibatalkan.'],
   [/^Put (.+) on (.+)'s account\?$/, 'Masukkan $1 ke akaun $2?'], [/^Sell (\d+) vouchers of (.+)\?$/, 'Jual $1 baucar bernilai $2?'], [/^Sell a (.+) voucher\?$/, 'Jual baucar $1?'],
   [/^Take (.+) by (.+) first\. The voucher codes? (is|are) printed next\.$/, 'Ambil $1 melalui $2 dahulu. Kod baucar dicetak selepas ini.'],
-  [/^Category: (.+)$/, 'Kategori: $1'], [/^Tiket \((\d+)\)$/, 'Tiket ($1)'], [/^(\d+) returned$/, '$1 dipulangkan'],
+  [/^No shift is open at (.+)\.$/, 'Tiada syif dibuka di $1.'], [/^Category: (.+)$/, 'Kategori: $1'], [/^Tiket \((\d+)\)$/, 'Tiket ($1)'], [/^(\d+) returned$/, '$1 dipulangkan'],
   [/^\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})(.*)$/, (_, d, mo, y, rest) => `${d} ${MONTH_MS[mo]} ${y}${rest}`],
 
 ]

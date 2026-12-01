@@ -799,7 +799,7 @@ export function SettingsPage({ db, setDb, cloud }) {
       {tab === 'shop' && <div className="card card-pad">
         <h4>Features</h4>
         <SwitchRow label="Open tickets" hint="Save orders and finish them later" checked={f.openTicketsEnabled} onChange={(v) => live('openTicketsEnabled', v)} />
-        <SwitchRow label="Require open shift to sell" hint="Track cash drawer per shift" checked={f.requireShift} onChange={(v) => live('requireShift', v)} />
+        <SwitchRow label="Staff need an open shift to use the POS" hint="Cashiers and managers see “Open the shift” until a shift is open in their shop. The owner can always sell." checked={f.requireShift !== false} onChange={(v) => live('requireShift', v)} />
         <SwitchRow label="Time clock" hint="Staff clock in and out with their PIN on the POS; hours show in Timecards" checked={f.timeClockEnabled} onChange={(v) => live('timeClockEnabled', v)} />
         <SwitchRow label="Block selling when out of stock" hint="Off: the cashier only gets a warning" checked={f.blockNegativeStock} onChange={(v) => live('blockNegativeStock', v)} />
         <SwitchRow label="Names in CAPITAL letters" hint="Item, category and discount names are saved in capitals however they are typed" checked={f.upperNames !== false} onChange={(v) => live('upperNames', v)} />
