@@ -1,6 +1,7 @@
 // Phone camera barcode scanner: uses the browser's own BarcodeDetector when it has one (Chrome / Android),
 // otherwise the ZXing reader (iPhone Safari). Loaded only when the camera button is pressed.
 import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
 import { ScanLine, Camera } from 'lucide-react'
 import { Modal } from './ui'
 
@@ -64,11 +65,53 @@ function ScanModal({ onCode, onClose }) {
   )
 }
 
+// opens the scanner anywhere; resolves with the code, or null when closed
+export function askScan() {
+  return new Promise((resolve) => {
+    const div = document.createElement('div'); document.body.appendChild(div)
+    const root = createRoot(div)
+    let over = false
+    const close = (v) => { if (over) return; over = true; setTimeout(() => { root.unmount(); div.remove() }, 0); resolve(v) }
+    root.render(<ScanModal onCode={(c) => close(c)} onClose={() => close(null)} />)
+  })
+}
+
+// Settings → Camera scanning: on by default. Off hides every camera button.
+const cam = { on: true }
+export const cameraOn = () => cam.on
+
 // a small camera button: onCode(text) gets the scanned code
 export function ScanButton({ onCode, title = 'Scan with the camera', className = 'btn sm' }) {
-  const [open, setOpen] = useState(false)
-  return <>
-    <button type="button" className={className} title={title} aria-label={title} onClick={() => setOpen(true)}><ScanLine size={16} /></button>
-    {open && <ScanModal onClose={() => setOpen(false)} onCode={(c) => { setOpen(false); onCode(c) }} />}
-  </>
+  if (!cam.on) return null
+  return <button type="button" data-scan="1" className={className} title={title} aria-label={title} onClick={async () => { const c = await askScan(); if (c) onCode(c) }}><ScanLine size={16} /></button>
+}
+
+// Every box that says "scan" in its hint (price check, add item to a transfer, labels…) gets a camera button next to it
+const ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>'
+function setNative(inp, v) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(inp, v); inp.dispatchEvent(new Event('input', { bubbles: true })) }
+let installed = false
+function enhance() {
+  if (!cam.on) { document.querySelectorAll('[data-scan-auto]').forEach((b) => b.remove()); document.querySelectorAll('input[data-scan-done]').forEach((i) => delete i.dataset.scanDone); return }
+  document.querySelectorAll('input').forEach((inp) => {
+    if (inp.dataset.scanDone || ['password', 'hidden', 'file', 'checkbox', 'radio', 'number'].includes(inp.type)) return
+    if (!/scan/i.test((inp.placeholder || '') + ' ' + (inp.getAttribute('aria-label') || ''))) return
+    inp.dataset.scanDone = '1'
+    if (inp.parentElement?.querySelector('[data-scan]')) return
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.dataset.scan = '1'; b.dataset.scanAuto = '1'; b.title = 'Scan with the camera'; b.setAttribute('aria-label', 'Scan with the camera'); b.innerHTML = ICON
+    b.style.marginLeft = '6px'
+    b.onclick = async () => { const c = await askScan(); if (!c) return; setNative(inp, c); inp.focus(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })) }
+    inp.insertAdjacentElement('afterend', b)
+  })
+}
+export function setCameraScanning(on) { cam.on = on !== false; if (installed) enhance() }
+export function installCameraEverywhere() {
+  if (installed) return
+  installed = true
+  new MutationObserver(() => enhance()).observe(document.body, { childList: true, subtree: true })
+  enhance()
+}
+// call once from each app with its data: follows Settings → Camera scanning
+export function useCameraScanning(db) {
+  const on = db ? db.settings.cameraScan !== false : true
+  useEffect(() => { setCameraScanning(on); installCameraEverywhere() }, [on])
 }

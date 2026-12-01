@@ -6,7 +6,7 @@ import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_
 import { Modal, Field, SwitchRow, toast, initials, askConfirm } from './ui'
 import { stockOf, setStock, addStock, priceOf, storeName, nameCase, can, ALL, roleOf } from './model'
 import { askManagerPin, bigMoneyOk, bigLimit, askReason } from './ManagerPin'
-import { ScanButton } from './Scanner'
+import { ScanButton, askScan } from './Scanner'
 import { useStore } from './store'
 import { useImage, putImage, deleteImage, photoToDataUrl } from './images'
 import { recordPrice, queueTag, fmtQty, lowLevel, addBatch, findCode, baseUnit, isCash, logAudit } from './retail'
@@ -983,6 +983,8 @@ export function SettingsPage({ db, setDb, cloud, user }) {
         <h4>Features</h4>
         <SwitchRow label="Open tickets" hint="Save orders and finish them later" checked={f.openTicketsEnabled} onChange={(v) => live('openTicketsEnabled', v)} />
         <SwitchRow label="Cash only with an open shift" hint="Cash sales, top ups, refunds and vouchers paid in cash need an open shift in that shop — for everyone, the owner too. Card, QR and e-wallet still work." checked={f.cashNeedsShift !== false} onChange={(v) => live('cashNeedsShift', v)} />
+        <SwitchRow label="Camera barcode scanning" hint="Shows a camera button next to every barcode box in the app (item form, POS search, price check, transfers, labels). The browser asks to use the camera the first time." checked={f.cameraScan !== false} onChange={(v) => live('cameraScan', v)} />
+        {f.cameraScan !== false && <div style={{ padding: '4px 0 10px' }}><button type="button" className="btn sm" onClick={async () => { const c = await askScan(); if (c) toast('Camera works — read: ' + c) }}>Test the camera</button></div>}
         <SwitchRow label="Blind cash count" hint="Cashiers count the drawer at closing without seeing the expected amount (managers still see it)" checked={f.blindCount !== false} onChange={(v) => live('blindCount', v)} />
         <SwitchRow label="Staff need an open shift to use the POS" hint="Cashiers and managers see “Open the shift” until a shift is open in their shop. The owner can always sell." checked={f.requireShift !== false} onChange={(v) => live('requireShift', v)} />
         <SwitchRow label="Time clock" hint="Staff clock in and out with their PIN on the POS; hours show in Timecards" checked={f.timeClockEnabled} onChange={(v) => live('timeClockEnabled', v)} />

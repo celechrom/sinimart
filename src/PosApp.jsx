@@ -1,4 +1,5 @@
 // Sini Mart POS — the counter app (sales, receipts, shift, receive stock)
+import { useCameraScanning } from './Scanner'
 import { useCallback, useEffect, useState } from 'react'
 import { ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X } from 'lucide-react'
 import { askManagerPin, ManagerPinHost, ReasonHost } from './ManagerPin'
@@ -60,6 +61,7 @@ export default function PosApp() {
   // H1 (round 4): this build is the newest the data has seen → record it; an older build is stopped below
   useEffect(() => { if (db && BUILD_TIME > minBuildOf(db)) setDb((d) => { noteBuild(d); return d }) }, [!!db]) // eslint-disable-line react-hooks/exhaustive-deps
   useDeviceHeartbeat(db, setDb, cloud, 'pos', storeId)
+  useCameraScanning(db)
   // lock the POS after a few idle minutes (never in the middle of a payment)
   useEffect(() => {
     const min = lockMinutes(db?.settings)

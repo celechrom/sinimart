@@ -1,4 +1,5 @@
 // Sini Mart Back Office — management app for all shops
+import { useCameraScanning } from './Scanner'
 import { useEffect, useState } from 'react'
 import { Lock, ExternalLink } from 'lucide-react'
 import { ToastHost, PrintHost, ConfirmHost, Modal } from './ui'
@@ -32,6 +33,7 @@ export default function BoApp() {
   // H1 (round 4): this build is the newest the data has seen → record it; an older build is stopped below
   useEffect(() => { if (db && BUILD_TIME > minBuildOf(db)) setDb((d) => { noteBuild(d); return d }) }, [!!db]) // eslint-disable-line react-hooks/exhaustive-deps
   useDeviceHeartbeat(db, setDb, cloud, 'bo', null)
+  useCameraScanning(db)
   // auto-lock (same setting as the POS)
   useEffect(() => {
     const min = lockMinutes(db?.settings)
