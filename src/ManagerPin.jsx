@@ -6,6 +6,7 @@ import { Modal } from './ui'
 import { findByPin } from './pins'
 import { roleOf, can } from './model'
 import { notify } from './extras'
+import { money } from './lib'
 
 // ---------- lockout: 5 wrong PINs → 30 s, 10 → 5 min (and the owner hears about it) ----------
 const GK = 'sinimart-pin-guard'
@@ -67,7 +68,7 @@ export function ManagerPinHost() {
       <div className="mgr-pin">
         <ShieldCheck size={28} color="var(--brand-600)" />
         {req.why && <div className="small" style={{ margin: '6px 0' }}>{req.why}</div>}
-        <div className="muted">{left > 0 ? <span className="why">Too many wrong PINs — try again in {left} s</span> : err ? <span className="why">{err}</span> : 'Manager or owner: enter your PIN'}</div>
+        <div className="muted">{left > 0 ? <span className="why">Too many wrong PINs — try again in {left} s</span> : err ? <span className="why">{err}</span> : (req.need ? 'Owner: enter your PIN' : 'Manager or owner: enter your PIN')}</div>
         <div className="pin-dots">{[0, 1, 2, 3].map((i) => <i key={i} className={i < pin.length ? 'f' : ''} />)}</div>
         <div className="keypad">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((k) => <button key={k} disabled={left > 0} onClick={() => press(k)}>{k}</button>)}
@@ -84,17 +85,15 @@ export function ManagerPinHost() {
 // Top ups, payments, vouchers, returns without a receipt and pay outs are added up per person for the
 // open shift (or today when no shift is open) — two RM 499.95 top ups count as RM 999.90.
 export const bigLimit = (db) => Number(db.settings.bigMoneyLimit) > 0 ? Number(db.settings.bigMoneyLimit) : 500
-// money coming in (top ups, vouchers sold) and money going out (pay outs, returns, write-offs) are added up separately
-export const MONEY_IN = ['topup', 'voucher_sold']
-export const MONEY_OUT = ['payout', 'return_no_receipt', 'credit_adjust', 'voucher_issued']
-const rm = (n) => 'RM ' + (Math.round(n * 100) / 100).toFixed(2)
-export function sinceFor(db, storeId) {
-  const sh = storeId && db.shifts.find((x) => !x.closedAt && x.storeId === storeId)
-  return sh ? sh.openedAt : new Date().setHours(0, 0, 0, 0)
-}
-export function runningTotal(db, userId, storeId, dir = 'in') {
-  const since = sinceFor(db, storeId), types = dir === 'out' ? MONEY_OUT : MONEY_IN
-  return Math.round((db.auditLog || []).filter((e) => e.employeeId === userId && e.at >= since && types.includes(e.type) && (!storeId || !e.storeId || e.storeId === storeId))
+// round 5: ONE running total per person per shift across everything worth money — a voucher, a top up and a pay out
+// all count against the same limit (no more using the limit up once per kind)
+export const MONEY_TYPES = ['topup', 'voucher_sold', 'voucher_issued', 'payout', 'return_no_receipt', 'credit_adjust']
+export const MONEY_IN = MONEY_TYPES, MONEY_OUT = MONEY_TYPES
+export const openShiftOf = (db, storeId) => (storeId ? db.shifts.find((x) => !x.closedAt && x.storeId === storeId) : null)
+export function runningTotal(db, userId, storeId) {
+  const sh = openShiftOf(db, storeId), today = new Date().setHours(0, 0, 0, 0)
+  return Math.round((db.auditLog || []).filter((e) => e.employeeId === userId && MONEY_TYPES.includes(e.type)
+    && (sh ? e.shiftId === sh.id : (e.at >= today && !e.shiftId)))
     .reduce((a, e) => a + Math.abs(Number(e.amount) || 0), 0) * 100) / 100
 }
 // money one customer has paid in today (top ups and payments, any member of staff)
@@ -110,10 +109,10 @@ export async function bigMoneyOk(db, user, amount, what, opts = {}) {
   const isOwner = roleOf(db, user).fixed
   if (isOwner) return user
   if (!opts.owner && isManagerUser(db, user)) return user
-  const before = Math.max(opts.storeId !== undefined ? runningTotal(db, user.id, opts.storeId, opts.out ? 'out' : 'in') : 0, opts.customerId ? customerToday(db, opts.customerId) : 0)
+  const before = Math.max(opts.storeId !== undefined ? runningTotal(db, user.id, opts.storeId) : 0, opts.customerId ? customerToday(db, opts.customerId) : 0)
   const total = Math.round((before + Math.abs(amount)) * 100) / 100
   if (total <= limit) return user
-  const why = `${what}${before > 0 ? `, with ${rm(before)} already ${opts.customerId && !opts.storeId ? 'today' : 'this shift'}` : ''}, is more than the ${rm(limit)} limit — ${opts.owner ? 'the owner' : 'a manager or the owner'} approves it.`
+  const why = `${what}${before > 0 ? `, with ${money(before, db.settings)} already ${opts.customerId && !opts.storeId ? 'today' : 'this shift'}` : ''}, is more than the ${money(limit, db.settings)} limit — ${opts.owner ? 'the owner' : 'a manager or the owner'} approves it.`
   return askManagerPin({ db, title: opts.owner ? 'Owner approval' : 'Manager approval', why, ...(opts.owner ? { need: (e) => roleOf(db, e).fixed } : {}) })
 }
 

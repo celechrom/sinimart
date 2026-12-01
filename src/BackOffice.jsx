@@ -122,7 +122,7 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
 
 import { useRange, filterReceipts, Delta } from './reportkit'
 import { versionText } from './channel'
-import { bigMoneyOk, isManagerUser } from './ManagerPin'
+import { bigMoneyOk, isManagerUser, askManagerPin, askReason } from './ManagerPin'
 
 const minus = (m, v) => (v ? '-' + m(v) : m(0))
 const signed = (m, v) => (v > 0.004 ? '+' + m(v) : m(v))
@@ -543,11 +543,11 @@ export function Shifts({ db, setDb, user, cloud, training }) {
       </>
     )
   }
-  const closeNow = () => {
+  const closeNow = (extra) => {
     const counts = closing.counts && Object.values(closing.counts).some((v) => Number(v) > 0) ? Object.fromEntries(Object.entries(closing.counts).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)])) : null
     let closed
     const actual = closing.actual === '' ? countTotal(closing.counts) : Number(closing.actual) || 0
-    setDb((d) => { const x = d.shifts.find((y) => y.id === cur.id); x.closedAt = Date.now(); x.actualCash = r2(actual); x.closedBy = user.id; if (counts) x.counts = counts; closed = JSON.parse(JSON.stringify(x)); return d })
+    setDb((d) => { const x = d.shifts.find((y) => y.id === cur.id); x.closedAt = Date.now(); x.actualCash = r2(actual); x.closedBy = user.id; if (counts) x.counts = counts; if (extra?.why) { x.diffWhy = extra.why; x.diffApprovedBy = extra.by?.id; logAudit(d, { type: 'shift_off', storeId: x.storeId, employeeId: user.id, detail: `Shift closed ${m(Math.abs(r2(actual - summarize(x).expected)))} ${actual < summarize(x).expected ? 'short' : 'over'} — ${extra.why}` + (extra.by?.id !== user.id ? ` (approved by ${extra.by.name})` : ''), amount: Math.abs(r2(actual - summarize(x).expected)) }) } closed = JSON.parse(JSON.stringify(x)); return d })
     setClosing(null); toast('Shift closed')
     if (closed) {
       const after = { ...db, shifts: db.shifts.map((x) => (x.id === closed.id ? closed : x)) }
@@ -597,7 +597,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
       </div>
       {mv && (() => {
         const over = mv.kind === 'out' && Number(mv.amount) > summarize(cur).expected + 0.004
-        const err = mv.amount === '' ? '' : !(Number(mv.amount) > 0) ? 'Enter an amount above 0' : cashErr(mv.amount) || (over ? `The drawer should only have ${m(summarize(cur).expected)}` : '')
+        const err = mv.amount === '' ? '' : !(Number(mv.amount) > 0) ? 'Enter an amount above 0' : cashErr(mv.amount) || (over ? (blind ? 'That is more than the drawer holds' : `The drawer should only have ${m(summarize(cur).expected)}`) : '')
         const noteErr = mv.kind === 'out' && mv.note.trim().length < 3 ? 'Say what the cash is for' : ''
         const ok = mv.amount !== '' && !err && !noteErr
         const saveMv = async () => {
@@ -606,7 +606,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
           const amt = r2(Number(mv.amount))
           // big pay outs need a manager (Settings → manager approval limit)
           // M4 (round 4): a pay out always says what it was for, and is confirmed with the amount
-          if (mv.kind === 'out' && !(await askConfirm(<><b>Pay out {m(amt)} from the drawer?</b><p>For: {mv.note.trim()}. The drawer should then hold {m(r2(summarize(cur).expected - amt))}.</p></>, { ok: 'YES, PAY OUT' }))) return
+          if (mv.kind === 'out' && !(await askConfirm(<><b>Pay out {m(amt)} from the drawer?</b><p>For: {mv.note.trim()}. {blind ? '' : <> The drawer should then hold {m(r2(summarize(cur).expected - amt))}.</>}</p></>, { ok: 'YES, PAY OUT' }))) return
           const by = mv.kind === 'out' ? await bigMoneyOk(db, user, amt, `Paying out ${m(amt)}`, { storeId: cur.storeId, out: true }) : user; if (!by) return
           setDb((d) => { d.shifts.find((x) => x.id === cur.id).moves.push({ id: uid(), kind: mv.kind, amount: amt, note: mv.note.trim(), at: Date.now(), by: user.id, ...(by.id !== user.id ? { approvedBy: by.id } : {}) }); if (mv.kind === 'out') logAudit(d, { type: 'payout', storeId: cur.storeId, employeeId: user.id, detail: mv.note.trim() + (by.id !== user.id ? ' (approved by ' + by.name + ')' : ''), amount: amt }); return d }); setMv(null)
           toast(`${mv.kind === 'in' ? 'Pay in' : 'Pay out'} ${m(amt)} saved`)
@@ -629,11 +629,27 @@ export function Shifts({ db, setDb, user, cloud, training }) {
           <Modal title="Close shift" onClose={() => setClosing(null)} footer={<button className="btn primary" disabled={actual < 0 || (closing.actual !== '' && !!cashErr(closing.actual))} onClick={async () => {
             if (training) { toast('Training mode: practice only — turn training off to close the real shift'); setClosing(null); return }
             const diff = r2(actual - exp)
+            // M3 (round 5): a count that is far off is counted once more, then needs a reason and a manager
+            const tol = Math.max(2, r2(exp * 0.01)), off = Math.abs(diff) > tol
+            if (off && !closing.recount) {
+              setClosing({ ...closing, recount: true, actual: '', counts: {} })
+              toast(blind ? "The count doesn't match what the system expects. Count the drawer again, note by note." : `${m(Math.abs(diff))} ${diff < 0 ? 'short' : 'over'} — count again to be sure`)
+              return
+            }
+            let extra = null
+            if (off) {
+              const why = await askReason({ title: 'The cash is off', why: 'The second count still does not match. Say what happened — a manager approves closing the shift.', options: ['Counted twice, it is really off', 'Cash taken out was not written down', 'Wrong change was given', 'A till or card mistake'], ok: 'CONTINUE' })
+              if (!why) return
+              const by = isManagerUser(db, user) ? user : await askManagerPin({ db, title: 'Manager approval', why: 'The shift is being closed with the cash off by a lot. A manager or the owner approves it.' })
+              if (!by) return
+              extra = { why, by }
+            }
             const parked = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
             const owners = [...new Set(parked.map((t) => clip(db.employees.find((e) => e.id === t.employeeId)?.name || '?', 20)))]
             if (await askConfirm(<><b>Close the shift?</b><p>Counted {m(actual)}{blind ? '' : <> · expected {m(exp)} · {Math.abs(diff) < 0.005 ? 'no difference' : diff > 0 ? `${m(diff)} over` : `${m(-diff)} short`}</>}. The shift can't be opened again.</p>
-              {parked.length > 0 && <p className="why">⚠️ {parked.length} parked ticket{parked.length === 1 ? '' : 's'} still open ({owners.join(', ')}). They are not paid and not in this shift's cash.</p>}</>, { ok: 'CLOSE SHIFT' })) closeNow()
+              {parked.length > 0 && <p className="why">⚠️ {parked.length} parked ticket{parked.length === 1 ? '' : 's'} still open ({owners.join(', ')}). They are not paid and not in this shift's cash.</p>}</>, { ok: 'CLOSE SHIFT' })) closeNow(extra)
           }}>CLOSE SHIFT & PRINT</button>}>
+            {closing.recount && <p className="why">Count the drawer once more, note by note. If it is still off, a manager approves closing the shift.</p>}
             <Field label="Count the cash in the drawer, note by note">
               <div className="denoms">{DENOMS.map((d) => (
                 <label key={d}><span>RM{d >= 1 ? d : d.toFixed(2)}</span>

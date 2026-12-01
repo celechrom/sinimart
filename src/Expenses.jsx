@@ -8,6 +8,7 @@ import { useStore } from './store'
 import { useDaily } from './Insights'
 import { aiCall, aiReady, photoForAi } from './ai'
 import { bigMoneyOk, bigLimit } from './ManagerPin'
+import { logAudit } from './retail'
 
 export const EXPENSE_CATS = ['Rent', 'Electricity', 'Water', 'Internet & phone', 'Wages & EPF/SOCSO', 'Repairs & maintenance', 'Cleaning', 'Transport & fuel', 'Shop supplies', 'Bank & card fees', 'Licences & tax', 'Marketing', 'Other']
 export const expenseCats = (db) => [...new Set([...(db.settings.expenseCats || []), ...EXPENSE_CATS])]
@@ -60,7 +61,7 @@ export function Expenses({ db, setDb, user, cloud }) {
       const sh = d.shifts.find((x) => x.id === old?.payoutShiftId) || (drawer ? d.shifts.find((x) => !x.closedAt && x.storeId === row.storeId) : null)
       const mv = sh?.moves?.find((m) => m.expenseId === row.id)
       if (mv && !sh.closedAt) { if (drawer) { mv.amount = amt; mv.note = 'Expense: ' + (row.vendor || row.category) } else { sh.moves = sh.moves.filter((m) => m !== mv); delete row.payoutShiftId } }
-      else if (!mv && drawer && sh && !sh.closedAt) { sh.moves.push({ id: uid(), kind: 'out', amount: amt, note: 'Expense: ' + (row.vendor || row.category), at: Date.now(), by: user.id, expenseId: row.id }); row.payoutShiftId = sh.id; note = ` — ${money(amt, d.settings)} paid out of the drawer at ${storeName(d, row.storeId)}` }
+      else if (!mv && drawer && sh && !sh.closedAt) { sh.moves.push({ id: uid(), kind: 'out', amount: amt, note: 'Expense: ' + (row.vendor || row.category), at: Date.now(), by: user.id, expenseId: row.id }); row.payoutShiftId = sh.id; logAudit(d, { type: 'payout', storeId: row.storeId, employeeId: user.id, detail: 'Expense: ' + (row.vendor || row.category), amount: amt }); note = ` — ${money(amt, d.settings)} paid out of the drawer at ${storeName(d, row.storeId)}` }
       else if (mv && sh.closedAt && old && old.amount !== amt) note = ' — that shift is closed, so its drawer was not changed'
       const i = d.expenses.findIndex((x) => x.id === row.id)
       if (i >= 0) d.expenses[i] = row; else d.expenses.push(row)

@@ -126,7 +126,12 @@ export function addBatch(d, { itemId, storeId, expiry, qty, source }) {
 export const daysTo = (iso) => Math.ceil((new Date(iso + 'T23:59:59') - Date.now()) / 86400000)
 
 // ----- audit log (voids, deletions, overrides, no-sale) -----
-export function logAudit(d, e) { d.auditLog = d.auditLog || []; d.auditLog.push({ id: uid('au_'), at: Date.now(), ...e }) }
+// Every entry is stamped with the shift that was open at its shop, so running totals can count one shift only (round 5)
+export function logAudit(d, e) {
+  d.auditLog = d.auditLog || []
+  const sh = e.storeId ? (d.shifts || []).find((x) => !x.closedAt && x.storeId === e.storeId) : null
+  d.auditLog.push({ id: uid('au_'), at: Date.now(), ...(sh ? { shiftId: sh.id } : {}), ...e })
+}
 
 // ----- price & cost history + "print new tags" queue -----
 export function recordPrice(d, { itemId, field, old, value, by, source, storeId }) {

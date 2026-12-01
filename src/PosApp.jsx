@@ -120,6 +120,8 @@ export default function PosApp() {
       // returns without a receipt are the riskiest refunds: they go in the void log (M11)
       const noRec = lines.filter((l) => l.qty < 0 && !l.returnOf)
       if (noRec.length) logAudit(d, { type: 'return_no_receipt', storeId, employeeId: user.id, detail: `#${receipt.no}: ` + noRec.map((l) => `${Math.abs(l.qty)} × ${l.name}`).join(', ') + (ticket.returnReason ? ` — ${ticket.returnReason}` : '') + (ticket.returnApprovedBy && ticket.returnApprovedBy !== user.id ? ` (approved by ${d.employees.find((e) => e.id === ticket.returnApprovedBy)?.name || '?'})` : ''), amount: r2(noRec.reduce((a, l) => a + l.net, 0)) })
+      // round 5: takings by card / QR / e-wallet while no shift is open are listed for the owner
+      if (!d.shifts.some((x) => !x.closedAt && x.storeId === storeId)) { const nc = r2(payments.filter((p) => p.type !== CREDIT && !/cash|tunai/i.test(p.type)).reduce((a, p) => a + p.amount, 0)); if (nc > 0) logAudit(d, { type: 'no_shift_sale', storeId, employeeId: user.id, detail: `#${receipt.no}: non-cash takings with no shift open`, amount: nc }) }
       if (ticket.customerId) {
         const c = d.customers.find((x) => x.id === ticket.customerId)
         if (c) { c.points = Math.max(0, c.points - ptsUsed + pointsEarned); c.visits++; c.spent = r2(c.spent + receipt.total); c.lastVisit = receipt.date }

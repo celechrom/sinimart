@@ -31,7 +31,9 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   // Low (round 4): the customer (and their points) stay with the person who added them — after
   // Lock / switch user the next person starts without someone else's customer on the ticket
   const [ticket, setTicket] = useState(() => {
-    const t = loadDraft(storeId) || emptyTicket()
+    const t = { ...(loadDraft(storeId) || emptyTicket()) }
+    // round 5: a half-finished no-receipt return belongs to whoever started it — it is not handed to the next user
+    if (t.lines.some((l) => l.qty < 0 && !l.returnOf && l.addedBy && l.addedBy !== user.id)) { delete t.returnReason; delete t.returnApprovedBy; t.lines = t.lines.filter((l) => !(l.qty < 0 && !l.returnOf && l.addedBy && l.addedBy !== user.id)) }
     if (t.customerId && t.custBy && t.custBy !== user.id) return { ...t, customerId: null, pointsRedeemedPts: 0, custBy: null }
     return t
   })
@@ -124,6 +126,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       // ticket history: who started the ticket, who added what, when
       const t = t0.lines.length || t0.log?.length ? t0 : withLog(t0, user, { type: 'create' })
       const same = t.lines.find((l) => l.itemId === item.id && (l.unitId || null) === (unit?.id || null) && l.price === p && item.soldBy !== 'weight' && !(l.discountIds || []).length && !l.returnOf && (l.qty < 0) === ret)
+      if (same && Math.abs(r2(same.qty + qty * sign)) > MAX_QTY) { toast(`At most ${MAX_QTY.toLocaleString()} of one item on a ticket`); return t }
       if (same) return withLog({ ...t, lines: t.lines.map((l) => (l === same ? { ...l, qty: r2(l.qty + qty * sign) } : l)) }, user, { type: ret ? 'return' : 'add', name: same.name, qty: qty * sign, price: p })
       const line = { key: uid(), itemId: item.id, name: unit ? `${item.name} (${unit.name}${uq > 1 && Number.isInteger(uq) ? ' ' + uq : ''})` : item.name, price: p, qty: qty * sign, discountIds: [], taxIds: item.taxIds || [], cost: r2((item.cost || 0) * uq), addedBy: user.id, addedAt: Date.now() }
       if (unit) Object.assign(line, { unitId: unit.id, unitName: unit.name, unitQty: uq })

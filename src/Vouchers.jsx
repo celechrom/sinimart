@@ -184,7 +184,7 @@ export function VouchersPage({ db, setDb, user }) {
         <div style={{ flex: 1 }} /><button className="btn" onClick={() => printVoucher(db, cur)}><Printer size={16} />Print</button></>}>
         <div className="grid2">
           <Field label="Value"><div>{m(cur.value)}</div></Field><Field label="Balance"><b>{m(voucherBalance(db, cur))}</b></Field>
-          <Field label="Status"><div>{voucherState(db, cur)}</div></Field>
+          <Field label="Status"><div>{voucherState(db, cur)}{cur.value > 500 && <span className="why"> · over the RM 500 limit (made before the cap)</span>}</div></Field>
           <Field label="Valid until">{canEdit ? <input className="input" type="date" value={cur.expiry || ''} onChange={(e) => setDb((d) => { d.vouchers.find((x) => x.id === cur.id).expiry = e.target.value || null; return d })} /> : <div>{cur.expiry || '—'}</div>}</Field>
           <Field label="Issued"><div>{fmtDT(cur.issuedAt)}{cur.storeId ? ' · ' + storeName(db, cur.storeId) : ''} · {db.employees.find((e) => e.id === cur.soldBy)?.name}</div></Field>
           <Field label="Paid by"><div>{cur.method}</div></Field>
