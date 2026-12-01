@@ -2,7 +2,7 @@
 // Android app, or a second monitor on a PC). Read-only; follows the POS.
 import { useEffect, useState } from 'react'
 import { cdsListen } from './cds'
-import mascot from './assets/mascot.png'
+import Mascot3D from './Mascot3D'
 import { qrDataUrl } from './duitnow'
 
 // the welcome screen changes language every 3 seconds, to catch people's eye
@@ -32,7 +32,7 @@ export default function CdsApp() {
   return (
     <div className="cds">
       <aside className="cds-side">
-        <img src={mascot} alt="" />
+        <Mascot3D className="cds-mascot" />
         <h1>Sini Mart</h1>
         {msg.store && <div className="cds-store">{msg.store}</div>}
         <div className="cds-clock">{now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
