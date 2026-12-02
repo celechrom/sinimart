@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMore } from './more'
 import { matchOrder } from './sorted'
-import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste, Sparkles } from 'lucide-react'
+import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste, Sparkles, ScanLine } from 'lucide-react'
 import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, phoneMsg, emailOk } from './lib'
 import { Modal, Field, SwitchRow, toast, initials, askConfirm } from './ui'
 import { stockOf, setStock, addStock, priceOf, storeName, nameCase, can, ALL, roleOf } from './model'
@@ -161,6 +161,18 @@ export function Items({ db, setDb, user, cloud }) {
     setPreview({ rows, target, res, groups, answers, stockMode: 'replace' })
   }
   const [paste, setPaste] = useState(null)
+  const scanCheck = async () => {
+    const code = await askScan(); if (!code) return
+    const c = String(code).trim()
+    const it = db.items.find((x) => x.barcode === c || (x.barcodes || []).includes(c)) || db.items.find((x) => x.sku && x.sku === c)
+    if (it) {
+      const p = it.parentId ? db.items.find((x) => x.id === it.parentId) || it : it
+      toast(`Found: ${it.name} · ${money(it.price ?? p.price, db.settings)}${it.trackStock ? ' · stock ' + stockOf(it, storeId) : ''}`)
+      if (canEdit) setEdit({ ...p, price: p.price ?? '' }); return
+    }
+    if (!canEdit) return toast(`Barcode ${c} is not in the system`)
+    if (await askConfirm(`Barcode ${c} is not in the system yet. Add it as a new item now?`)) setEdit({ ...newItem(), barcode: c })
+  }
   const newItem = () => ({ id: null, name: '', categoryId: db.categories[0]?.id || null, description: '', price: '', cost: '', sku: '', barcode: '', trackStock: true, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, stockBy: {}, priceBy: {}, image: null })
 
   const save = (it, variants) => {
@@ -238,6 +250,7 @@ export function Items({ db, setDb, user, cloud }) {
     <>
       {busy && <div className="busy" role="status" aria-live="polite"><div className="card busy-card"><span className="spinner" />{busy}</div></div>}
       <Toolbar>
+        <button className="btn" onClick={scanCheck} title="Scan a barcode: opens the item if it exists, or adds it if not"><ScanLine size={16} />SCAN BARCODE</button>
         {canEdit && <button className="btn" onClick={() => setFromPhoto(true)} title="AI fills in the item from a photo"><Sparkles size={16} />FROM PHOTO</button>}
         {canEdit && <button className="btn primary" onClick={() => setEdit(newItem())}><Plus size={16} />ADD ITEM</button>}
         <select className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
