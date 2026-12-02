@@ -49,6 +49,7 @@ export function AiHome({ db, setDb, cloud, go }) {
     ['expiryphoto', CalendarClock, 'Expiry from photo', 'Photograph the dates on packs → added to the expiry list.', 'Inventory → Expiry from photo (AI)'],
     ['promoai', Sparkles, 'Promotion ideas', 'Slow or near-expiry stock → bundles, discounts and ready WhatsApp messages (English + Malay).', 'Items → Promotion ideas (AI)'],
     ['monthend', Scale, 'Month-end pack', 'The month for each shop with a plain write-up and a CSV for your accountant.', 'Reports → Month-end pack (AI)'],
+    ['photomatch', Camera, 'Item pictures', 'Drop many product photos → each is matched to its item and added as the item picture.', 'Items → Item pictures (AI)'],
     ['help', MessageCircle, 'Help box', 'Staff ask “how do I…?” in English, Malay or Chinese. Also in the POS menu.', 'AI assistant → Help box / POS menu → Help'],
     ['shift', Clock, 'Why is the cash off?', 'On a shift that is short or over: what in that shift could explain it.', 'Reports → Shifts → open a shift'],
   ]
