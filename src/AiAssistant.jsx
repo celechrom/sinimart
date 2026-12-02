@@ -3,8 +3,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { Sparkles, MessageCircle, Sunrise, ListChecks, ScanLine, Wallet, Scale, Package, CalendarClock, Clock, Send, Camera, Trash2, CheckCircle2, AlertTriangle, ExternalLink, Bell, Copy, ShoppingBasket, TrendingUp } from 'lucide-react'
 import { money, r2, fmtDT } from './lib'
-import { Modal, Field, SwitchRow, toast } from './ui'
-import { storeName, stockOf } from './model'
+import { Modal, Field, SwitchRow, toast, askConfirm } from './ui'
+import { storeName, stockOf, addStock } from './model'
 import { roundPrice } from './retail'
 import { summarizeShift } from './extras'
 import { nameScore } from './ocr/match'
@@ -178,6 +178,55 @@ export function soldTogether(db, days = 60) {
     .filter((x) => x.an && x.bn && x.lift >= 1.5).sort((x, y) => y.count * Math.log(y.lift + 1) - x.count * Math.log(x.lift + 1)).slice(0, 30)
 }
 
+
+// merge items that are the same product typed twice
+export function mergeItems(d, keepId, otherIds, newName) {
+  const keep = d.items.find((i) => i.id === keepId); if (!keep) return 0
+  let n = 0
+  for (const oid of otherIds) {
+    const o = d.items.find((i) => i.id === oid); if (!o || o === keep) continue
+    const codes = new Set([keep.barcode, ...(keep.barcodes || [])].filter(Boolean))
+    if (!keep.barcode && o.barcode) keep.barcode = o.barcode
+    for (const c of [o.barcode, ...(o.barcodes || [])].filter(Boolean)) if (!codes.has(c) && c !== keep.barcode) { keep.barcodes = [...(keep.barcodes || []), c]; codes.add(c) }
+    for (const [sid, q] of Object.entries(o.stockBy || {})) if (Number(q)) addStock(keep, sid, Number(q))
+    for (const b of d.batches || []) if (b.itemId === o.id) b.itemId = keep.id
+    for (const k of ['categoryId', 'sku', 'image']) if (!keep[k] && o[k]) keep[k] = o[k]
+    if (!Number(keep.cost) && Number(o.cost)) keep.cost = o.cost
+    if (!(Number(keep.price) > 0) && Number(o.price) > 0) keep.price = o.price
+    const used = (d.receipts || []).some((r) => r.lines.some((l) => l.itemId === o.id)) || (d.purchaseOrders || []).some((p) => (p.lines || []).some((l) => l.itemId === o.id)) || (d.receivings || []).some((r) => (r.rows || []).some((l) => l.itemId === o.id))
+    if (used) { o.stockBy = {}; o.available = false; o.barcode = ''; o.barcodes = []; o.name = o.name + ' (merged)' } else d.items = d.items.filter((i) => i.id !== o.id)
+    n++
+  }
+  if (newName) keep.name = newName
+  return n
+}
+function DupeGroup({ g, db, setDb, done }) {
+  const items = g.ids.map((id) => db.items.find((i) => i.id === id)).filter(Boolean)
+  const best = [...items].sort((a, b) => stockOf(b) - stockOf(a) || (b.barcode ? 1 : 0) - (a.barcode ? 1 : 0))[0]
+  const [keepId, setKeepId] = useState(best?.id), [name, setName] = useState(best?.name || '')
+  if (items.length < 2) return null
+  const keep = items.find((i) => i.id === keepId) || best
+  const merge = async () => {
+    const others = items.filter((i) => i.id !== keep.id)
+    if (!(await askConfirm(`Keep "${name || keep.name}" and merge ${others.map((o) => `"${o.name}"`).join(', ')} into it? Stock and barcodes are added to the kept item.`))) return
+    setDb((d) => { mergeItems(d, keep.id, others.map((o) => o.id), name.trim() && name.trim() !== keep.name ? name.trim() : '') ; return d })
+    toast('Merged'); done()
+  }
+  return (
+    <div className="dupe-group">
+      {items.map((it) => <label key={it.id} className="row small" style={{ gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+        <input type="radio" name={g.ids.join('|')} checked={it.id === keep.id} onChange={() => { setKeepId(it.id); setName(it.name) }} aria-label={'Keep ' + it.name} />
+        <b className="grow">{it.name}</b><span>{money(it.price, db.settings)}</span><span className="muted">stock {stockOf(it)}</span><span className="muted hide-sm">{it.barcode}</span></label>)}
+      {g.reason && <div className="small muted">{g.reason}</div>}
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <input className="input grow" style={{ minWidth: 180 }} value={name} onChange={(e) => setName(e.target.value)} aria-label="Name to keep" />
+        <button className="btn primary" onClick={merge}>Merge into the kept item</button>
+        <button className="btn ghost" onClick={done}>Not the same</button>
+      </div>
+    </div>
+  )
+}
+
 export function ItemCheckup({ db, setDb, cloud, go }) {
   const s = db.settings, m = (n) => money(n, s)
   const [tab, setTab] = useState('dupes')
@@ -241,14 +290,11 @@ export function ItemCheckup({ db, setDb, cloud, go }) {
       {prog && <div className="card card-pad"><div className="small">Checking… {prog.done} of {prog.of}</div><div className="progress"><div style={{ width: `${Math.round((prog.done / prog.of) * 100)}%` }} /></div></div>}
 
       {tab === 'dupes' && <div className="card card-pad">
-        <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 10 }}><div className="grow small muted">The AI reads every item name, category by category, and lists ones that look like the same product typed twice. Nothing is changed — open the items to fix them.</div>
+        <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 10 }}><div className="grow small muted">The AI reads every item name, category by category, and lists ones that look like the same product typed twice. You can merge them right here.</div>
           <button className="btn primary" disabled={!!prog || !aiReady(cloud)} onClick={findDupes}><Sparkles size={16} />Check {items.length} item{items.length === 1 ? '' : 's'}</button></div>
         {dupes && !dupes.length && !prog && <div className="empty">No duplicates found 🎉</div>}
-        {dupes?.map((g, i) => <div key={i} className="dupe-group">
-          {g.ids.map((id) => { const it = byId[id]; return <div key={id} className="row small" style={{ gap: 8 }}><b className="grow">{it.name}</b><span>{m(it.price)}</span><span className="muted">stock {stockOf(it)}</span><span className="muted hide-sm">{it.barcode}</span></div> })}
-          {g.reason && <div className="small muted">{g.reason}</div>}
-        </div>)}
-        {dupes?.length > 0 && <div className="small muted" style={{ marginTop: 8 }}>Fix in Items → Item list (search the name). Keep one item, move the other barcode into it, then delete the extra one.</div>}
+        {dupes?.map((g) => <DupeGroup key={g.ids.join("|")} g={g} db={db} setDb={setDb} done={() => setDupes((l) => l.filter((x) => x !== g))} />)}
+        {dupes?.length > 0 && <div className="small muted" style={{ marginTop: 8 }}>Choose the one to keep, then press Merge: the others' barcodes, stock and expiry dates move into it and the extra items are removed (or hidden if they already have sales).</div>}
       </div>}
 
       {tab === 'cats' && <div className="card card-pad">
