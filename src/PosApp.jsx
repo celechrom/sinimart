@@ -1,7 +1,7 @@
 // Sini Mart POS — the counter app (sales, receipts, shift, receive stock)
 import { useCameraScanning } from './Scanner'
 import { useCallback, useEffect, useState } from 'react'
-import { ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X } from 'lucide-react'
+import { MessageCircle, ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X } from 'lucide-react'
 import { askManagerPin, ManagerPinHost, ReasonHost } from './ManagerPin'
 import { LangToggle } from './LangToggle'
 import { UpdateBanner, Outdated } from './Update'
@@ -13,6 +13,7 @@ import Login from './Login'
 import POS, { loadDraft, saveDraft, emptyTicket } from './POS'
 import { Receipts, Shifts } from './BackOffice'
 import ReceiveStock from './Receive'
+import { HelpBox } from './AiTools'
 import mascot from './assets/mascot.png'
 import { can, canBackOffice, roleOf, userStores, storeName, lockMinutes } from './model'
 import { StoreCtx, StorePicker, loadDeviceStore, saveDeviceStore } from './store'
@@ -206,7 +207,7 @@ export default function PosApp() {
   )
 
   const pending = db.receivings.filter((r) => r.status === 'pending').length
-  const nav = [['pos', 'Sales', ShoppingBasket], ['receipts', 'Receipts', ReceiptText], ['pricecheck', 'Price check', ScanSearch], ['shift', 'Shift', Clock, 'pos.shift'], ['receive', 'Receive stock', ScanLine, 'pos.receiveStock'], ['labels', 'Price tags', Tags, 'pos.labels'], ['voids', 'Void log', ShieldAlert, 'pos.viewAllReceipts'], ['device', 'Printer & display', Printer]]
+  const nav = [['pos', 'Sales', ShoppingBasket], ['receipts', 'Receipts', ReceiptText], ['pricecheck', 'Price check', ScanSearch], ['shift', 'Shift', Clock, 'pos.shift'], ['receive', 'Receive stock', ScanLine, 'pos.receiveStock'], ['labels', 'Price tags', Tags, 'pos.labels'], ['voids', 'Void log', ShieldAlert, 'pos.viewAllReceipts'], ['help', 'Help', MessageCircle], ['device', 'Printer & display', Printer]]
     .filter((n) => !n[3] || can(db, user, n[3]))
   const title = nav.find((n) => n[0] === view)?.[1]
   const props = { db, setDb, user, isManager, posMode: true, cloud }
@@ -228,6 +229,7 @@ export default function PosApp() {
             {view === 'receive' && <ReceiveStock {...props} />}
             {view === 'labels' && <LabelsPage {...props} />}
             {view === 'voids' && <AuditLog {...props} />}
+            {view === 'help' && <HelpBox {...props} />}
             {view === 'device' && <div className="card card-pad" style={{ maxWidth: 760 }}><DeviceSettings db={db} pos /></div>}
           </main>
         </>}

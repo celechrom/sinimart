@@ -633,3 +633,4 @@ img, video, canvas { max-width: 100%; }
 
 @keyframes cdsFade { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
 @media (prefers-reduced-motion: reduce) { .cds-center { animation: none !important } }
+.badge.amber { background: #fff4e0; color: #b26a00; }

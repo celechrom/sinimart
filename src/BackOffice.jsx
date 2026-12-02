@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Menu, BarChart3, ReceiptText, Clock, Package, Layers, Tag, Boxes, Users, UserCog, Settings, Download, Printer, Undo2, Search, ScanLine, ClipboardList, Truck, ShieldCheck, Timer, Store, ListOrdered, Percent, Megaphone, Tags, Factory, TrendingUp, CalendarClock, BookUser, ShieldAlert, Repeat, MessageCircle, CalendarRange, Snail, FileSpreadsheet, Gift, MonitorSmartphone, Rocket, Sparkles, Sunrise, ListChecks, Wallet, Scale, Image as ImageIcon, ChevronDown, ChevronRight } from 'lucide-react'
+import { Camera, Menu, BarChart3, ReceiptText, Clock, Package, Layers, Tag, Boxes, Users, UserCog, Settings, Download, Printer, Undo2, Search, ScanLine, ClipboardList, Truck, ShieldCheck, Timer, Store, ListOrdered, Percent, Megaphone, Tags, Factory, TrendingUp, CalendarClock, BookUser, ShieldAlert, Repeat, MessageCircle, CalendarRange, Snail, FileSpreadsheet, Gift, MonitorSmartphone, Rocket, Sparkles, Sunrise, ListChecks, Wallet, Scale, Image as ImageIcon, ChevronDown, ChevronRight } from 'lucide-react'
 import { cashOk, clip } from './valid'
 import { money, r2, uid, fmtDT, fmtDate, fmtTime, addDays, toCsv, downloadFile, buildReceipt, waLink, openExternal, takeReceiptNo } from './lib'
 import { Modal, Field, printNode, toast, askConfirm } from './ui'
@@ -11,6 +11,7 @@ import { MonthlyReport, SlowMovers, AccountingExport } from './Insights'
 import { VouchersPage } from './Vouchers'
 import { GoLive, DevicesPage } from './Setup'
 import { AiHome, AskAi, MorningReport, ItemCheckup, ShiftCashAi } from './AiAssistant'
+import { AiReorder, AiPromo, MonthEnd, StatementCheck, ShelfCheck, ExpiryPhoto, HelpBox } from './AiTools'
 import { Expenses, ProfitLoss } from './Expenses'
 import { Posters } from './Posters'
 import { Items, Categories, Discounts, Inventory, Customers, Employees, SettingsPage } from './Manage'
@@ -30,10 +31,10 @@ import { planRefund, refundableLeft, pointsForRefund, applyRefundPoints, addRefu
 
 // [key, label, icon, permission]
 const SECTIONS = [
-  ['Reports', [['dashboard', 'Sales summary', BarChart3, 'bo.reports'], ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports'], ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports'], ['discountsreport', 'Discounts & promos', Percent, 'bo.reports'], ['receipts', 'Receipts', ReceiptText, 'bo.reports'], ['shift', 'Shifts', Clock, 'bo.reports'], ['audit', 'Void log', ShieldAlert, 'bo.reports'], ['expenses', 'Expenses', Wallet, 'bo.expenses'], ['pl', 'Profit & loss', Scale, 'bo.expenses'], ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports']]],
-  ['AI assistant', [['ai', 'What AI can do', Sparkles, 'bo.ai'], ['ask', 'Ask AI', MessageCircle, 'bo.ai'], ['morning', 'Morning report', Sunrise, 'bo.ai'], ['checkup', 'Item check-up', ListChecks, 'bo.items']]],
-  ['Items', [['items', 'Item list', Package, 'bo.items'], ['categories', 'Categories', Layers, 'bo.items'], ['discounts', 'Discounts', Tag, 'bo.items'], ['promotions', 'Promotions', Megaphone, 'bo.promotions'], ['pricing', 'Bulk pricing', TrendingUp, 'bo.items'], ['labels', 'Price tags', Tags, 'bo.items'], ['posters', 'Posters', ImageIcon, 'bo.promotions']]],
-  ['Inventory', [['receive', 'Receive stock', ScanLine, 'bo.approveStock'], ['purchase', 'Purchase orders', ClipboardList, 'bo.inventory'], ['transfers', 'Transfers', Truck, 'bo.inventory'], ['inventory', 'Stock & valuation', Boxes, 'bo.inventory'], ['expiry', 'Expiry dates', CalendarClock, 'bo.inventory'], ['slow', 'Slow-moving stock', Snail, 'bo.inventory'], ['suppliers', 'Suppliers', Factory, 'bo.inventory']]],
+  ['Reports', [['dashboard', 'Sales summary', BarChart3, 'bo.reports'], ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports'], ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports'], ['discountsreport', 'Discounts & promos', Percent, 'bo.reports'], ['receipts', 'Receipts', ReceiptText, 'bo.reports'], ['shift', 'Shifts', Clock, 'bo.reports'], ['audit', 'Void log', ShieldAlert, 'bo.reports'], ['expenses', 'Expenses', Wallet, 'bo.expenses'], ['pl', 'Profit & loss', Scale, 'bo.expenses'], ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports'], ['monthend', 'Month-end pack (AI)', Sparkles, 'bo.reports']]],
+  ['AI assistant', [['ai', 'What AI can do', Sparkles, 'bo.ai'], ['ask', 'Ask AI', MessageCircle, 'bo.ai'], ['morning', 'Morning report', Sunrise, 'bo.ai'], ['checkup', 'Item check-up', ListChecks, 'bo.items'], ['help', 'Help box', MessageCircle, 'bo.ai']]],
+  ['Items', [['items', 'Item list', Package, 'bo.items'], ['categories', 'Categories', Layers, 'bo.items'], ['discounts', 'Discounts', Tag, 'bo.items'], ['promotions', 'Promotions', Megaphone, 'bo.promotions'], ['pricing', 'Bulk pricing', TrendingUp, 'bo.items'], ['labels', 'Price tags', Tags, 'bo.items'], ['posters', 'Posters', ImageIcon, 'bo.promotions'], ['promoai', 'Promotion ideas (AI)', Sparkles, 'bo.promotions']]],
+  ['Inventory', [['receive', 'Receive stock', ScanLine, 'bo.approveStock'], ['purchase', 'Purchase orders', ClipboardList, 'bo.inventory'], ['transfers', 'Transfers', Truck, 'bo.inventory'], ['inventory', 'Stock & valuation', Boxes, 'bo.inventory'], ['expiry', 'Expiry dates', CalendarClock, 'bo.inventory'], ['slow', 'Slow-moving stock', Snail, 'bo.inventory'], ['suppliers', 'Suppliers', Factory, 'bo.inventory'], ['reorder', 'AI reorder', Sparkles, 'bo.inventory'], ['statement', 'Statement check (AI)', Sparkles, 'bo.inventory'], ['shelf', 'Shelf check (AI)', Camera, 'bo.inventory'], ['expiryphoto', 'Expiry from photo (AI)', Camera, 'bo.inventory']]],
   ['People', [['customers', 'Customers', Users, 'bo.customers'], ['credit', 'Credit & prepaid', BookUser, 'bo.customers'], ['vouchers', 'Gift vouchers', Gift, 'bo.customers'], ['employees', 'Employees', UserCog, 'bo.employees'], ['roles', 'Roles & access', ShieldCheck, 'bo.employees'], ['timecards', 'Timecards', Timer, 'bo.employees']]],
   ['Settings', [['settings', 'Settings', Settings, 'bo.settings'], ['shops', 'Shops', Store, 'bo.settings'], ['devices', 'Devices', MonitorSmartphone, 'bo.settings'], ['golive', 'Go live', Rocket, 'bo.settings']]],
 ]
@@ -112,6 +113,13 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
               {sec === 'expenses' && <Expenses {...props} />}
               {sec === 'pl' && <ProfitLoss {...props} />}
               {sec === 'posters' && <Posters {...props} />}
+              {sec === 'reorder' && <AiReorder {...props} go={setSection} />}
+              {sec === 'promoai' && <AiPromo {...props} go={setSection} />}
+              {sec === 'monthend' && <MonthEnd {...props} />}
+              {sec === 'statement' && <StatementCheck {...props} />}
+              {sec === 'shelf' && <ShelfCheck {...props} />}
+              {sec === 'expiryphoto' && <ExpiryPhoto {...props} />}
+              {sec === 'help' && <HelpBox {...props} />}
             </>
           )}
         </main>

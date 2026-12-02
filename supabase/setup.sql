@@ -313,6 +313,129 @@ grant execute on function public.ai_report_data(uuid, bigint, bigint, text) to a
 grant execute on function public.ai_orgs(text) to anon, authenticated;
 grant execute on function public.num_or_null(text) to anon, authenticated;
 
+-- ---------------- AI spend meter ----------------
+create table if not exists public.ai_usage (
+  id bigserial primary key, org_id uuid not null, at bigint not null, job text not null,
+  in_tokens integer not null default 0, out_tokens integer not null default 0
+);
+create index if not exists ai_usage_org_at on public.ai_usage (org_id, at);
+alter table public.ai_usage enable row level security;
+revoke all on public.ai_usage from anon, authenticated;
+
+create or replace function public.ai_log_usage(p_org uuid, p_job text, p_in integer, p_out integer, p_token text default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.ai_allowed(p_org, p_token) then raise exception 'Not allowed'; end if;
+  insert into public.ai_usage (org_id, at, job, in_tokens, out_tokens)
+    values (p_org, (extract(epoch from now()) * 1000)::bigint, left(coalesce(p_job, '?'), 40), greatest(coalesce(p_in, 0), 0), greatest(coalesce(p_out, 0), 0));
+end $$;
+
+create or replace function public.ai_usage_month(p_org uuid, p_from bigint, p_token text default null)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.ai_allowed(p_org, p_token) then raise exception 'Not allowed'; end if;
+  return jsonb_build_object(
+    'calls', (select count(*) from public.ai_usage where org_id = p_org and at >= p_from),
+    'in', (select coalesce(sum(in_tokens), 0) from public.ai_usage where org_id = p_org and at >= p_from),
+    'out', (select coalesce(sum(out_tokens), 0) from public.ai_usage where org_id = p_org and at >= p_from),
+    'byJob', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (
+        select job, count(*) as calls, sum(in_tokens) as "in", sum(out_tokens) as "out"
+        from public.ai_usage where org_id = p_org and at >= p_from group by job order by sum(in_tokens) + 5 * sum(out_tokens) desc) q));
+end $$;
+grant execute on function public.ai_log_usage(uuid, text, integer, integer, text) to anon, authenticated;
+grant execute on function public.ai_usage_month(uuid, bigint, text) to anon, authenticated;
+
+-- ---------------- Loss watch: what staff did in the period vs what is usual ----------------
+create or replace function public.ai_watch_data(p_org uuid, p_from bigint, p_to bigint, p_token text default null)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare d28 bigint := 28::bigint * 86400000; res jsonb;
+begin
+  if not public.ai_allowed(p_org, p_token) then raise exception 'Not allowed'; end if;
+  with au as (
+    select coalesce(a.ts, public.num_or_null(a.data->>'at'))::bigint as t, a.data->>'type' as ev, a.data->>'storeId' as shop, a.data->>'employeeId' as emp,
+           abs(coalesce(public.num_or_null(a.data->>'amount'), 0)) as amt
+    from public.docs a where a.org_id = p_org and a.coll = 'auditLog' and not a.deleted
+      and coalesce(a.ts, public.num_or_null(a.data->>'at')) >= p_from - d28 and coalesce(a.ts, public.num_or_null(a.data->>'at')) < p_to
+      and a.data->>'type' <> 'voucher_sold'
+  ), nm as (select id, data->>'name' as name from public.docs where org_id = p_org and coll = 'employees'),
+  st as (select id, data->>'name' as name from public.docs where org_id = p_org and coll = 'stores'),
+  rc as (
+    select r.ts as t, r.store_id as shop, r.data->>'employeeId' as emp, r.data->>'type' as ty,
+           coalesce(public.num_or_null(r.data->>'discountTotal'), 0) as disc, abs(coalesce(public.num_or_null(r.data->>'total'), 0)) as tot
+    from public.docs r where r.org_id = p_org and r.coll = 'receipts' and not r.deleted and r.ts >= p_from - d28 and r.ts < p_to
+  )
+  select jsonb_build_object(
+    'settings', (select jsonb_build_object('storeName', data->>'storeName', 'telegram', data->'telegram', 'whatsapp', data->'whatsapp', 'ai', data->'ai')
+                 from public.docs where org_id = p_org and coll = 'settings' and id = 'main'),
+    'events', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (
+        select coalesce(nm.name, au.emp, 'unknown') as staff, coalesce(st.name, au.shop) as shop, au.ev as event, count(*) as times, round(sum(au.amt), 2) as amount
+        from au left join nm on nm.id = au.emp left join st on st.id = au.shop where au.t >= p_from group by 1, 2, 3 order by 4 desc limit 60) q),
+    'usualPerDay', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (
+        select coalesce(nm.name, au.emp, 'unknown') as staff, au.ev as event, round(count(*) / 28.0, 2) as "timesPerDay", round(sum(au.amt) / 28.0, 2) as "amountPerDay"
+        from au left join nm on nm.id = au.emp where au.t < p_from group by 1, 2 order by 3 desc limit 80) q),
+    'sales', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (
+        select coalesce(nm.name, rc.emp, 'unknown') as staff,
+               count(*) filter (where rc.t >= p_from and rc.ty = 'sale') as sales,
+               count(*) filter (where rc.t >= p_from and rc.ty = 'refund') as refunds,
+               round(coalesce(sum(rc.tot) filter (where rc.t >= p_from and rc.ty = 'refund'), 0), 2) as "refundAmount",
+               round(coalesce(sum(rc.disc) filter (where rc.t >= p_from), 0), 2) as discounts,
+               round(count(*) filter (where rc.t < p_from and rc.ty = 'refund') / 28.0, 2) as "refundsPerDayUsually",
+               round(coalesce(sum(rc.disc) filter (where rc.t < p_from), 0) / 28.0, 2) as "discountsPerDayUsually",
+               round(count(*) filter (where rc.t < p_from and rc.ty = 'sale') / 28.0, 1) as "salesPerDayUsually"
+        from rc left join nm on nm.id = rc.emp group by 1 order by 2 desc limit 30) q)
+  ) into res;
+  return res;
+end $$;
+grant execute on function public.ai_watch_data(uuid, bigint, bigint, text) to anon, authenticated;
+
+-- ---------------- Reorder: stock, sales speed, supplier, incoming orders per item and shop ----------------
+create or replace function public.ai_reorder_data(p_org uuid, p_token text default null)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare now_ms bigint := (extract(epoch from now()) * 1000)::bigint; res jsonb;
+begin
+  if not public.ai_allowed(p_org, p_token) then raise exception 'Not allowed'; end if;
+  with it as (
+    select i.id, i.data->>'name' as name, public.num_or_null(i.data->>'cost') as cost, public.num_or_null(i.data->>'price') as price,
+           coalesce(public.num_or_null(i.data->>'lowStock'), 0) as low, coalesce(i.data->'lowBy', '{}'::jsonb) as low_by,
+           (select s.data->>'name' from public.docs s where s.org_id = p_org and s.coll = 'suppliers' and s.id = i.data->>'supplierId') as supplier,
+           i.data->'units' as units
+    from public.docs i where i.org_id = p_org and i.coll = 'items' and not i.deleted and coalesce((i.data->>'trackStock')::boolean, false)
+  ), sold as (
+    select r.store_id, x->>'itemId' as item_id,
+           sum(coalesce(public.num_or_null(x->>'qty'), 0) * coalesce(public.num_or_null(x->>'unitQty'), 1)) filter (where r.ts >= now_ms - 7::bigint * 86400000) as s7,
+           sum(coalesce(public.num_or_null(x->>'qty'), 0) * coalesce(public.num_or_null(x->>'unitQty'), 1)) as s28
+    from public.docs r, jsonb_array_elements(case when jsonb_typeof(r.data->'lines') = 'array' then r.data->'lines' else '[]'::jsonb end) x
+    where r.org_id = p_org and r.coll = 'receipts' and not r.deleted and r.ts >= now_ms - 28::bigint * 86400000 and r.data->>'type' = 'sale'
+    group by 1, 2
+  ), stock as (
+    select data->>'itemId' as item_id, data->>'storeId' as store_id, sum(coalesce(public.num_or_null(data->>'qty'), 0)) as qty
+    from public.docs where org_id = p_org and coll = 'stockMoves' and not deleted group by 1, 2
+  ), inc as (
+    select po.data->>'storeId' as store_id, l->>'itemId' as item_id,
+           sum(greatest(coalesce(public.num_or_null(l->>'qty'), 0) - coalesce(public.num_or_null(l->>'received'), 0), 0) * coalesce(public.num_or_null(l->>'unitQty'), 1)) as qty
+    from public.docs po, jsonb_array_elements(case when jsonb_typeof(po.data->'lines') = 'array' then po.data->'lines' else '[]'::jsonb end) l
+    where po.org_id = p_org and po.coll = 'purchaseOrders' and not po.deleted and po.data->>'status' in ('ordered', 'partial') group by 1, 2
+  ), rows as (
+    select it.id as item_id, it.name as item, st.id as store_id, st.data->>'name' as shop, it.supplier, it.cost, it.price,
+           coalesce(public.num_or_null(it.low_by->>st.id), it.low) as low, coalesce(k.qty, 0) as stock, coalesce(sd.s7, 0) as s7, coalesce(sd.s28, 0) as s28,
+           coalesce(n.qty, 0) as incoming, it.units
+    from it cross join (select id, data from public.docs where org_id = p_org and coll = 'stores' and not deleted) st
+    left join stock k on k.item_id = it.id and k.store_id = st.id
+    left join sold sd on sd.item_id = it.id and sd.store_id = st.id
+    left join inc n on n.item_id = it.id and n.store_id = st.id
+  )
+  select jsonb_build_object(
+    'settings', (select jsonb_build_object('storeName', data->>'storeName', 'telegram', data->'telegram', 'whatsapp', data->'whatsapp', 'ai', data->'ai')
+                 from public.docs where org_id = p_org and coll = 'settings' and id = 'main'),
+    'rows', (select coalesce(jsonb_agg(q), '[]'::jsonb) from (
+        select item_id as "itemId", item, shop, supplier, cost, price, low, round(stock, 2) as stock, round(s7, 2) as sold7, round(s28, 2) as sold28, round(incoming, 2) as incoming,
+               (select jsonb_agg(jsonb_build_object('name', u->>'name', 'qty', u->'qty')) from jsonb_array_elements(case when jsonb_typeof(units) = 'array' then units else '[]'::jsonb end) u) as packs
+        from rows where (s28 > 0 or stock <= low) and (stock + incoming) < greatest(low, s28 / 28.0 * 21) order by s28 * coalesce(cost, 0) desc limit 250) q)
+  ) into res;
+  return res;
+end $$;
+grant execute on function public.ai_reorder_data(uuid, text) to anon, authenticated;
+
 -- Morning report at 7:00 Malaysia time (23:00 UTC), sent by the "ai" Edge Function.
 -- Needs the pg_cron and pg_net extensions (both come with Supabase); skipped quietly elsewhere.
 do $$
@@ -326,6 +449,20 @@ begin
         url := 'https://pspmhzseebgskmmxdvkh.supabase.co/functions/v1/ai',
         headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', (select v from public.ai_private where k = 'cron_token')),
         body := '{"job":"morning"}'::jsonb, timeout_milliseconds := 120000)
+    $job$) $q$;
+    begin execute $q$ select cron.unschedule('sinimart-ai-watch') $q$; exception when others then null; end;
+    execute $q$ select cron.schedule('sinimart-ai-watch', '15 23 * * *', $job$
+      select net.http_post(
+        url := 'https://pspmhzseebgskmmxdvkh.supabase.co/functions/v1/ai',
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', (select v from public.ai_private where k = 'cron_token')),
+        body := '{"job":"watch"}'::jsonb, timeout_milliseconds := 120000)
+    $job$) $q$;
+    begin execute $q$ select cron.unschedule('sinimart-ai-reorder') $q$; exception when others then null; end;
+    execute $q$ select cron.schedule('sinimart-ai-reorder', '30 23 * * 0', $job$
+      select net.http_post(
+        url := 'https://pspmhzseebgskmmxdvkh.supabase.co/functions/v1/ai',
+        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-token', (select v from public.ai_private where k = 'cron_token')),
+        body := '{"job":"reorderweekly"}'::jsonb, timeout_milliseconds := 120000)
     $job$) $q$;
   exception when others then raise notice 'Morning report schedule not set up: %', sqlerrm;
   end;

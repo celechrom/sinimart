@@ -9,6 +9,7 @@ import { roundPrice } from './retail'
 import { summarizeShift } from './extras'
 import { nameScore } from './ocr/match'
 import { aiCall, aiReady, photoForAi, myDayStart, ymd } from './ai'
+import { UsageMeter } from './AiTools'
 
 const DAY = 86400000
 const FN_URL = 'https://github.com/celechrom/sinimart/blob/main/supabase/functions/ai/index.ts'
@@ -31,7 +32,7 @@ function Status({ cloud }) {
 }
 
 // ---------------- AI home: what it does and where to find it ----------------
-export function AiHome({ db, cloud, go }) {
+export function AiHome({ db, setDb, cloud, go }) {
   const [setup, setSetup] = useState(false)
   const tiles = [
     ['ask', MessageCircle, 'Ask AI', 'Ask about sales, stock, staff or expenses in plain words — English or Malay.', 'AI assistant → Ask AI'],
@@ -42,6 +43,13 @@ export function AiHome({ db, cloud, go }) {
     ['pl', Scale, 'Profit & loss', 'Each shop\'s profit after expenses, with AI comments. Month-end files for your accountant.', 'Reports → Profit & loss / Accounting export'],
     ['items', Package, 'New item from photo', 'Photo of the product and barcode → name, size, category filled in, prices of similar items shown.', 'Items → Item list → FROM PHOTO'],
     ['expiry', CalendarClock, 'Clearance prices', 'For items close to expiry: a discount that clears them in time.', 'Inventory → Expiry → SUGGEST CLEARANCE'],
+    ['reorder', ShoppingBasket, 'AI reorder', 'From real sales and what is on order: what to buy from each supplier, as a draft purchase order or a WhatsApp message.', 'Inventory → AI reorder'],
+    ['statement', ListChecks, 'Statement check', 'Photo of a supplier statement → every invoice checked against what you received.', 'Inventory → Statement check (AI)'],
+    ['shelf', Camera, 'Shelf check', 'Photo of a shelf → gaps, what to refill, stock counts that look wrong.', 'Inventory → Shelf check (AI)'],
+    ['expiryphoto', CalendarClock, 'Expiry from photo', 'Photograph the dates on packs → added to the expiry list.', 'Inventory → Expiry from photo (AI)'],
+    ['promoai', Sparkles, 'Promotion ideas', 'Slow or near-expiry stock → bundles, discounts and ready WhatsApp messages (English + Malay).', 'Items → Promotion ideas (AI)'],
+    ['monthend', Scale, 'Month-end pack', 'The month for each shop with a plain write-up and a CSV for your accountant.', 'Reports → Month-end pack (AI)'],
+    ['help', MessageCircle, 'Help box', 'Staff ask “how do I…?” in English, Malay or Chinese. Also in the POS menu.', 'AI assistant → Help box / POS menu → Help'],
     ['shift', Clock, 'Why is the cash off?', 'On a shift that is short or over: what in that shift could explain it.', 'Reports → Shifts → open a shift'],
   ]
   return (
@@ -50,6 +58,7 @@ export function AiHome({ db, cloud, go }) {
         <div className="row" style={{ gap: 12, alignItems: 'center' }}><Sparkles size={30} color="var(--brand-600)" /><div className="grow"><b style={{ fontSize: 17 }}>AI assistant (Claude)</b><div className="muted small">Uses your Claude Max monthly API credit. Needs internet; selling never depends on it.</div></div></div>
         <div style={{ marginTop: 10 }}><Status cloud={cloud} /></div>
       </div>
+      {db && <UsageMeter cloud={cloud} db={db} setDb={setDb} />}
       <div className="ai-tiles">
         {tiles.map(([k, Ic, t, d, where]) => (
           <button key={k} className="card ai-tile" onClick={() => go(k)}>
@@ -131,6 +140,9 @@ export function MorningReport({ db, setDb, cloud, go }) {
         <SwitchRow label="Send every morning at 7:00" hint="Yesterday's sales for each shop, things to look at (refunds, voids, discounts by staff, below-cost prices), what to order, slow stock, expenses" checked={!!ai.morning} onChange={(v) => set({ morning: v })} />
         <Field label="Language"><select className="input" value={ai.lang || 'en'} onChange={(e) => set({ lang: e.target.value })}><option value="en">English</option><option value="ms">Bahasa Melayu</option></select></Field>
         <div className="small" style={{ margin: '6px 0 12px' }}><Bell size={14} /> Goes to: {channels.length ? <b>{channels.join(' and ')}</b> : <span style={{ color: 'var(--danger)' }}>nowhere yet</span>} · <button className="linkbtn" onClick={() => { try { sessionStorage.setItem('sinimart-set-tab', 'alerts') } catch { /* */ } go('settings') }}>Set up in Settings → Owner alerts</button></div>
+        <SwitchRow label="Loss watch at 7:15" hint="Looks for refunds, voids, discounts and cash differences that are unusual for the shop or staff, and messages you only when it finds something" checked={!!ai.watch} onChange={(v) => set({ watch: v })} />
+        <SwitchRow label="Also message when all is clear" hint="Send a short 'nothing unusual' note every morning" checked={!!ai.watchAll} onChange={(v) => set({ watchAll: v })} />
+        <SwitchRow label="Weekly order list, Monday 7:30" hint="What to reorder this week, from sales and stock, sent to you" checked={!!ai.reorder} onChange={(v) => set({ reorder: v })} />
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <button className="btn" disabled={busy || !aiReady(cloud)} onClick={() => run('yesterday', false)}><Sparkles size={16} />Preview yesterday</button>
           <button className="btn" disabled={busy || !aiReady(cloud)} onClick={() => run('today', false)}>Today so far</button>
