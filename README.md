@@ -1,6 +1,6 @@
 # Sini Mart — POS + Back Office (3 shops) · Beta
 
-Two React apps from one codebase. Brand colour #ff7518. Version 0.9.0-beta — a clean web app: no demo data.
+Two React apps from one codebase. Brand colour #ff7518. Version 1.0.0 — a clean web app: no demo data.
 
 | File | For |
 |---|---|
