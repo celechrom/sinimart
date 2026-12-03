@@ -137,6 +137,39 @@ class Printer {
         return best;
     }
 
+    // ---- a second (label) printer, chosen by its Bluetooth address ----
+    private final java.util.Map<String, BluetoothSocket> labelSockets = new java.util.HashMap<>();
+    String pairedJson() {
+        try {
+            BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+            if (a == null) return "[]";
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (BluetoothDevice d : a.getBondedDevices()) { org.json.JSONObject o = new org.json.JSONObject(); o.put("name", d.getName() == null ? "" : d.getName()); o.put("address", d.getAddress()); arr.put(o); }
+            return arr.toString();
+        } catch (Exception e) { return "[]"; }
+    }
+    synchronized boolean sendTo(String address, byte[] data) {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                BluetoothSocket s = labelSockets.get(address);
+                if (s == null || !s.isConnected()) {
+                    BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+                    if (a == null) return false;
+                    try { a.cancelDiscovery(); } catch (SecurityException ignored) { }
+                    s = a.getRemoteDevice(address).createRfcommSocketToServiceRecord(SPP);
+                    s.connect();
+                    labelSockets.put(address, s);
+                }
+                java.io.OutputStream out = s.getOutputStream();
+                for (int i = 0; i < data.length; i += 1024) { out.write(data, i, Math.min(1024, data.length - i)); out.flush(); Thread.sleep(8); }
+                return true;
+            } catch (Exception e) {
+                try { BluetoothSocket s = labelSockets.remove(address); if (s != null) s.close(); } catch (IOException ignored) { }
+            }
+        }
+        return false;
+    }
+
     String name() {
         try {
             UsbManager um = (UsbManager) ctx.getSystemService(Context.USB_SERVICE);

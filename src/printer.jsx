@@ -199,3 +199,62 @@ export async function connectPrinter(kind) {
   if (kind === 'usb') { if (!navigator.usb) throw new Error("This browser can't do USB printing. On the iMin, use the Sini Mart Android app (SiniMart.apk): it prints to the USB printer by itself — allow USB access when Android asks."); usbDev = await navigator.usb.requestDevice({ filters: [{ classCode: 7 }] }) }
   if (kind === 'serial') { if (!navigator.serial) throw new Error('Serial printing needs Chrome or Edge on a PC'); serialPort = await navigator.serial.requestPort() }
 }
+
+
+// ---- label printer (price tags): its own printer, separate from the receipt printer ----
+// modes: browser (print dialog) · app (Bluetooth printer paired with the Android phone/till) · serial (PC, USB or Bluetooth COM) · usb (PC)
+// languages: tspl (Xprinter, TSC, Gprinter …) or escpos (Phomemo, many 58 mm thermal printers)
+const LKEY = 'sinimart-label-printer'
+export function labelCfg() { try { return { mode: 'browser', lang: 'tspl', gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true, ...JSON.parse(localStorage.getItem(LKEY) || '{}') } } catch { return { mode: 'browser', lang: 'tspl', gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true } } }
+export function saveLabelCfg(c) { try { localStorage.setItem(LKEY, JSON.stringify(c)) } catch { /* */ } }
+export const labelPrinterOn = () => { const c = labelCfg(); return c.mode !== 'browser' && (c.mode !== 'app' || !!c.address) }
+// paired Bluetooth printers on this Android device (Sini Mart app only)
+export function pairedPrinters() { try { return JSON.parse(native()?.btDevices?.() || '[]') } catch { return [] } }
+let lUsb = null, lSerial = null
+export async function connectLabelPrinter() {
+  const c = labelCfg()
+  if (c.mode === 'usb') { if (!navigator.usb) throw new Error("This browser can't do USB printing"); lUsb = await navigator.usb.requestDevice({ filters: [{ classCode: 7 }] }) }
+  else if (c.mode === 'serial') { if (!navigator.serial) throw new Error('Serial printing needs Chrome or Edge on a PC'); lSerial = await navigator.serial.requestPort() }
+}
+async function labelSend(bytes) {
+  const c = labelCfg()
+  if (c.mode === 'app') { if (!native()?.printTo) throw new Error('Update the Sini Mart Android app to print labels over Bluetooth'); if (native().printTo(c.address, b64(bytes)) === false) throw new Error('Label printer not reachable — is it on and paired?'); return }
+  if (c.mode === 'usb') {
+    if (!navigator.usb) throw new Error("This browser can't do USB printing")
+    if (!lUsb) { const devs = await navigator.usb.getDevices(); lUsb = devs[0] || await navigator.usb.requestDevice({ filters: [{ classCode: 7 }] }) }
+    if (!lUsb.opened) await lUsb.open()
+    if (lUsb.configuration === null) await lUsb.selectConfiguration(1)
+    const intf = lUsb.configuration.interfaces.find((i) => i.alternate.endpoints.some((e) => e.direction === 'out')) || lUsb.configuration.interfaces[0]
+    try { await lUsb.claimInterface(intf.interfaceNumber) } catch { /* already */ }
+    const ep = intf.alternate.endpoints.find((e) => e.direction === 'out')
+    for (let i = 0; i < bytes.length; i += 4096) await lUsb.transferOut(ep.endpointNumber, bytes.slice(i, i + 4096))
+    return
+  }
+  if (c.mode === 'serial') {
+    if (!navigator.serial) throw new Error('Serial printing needs Chrome or Edge on a PC')
+    if (!lSerial) { const ports = await navigator.serial.getPorts(); lSerial = ports[0] || await navigator.serial.requestPort() }
+    if (!lSerial.writable) await lSerial.open({ baudRate: c.baud || 9600 })
+    const w = lSerial.writable.getWriter(); await w.write(bytes); w.releaseLock(); return
+  }
+  throw new Error('No label printer set up')
+}
+// one label (1-bit image from Labels.jsx: bits, wBytes, h; size in mm) as printer commands
+export function labelBytes(bits, wBytes, h, wMm, hMm, c = labelCfg()) {
+  if (c.lang === 'escpos') {
+    const e = new Esc(wBytes * 8).image(bits, wBytes, h)
+    return new Uint8Array([...new Esc(wBytes * 8).bytes(), ...e.b.slice(2), ...(c.formFeed ? [0x0c] : [0x1b, 0x64, 2])])
+  }
+  const head = new TextEncoder().encode(`SIZE ${wMm} mm,${hMm} mm\r\nGAP ${c.gap} mm,0 mm\r\nDIRECTION 1\r\nDENSITY ${c.density}\r\nCLS\r\nBITMAP 0,0,${wBytes},${h},0,`)
+  const tail = new TextEncoder().encode('\r\nPRINT 1,1\r\n')
+  const body = new Uint8Array(bits.length); for (let i = 0; i < bits.length; i++) body[i] = ~bits[i] & 255 // TSPL: 0 = black dot
+  const out = new Uint8Array(head.length + body.length + tail.length); out.set(head, 0); out.set(body, head.length); out.set(tail, head.length + body.length)
+  return out
+}
+export async function sendLabel(bits, wBytes, h, wMm, hMm) { await labelSend(labelBytes(bits, wBytes, h, wMm, hMm)) }
+export async function testLabel() {
+  const W = 400, H = 240, c = document.createElement('canvas'); c.width = W; c.height = H
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; g.font = '900 56px Arial'; g.fillText('SINI MART', 14, 80); g.font = '700 28px Arial'; g.fillText('Label printer test OK', 14, 130); g.fillRect(0, 0, W, 6); g.fillRect(0, H - 6, W, 6)
+  const d = g.getImageData(0, 0, W, H).data, wBytes = W / 8, bits = new Uint8Array(wBytes * H)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4] < 128) bits[y * wBytes + (x >> 3)] |= 0x80 >> (x & 7)
+  await sendLabel(bits, wBytes, H, 50, 30)
+}

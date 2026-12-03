@@ -10,7 +10,7 @@ import { Modal, toast, askConfirm, PrintBus } from './ui'
 import { priceOf, storeName, ALL } from './model'
 import { useStore } from './store'
 import { promoPriceFor, unitsOf, activePromos, findCode } from './retail'
-import { printerReady, sendBytes, rasterBytes, printerCfg } from './printer'
+import { printerReady, sendBytes, rasterBytes, printerCfg, labelPrinterOn, labelCfg, sendLabel } from './printer'
 
 export const SIZES = {
   'tag-50x30': { label: 'Label roll 50 × 30 mm', w: 50, h: 30 },
@@ -159,6 +159,11 @@ export function LabelsPage({ db, setDb }) {
 
   const doPrint = async () => {
     if (!labels.length) return
+    if (labelPrinterOn() && !sz.sheet && !sz.raster) {
+      try { for (const x of labels) { const { bits, wBytes, h } = await rasterLabel(x, kind, sz, s); await sendLabel(bits, wBytes, h, sz.w, sz.h) } toast(`${labels.length} label${labels.length === 1 ? '' : 's'} sent to ${labelCfg().name || 'the label printer'}`) }
+      catch (e) { toast('Label printer: ' + (e.message || e)) }
+      return
+    }
     if (sz.raster) {
       if (!printerReady()) { toast('Set up the receipt printer first (Settings → Printer & display)'); return }
       try { for (const l of labels) { const { bits, wBytes, h } = await rasterLabel(l, kind, sz, s); await sendBytes(rasterBytes(bits, wBytes, h, printerCfg().width)) } toast(`${labels.length} labels sent to printer`) }
@@ -189,6 +194,7 @@ export function LabelsPage({ db, setDb }) {
         <select className="input" value={shop} onChange={(e) => setShop(e.target.value)}>{db.stores.map((x) => <option key={x.id} value={x.id}>Prices: {x.name}</option>)}</select>
         {kind === 'tag' && <button className="btn" onClick={() => setDesign(true)}><SlidersHorizontal size={16} />DESIGN TAG</button>}
         <div style={{ flex: 1 }} />
+        <span className="small muted">{labelPrinterOn() && !sz.sheet && !sz.raster ? 'Prints to: ' + (labelCfg().name || labelCfg().mode) : 'Prints with the print dialog'}</span>
         <button className="btn primary" disabled={!labels.length} onClick={doPrint}><Printer size={16} />PRINT {labels.length || ''} LABEL{labels.length === 1 ? '' : 'S'}</button>
       </div>
       <div className="row" style={{ alignItems: 'flex-start', gap: 18, flexWrap: 'wrap' }}>

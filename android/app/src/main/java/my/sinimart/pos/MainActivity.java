@@ -331,6 +331,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean print(String base64) {
             try { return printer.print(Base64.decode(base64, Base64.DEFAULT)); } catch (Exception e) { return false; }
         }
+        @JavascriptInterface public String btDevices() { return printer.pairedJson(); }
+        @JavascriptInterface public boolean printTo(String address, String base64) {
+            try { return printer.sendTo(address, Base64.decode(base64, Base64.DEFAULT)); } catch (Exception e) { return false; }
+        }
         @JavascriptInterface public void openDrawer() { new Thread(() -> printer.print(Printer.drawer())).start(); }
         @JavascriptInterface public void openSettings() { ui.post(MainActivity.this::openSettings); }
         @JavascriptInterface public String printerName() { return printer.name(); }

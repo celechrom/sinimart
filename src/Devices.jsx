@@ -1,12 +1,54 @@
 // Per-device hardware settings: receipt printer, cash drawer, customer display
 import { useState } from 'react'
-import { Printer, MonitorSmartphone, Usb, Cable, Smartphone, Wallet, Languages } from 'lucide-react'
+import { Tag, Printer, MonitorSmartphone, Usb, Cable, Smartphone, Wallet, Languages } from 'lucide-react'
 import { Field, SwitchRow, toast } from './ui'
-import { printerCfg, savePrinterCfg, connectPrinter, sendBytes, testBytes, openDrawer, isNativeApp } from './printer'
+import { printerCfg, savePrinterCfg, connectPrinter, sendBytes, testBytes, openDrawer, isNativeApp, labelCfg, saveLabelCfg, connectLabelPrinter, pairedPrinters, testLabel } from './printer'
 import { openCdsWindow, cdsSend, hasNativeDisplay } from './cds'
 import { LangToggle } from './LangToggle'
 import { getItemLayout, setItemLayout } from './SalePages'
 import { isIOS } from './IosHint'
+
+function LabelPrinterSettings({ native }) {
+  const [c, setC] = useState(labelCfg())
+  const [paired, setPaired] = useState(() => pairedPrinters())
+  const set = (p) => { const n = { ...c, ...p }; setC(n); saveLabelCfg(n) }
+  const modes = [['browser', 'Print dialog'], ...(native ? [['app', 'Bluetooth printer']] : []), ['serial', 'Serial / Bluetooth (PC)'], ['usb', 'USB (PC)']]
+  const test = async () => { try { await testLabel(); toast('Test label sent') } catch (e) { toast('Label printer: ' + (e.message || e)) } }
+  return (
+    <>
+      <h4 style={{ marginTop: 22 }}><Tag size={16} /> Label printer for price tags <span className="muted small">(this device)</span></h4>
+      <div className="small muted" style={{ marginBottom: 8 }}>Separate from the receipt printer. Price tags and barcode stickers are sent here when you press PRINT on the Price tags page.</div>
+      <Field label="Print price tags with">
+        <div className="seg" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>{modes.map(([k, l]) => <button key={k} className={c.mode === k ? 'on' : ''} onClick={() => set({ mode: k })}>{l}</button>)}</div>
+      </Field>
+      {c.mode === 'app' && <>
+        <Field label="Paired Bluetooth printer">
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <select className="input" style={{ minWidth: 220 }} value={c.address} onChange={(e) => { const o = paired.find((x) => x.address === e.target.value); set({ address: e.target.value, name: o?.name || '' }) }}>
+              <option value="">— choose the label printer —</option>
+              {paired.map((x) => <option key={x.address} value={x.address}>{x.name || x.address}</option>)}
+            </select>
+            <button className="btn" onClick={() => setPaired(pairedPrinters())}>Refresh list</button>
+          </div>
+          <div className="small muted" style={{ marginTop: 6 }}>{paired.length ? 'Pick your label printer from the phone\'s paired devices.' : 'No paired devices found. Turn the printer on, pair it in the phone\'s Bluetooth settings (PIN is often 0000 or 1234), then press Refresh list. The Sini Mart app also needs the Bluetooth permission.'}</div>
+        </Field>
+      </>}
+      {c.mode === 'usb' && <button className="btn" onClick={async () => { try { await connectLabelPrinter(); toast('USB label printer chosen') } catch (e) { toast(e.message || String(e)) } }}><Usb size={16} />Choose USB label printer</button>}
+      {c.mode === 'serial' && <><button className="btn" onClick={async () => { try { await connectLabelPrinter(); toast('Label printer port chosen') } catch (e) { toast(e.message || String(e)) } }}><Cable size={16} />Choose printer port</button>
+        <Field label="Baud rate"><select className="input" style={{ width: 160 }} value={c.baud || 9600} onChange={(e) => set({ baud: Number(e.target.value) })}>{[9600, 19200, 38400, 115200].map((b) => <option key={b}>{b}</option>)}</select></Field></>}
+      {c.mode !== 'browser' && <>
+        <div className="grid2" style={{ marginTop: 12 }}>
+          <Field label="Printer language"><select className="input" value={c.lang} onChange={(e) => set({ lang: e.target.value })}><option value="tspl">TSPL — Xprinter, TSC, Gprinter, most label printers</option><option value="escpos">ESC/POS image — Phomemo, small thermal printers</option></select></Field>
+          <Field label="Darkness"><select className="input" value={c.density} onChange={(e) => set({ density: Number(e.target.value) })}>{[4, 6, 8, 10, 12, 15].map((n) => <option key={n} value={n}>{n}{n === 8 ? ' (normal)' : ''}</option>)}</select></Field>
+        </div>
+        {c.lang === 'tspl' && <Field label="Gap between labels"><select className="input" style={{ width: 160 }} value={c.gap} onChange={(e) => set({ gap: Number(e.target.value) })}>{[2, 3, 4].map((n) => <option key={n} value={n}>{n} mm</option>)}</select></Field>}
+        {c.lang === 'escpos' && <SwitchRow label="Feed to the next label after printing" hint="Turn off if the printer skips a label each time" checked={c.formFeed} onChange={(v) => set({ formFeed: v })} />}
+        <div className="row" style={{ marginTop: 12 }}><button className="btn" disabled={c.mode === 'app' && !c.address} onClick={test}><Printer size={16} />Print a test label</button></div>
+        <div className="small muted" style={{ marginTop: 6 }}>Not sure of the language? Try TSPL first; if the test label comes out blank or as junk characters, switch to ESC/POS. Set the label size on the Price tags page to match the roll.</div>
+      </>}
+    </>
+  )
+}
 
 export function DeviceSettings({ db, pos }) {
   const [c, setC] = useState(printerCfg())
@@ -46,6 +88,7 @@ export function DeviceSettings({ db, pos }) {
         <button className="btn" disabled={c.mode === 'browser' || (c.mode === 'auto' && !native)} onClick={() => openDrawer()}><Wallet size={16} />Test cash drawer</button>
         {native && window.SiniMartNative?.openSettings && <button className="btn" onClick={() => window.SiniMartNative.openSettings()}><Smartphone size={16} />App settings (printer, POS / Back Office)</button>}
       </div>
+      <LabelPrinterSettings native={native} />
       <h4 style={{ marginTop: 22 }}><MonitorSmartphone size={16} /> Customer display</h4>
       {native ? <div className="small">{hasNativeDisplay() ? 'Second screen found — the customer display opens on it automatically.' : 'No second screen on this device.'}</div>
         : <><div className="small muted" style={{ marginBottom: 8 }}>PC with a second monitor: open the display, then drag or full-screen it on the customer monitor. Android POS with a second screen: use the Sini Mart Android app — it opens there automatically.</div>
