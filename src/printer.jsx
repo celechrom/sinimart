@@ -207,7 +207,7 @@ export async function connectPrinter(kind) {
 const LKEY = 'sinimart-label-printer'
 export function labelCfg() { try { return { mode: 'browser', lang: 'tspl', dpi: 203, gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true, ...JSON.parse(localStorage.getItem(LKEY) || '{}') } } catch { return { mode: 'browser', lang: 'tspl', dpi: 203, gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true } } }
 export function saveLabelCfg(c) { try { localStorage.setItem(LKEY, JSON.stringify(c)) } catch { /* */ } }
-export const labelPrinterOn = () => { const c = labelCfg(); return c.mode !== 'browser' && (c.mode !== 'app' || !!c.address) }
+export const labelPrinterOn = () => { const c = labelCfg(); return c.mode !== 'browser' && (c.mode !== 'app' || !!c.address) && (c.mode !== 'receipt' || printerReady()) }
 // paired Bluetooth printers on this Android device (Sini Mart app only)
 export function pairedPrinters() { try { return JSON.parse(native()?.btDevices?.() || '[]') } catch { return [] } }
 let lUsb = null, lSerial = null
@@ -218,6 +218,7 @@ export async function connectLabelPrinter() {
 }
 async function labelSend(bytes) {
   const c = labelCfg()
+  if (c.mode === 'receipt') return sendBytes(bytes)
   if (c.mode === 'app') { if (!native()?.printTo) throw new Error('Update the Sini Mart Android app to print labels over Bluetooth'); if (native().printTo(c.address, b64(bytes)) === false) throw new Error('Label printer not reachable — is it on and paired?'); return }
   if (c.mode === 'usb') {
     if (!navigator.usb) throw new Error("This browser can't do USB printing")

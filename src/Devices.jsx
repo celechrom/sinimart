@@ -12,7 +12,7 @@ function LabelPrinterSettings({ native }) {
   const [c, setC] = useState(labelCfg())
   const [paired, setPaired] = useState(() => pairedPrinters())
   const set = (p) => { const n = { ...c, ...p }; setC(n); saveLabelCfg(n) }
-  const modes = [['browser', 'Print dialog'], ...(native ? [['app', 'Bluetooth printer']] : []), ['serial', 'Serial / Bluetooth (PC)'], ['usb', 'USB (PC)']]
+  const modes = [['browser', 'Print dialog'], ['receipt', 'Same printer as receipts'], ...(native ? [['app', 'Another Bluetooth printer']] : []), ['serial', 'Serial / Bluetooth (PC)'], ['usb', 'USB (PC)']]
   const test = async () => { try { await testLabel(); toast('Test label sent') } catch (e) { toast('Label printer: ' + (e.message || e)) } }
   return (
     <>
