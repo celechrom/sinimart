@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { matchOrder } from './sorted'
 import { createPortal } from 'react-dom'
 import JsBarcode from 'jsbarcode'
-import { Printer, Search, Plus, Trash2, Tags, X } from 'lucide-react'
+import { Printer, Search, Plus, Trash2, Tags, X, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
 import { money, fmtDate } from './lib'
-import { Field, toast, askConfirm, PrintBus } from './ui'
+import { Modal, toast, askConfirm, PrintBus } from './ui'
 import { priceOf, storeName, ALL } from './model'
 import { useStore } from './store'
 import { promoPriceFor, unitsOf, activePromos, findCode } from './retail'
@@ -34,6 +34,23 @@ export function Barcode({ code, height = 28, width = 1.4, fontSize = 10 }) {
   return code ? <svg ref={ref} className="bc" /> : null
 }
 
+// ---- shelf price tag layout: the owner picks which sections show, their order and size, and can add own text ----
+export const TAG_FIELDS = { sku: 'SKU', category: 'Category', supplier: 'Supplier', description: 'Description', shop: 'Shop name', date: 'Date printed' }
+export const DEFAULT_TAG = [
+  { id: 'name', type: 'name', show: true, size: 'm', bold: true, align: 'left' },
+  { id: 'price', type: 'price', show: true, size: 'm', bold: true, align: 'left' },
+  { id: 'badge', type: 'badge', show: true, size: 'm', bold: true, align: 'left' },
+  { id: 'extra', type: 'extra', show: true, size: 'm', bold: false, align: 'left' },
+  { id: 'barcode', type: 'barcode', show: true, size: 'm', bold: false, align: 'left' },
+  { id: 'sku', type: 'field', field: 'sku', text: '', show: true, size: 's', bold: false, align: 'right' },
+]
+export const tagLayout = (s) => (Array.isArray(s?.tagLayout) && s.tagLayout.length ? s.tagLayout : DEFAULT_TAG)
+const TAG_NAMES = { name: 'Item name', price: 'Price', badge: 'Promo badge', extra: 'Carton / pack line', barcode: 'Barcode' }
+const PT = { name: { s: 7, m: 8.5, l: 10.5 }, price: { s: 14, m: 20, l: 27 }, text: { s: 6, m: 7.5, l: 10 } }
+const PX = { name: { s: 20, m: 24, l: 30 }, price: { s: 48, m: 64, l: 84 }, text: { s: 15, m: 18, l: 24 } }
+const fieldVal = (l, sec) => l.fields?.[sec.field] || ''
+const secText = (l, sec) => (sec.type === 'text' ? sec.text : sec.type === 'field' ? (fieldVal(l, sec) ? (sec.text || '') + fieldVal(l, sec) : '') : '')
+
 // one label's content (also used for on-screen preview)
 function LabelBody({ l, kind, s }) {
   const m = (n) => money(n, s)
@@ -46,13 +63,63 @@ function LabelBody({ l, kind, s }) {
   )
   return (
     <div className="lb lb-tag">
-      <div className="lb-name">{l.name}</div>
-      {l.promo && !l.promo.multi ? <div className="lb-promo"><span className="lb-was">{m(l.price)}</span><b className="lb-p">{m(l.promo.price)}</b></div>
-        : <b className="lb-p">{l.price == null ? '' : m(l.price)}</b>}
-      {l.promo && <div className="lb-badge">{l.promo.multi ? l.promo.label : 'PROMO'}{l.promoEnd ? ` · until ${fmtDate(l.promoEnd)}` : ''}</div>}
-      {l.extra && <div className="lb-extra">{l.extra}</div>}
-      <div className="lb-foot">{l.code ? <Barcode code={l.code} height={18} width={1} fontSize={7} /> : <span />}<span className="lb-date">{l.sku}</span></div>
+      {tagLayout(s).filter((x) => x.show !== false).map((sec) => {
+        const base = { textAlign: sec.align || 'left', fontWeight: sec.bold === false ? 400 : undefined, alignSelf: 'stretch' }
+        const band = sec.band ? { background: '#000', color: '#fff', padding: '0.4mm 1.2mm' } : {}
+        if (sec.type === 'name') return <div key={sec.id} className="lb-name" style={{ ...base, fontSize: PT.name[sec.size || 'm'] + 'pt', ...band }}>{l.name}</div>
+        if (sec.type === 'price') return l.promo && !l.promo.multi
+          ? <div key={sec.id} className="lb-promo" style={{ justifyContent: sec.align === 'center' ? 'center' : sec.align === 'right' ? 'flex-end' : 'flex-start' }}><span className="lb-was">{m(l.price)}</span><b className="lb-p" style={{ fontSize: PT.price[sec.size || 'm'] + 'pt' }}>{m(l.promo.price)}</b></div>
+          : <b key={sec.id} className="lb-p" style={{ ...base, fontSize: PT.price[sec.size || 'm'] + 'pt', fontWeight: sec.bold === false ? 400 : 900 }}>{l.price == null ? '' : m(l.price)}</b>
+        if (sec.type === 'badge') return l.promo ? <div key={sec.id} className="lb-badge" style={{ alignSelf: sec.align === 'center' ? 'center' : sec.align === 'right' ? 'flex-end' : 'flex-start' }}>{l.promo.multi ? l.promo.label : 'PROMO'}{l.promoEnd ? ` · until ${fmtDate(l.promoEnd)}` : ''}</div> : null
+        if (sec.type === 'extra') return l.extra ? <div key={sec.id} className="lb-extra" style={{ ...base, fontSize: PT.text[sec.size || 'm'] + 'pt' }}>{l.extra}</div> : null
+        if (sec.type === 'barcode') return l.code ? <div key={sec.id} style={{ display: 'flex', justifyContent: sec.align === 'center' ? 'center' : sec.align === 'right' ? 'flex-end' : 'flex-start', marginTop: 'auto' }}><Barcode code={l.code} height={18} width={1} fontSize={7} /></div> : null
+        const t = secText(l, sec)
+        return t ? <div key={sec.id} style={{ ...base, fontSize: PT.text[sec.size || 'm'] + 'pt', lineHeight: 1.15, ...band }}>{t}</div> : null
+      })}
     </div>
+  )
+}
+
+// the owner's tag designer: show / hide, order, size, own text lines
+function TagDesigner({ db, setDb, onClose }) {
+  const [rows, setRows] = useState(() => tagLayout(db.settings).map((x) => ({ ...x })))
+  const set = (i, p) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...p } : x)))
+  const move = (i, d) => setRows((r) => { const j = i + d; if (j < 0 || j >= r.length) return r; const n = [...r];[n[i], n[j]] = [n[j], n[i]]; return n })
+  const addText = () => setRows((r) => [...r, { id: 't' + Date.now().toString(36), type: 'text', text: 'Your text', show: true, size: 's', bold: true, align: 'center', band: false }])
+  const addField = () => setRows((r) => [...r, { id: 'f' + Date.now().toString(36), type: 'field', field: 'category', text: '', show: true, size: 's', bold: false, align: 'left' }])
+  const save = () => { setDb((d) => { d.settings.tagLayout = rows; return d }); toast('Price tag design saved'); onClose() }
+  const reset = () => setRows(DEFAULT_TAG.map((x) => ({ ...x })))
+  const sample = { name: 'SAMPLE ITEM 500G', price: 12.9, promo: null, extra: 'CARTON 12: RM 139.00', code: '9556001234567', sku: 'SKU-1', fields: { sku: 'SKU-1', category: 'Drinks', supplier: 'Yee Lee', description: 'Sample description', shop: db.stores[0]?.name || 'Shop', date: fmtDate(new Date()) } }
+  const s2 = { ...db.settings, tagLayout: rows }
+  return (
+    <Modal title="Design the price tag" onClose={onClose} wide footer={<><button className="btn ghost" onClick={reset}>Reset to standard</button><div style={{ flex: 1 }} /><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" onClick={save}>Save design</button></>}>
+      <div className="row" style={{ gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 420px' }}>
+          <div className="small muted" style={{ marginBottom: 8 }}>Tick what to show, move sections up or down, change the size, or add your own lines (e.g. “Halal”, “Fresh daily”, a slogan, or the supplier).</div>
+          {rows.map((x, i) => (
+            <div key={x.id} className="row" style={{ gap: 6, alignItems: 'center', padding: '6px 0', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
+              <input type="checkbox" checked={x.show !== false} onChange={(e) => set(i, { show: e.target.checked })} aria-label={'Show ' + (TAG_NAMES[x.type] || x.text || x.field)} />
+              <div style={{ flex: '1 1 140px', minWidth: 120 }}>
+                {x.type === 'text' ? <input className="input" value={x.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="Your text" aria-label="Your text" />
+                  : x.type === 'field' ? <div className="row" style={{ gap: 4 }}><input className="input" style={{ width: 90 }} value={x.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="Label:" aria-label="Label before" /><select className="input" style={{ minWidth: 120, width: "auto" }} value={x.field} onChange={(e) => set(i, { field: e.target.value })} aria-label="Item information">{Object.entries(TAG_FIELDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></div>
+                    : <b className="small">{TAG_NAMES[x.type]}</b>}
+              </div>
+              {x.type !== 'badge' && x.type !== 'barcode' && <select className="input" style={{ width: 'auto' }} value={x.size || 'm'} onChange={(e) => set(i, { size: e.target.value })} aria-label="Size"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select>}
+              <select className="input" style={{ width: 'auto' }} value={x.align || 'left'} onChange={(e) => set(i, { align: e.target.value })} aria-label="Align"><option value="left">Left</option><option value="center">Centre</option><option value="right">Right</option></select>
+              {(x.type === 'text' || x.type === 'name') && <label className="small"><input type="checkbox" checked={!!x.band} onChange={(e) => set(i, { band: e.target.checked })} /> Black band</label>}
+              <button className="iconbtn" aria-label="Move up" onClick={() => move(i, -1)}><ArrowUp size={15} /></button>
+              <button className="iconbtn" aria-label="Move down" onClick={() => move(i, 1)}><ArrowDown size={15} /></button>
+              {(x.type === 'text' || x.type === 'field') && <button className="iconbtn" aria-label="Remove" onClick={() => setRows((r) => r.filter((_, k) => k !== i))}><Trash2 size={15} /></button>}
+            </div>))}
+          <div className="row" style={{ gap: 8, marginTop: 10 }}><button className="btn" onClick={addText}><Plus size={15} />Add a text line</button><button className="btn" onClick={addField}><Plus size={15} />Add item information</button></div>
+        </div>
+        <div style={{ flex: '0 0 auto' }}>
+          <div className="small muted" style={{ marginBottom: 6 }}>Preview ({SIZES[localStorage.getItem('sm-label-size') || 'tag-50x30']?.label || ''})</div>
+          {(() => { const z = SIZES[localStorage.getItem('sm-label-size') || 'tag-50x30'] || SIZES['tag-50x30']; return <div className="lb-preview" style={{ zoom: 1.6 }}><div className="lb-cell" style={{ width: z.w + 'mm', height: z.h + 'mm', background: '#fff', color: '#000', boxShadow: 'var(--shadow)', borderRadius: 3 }}><LabelBody l={sample} kind="tag" s={s2} /></div></div> })()}
+          <div className="small muted" style={{ marginTop: 8, maxWidth: 260 }}>If the tag looks full, hide a section or make the sizes smaller — what you see here is what prints.</div>
+        </div>
+      </div>
+    </Modal>
   )
 }
 
@@ -65,6 +132,7 @@ export function LabelsPage({ db, setDb }) {
   const [list, setList] = useState([]) // { key, itemId, unitId, copies }
   const [q, setQ] = useState('')
   const [printing, setPrinting] = useState(false)
+  const [design, setDesign] = useState(false)
   useEffect(() => { try { localStorage.setItem('sm-label-kind', kind); localStorage.setItem('sm-label-size', size) } catch { /* */ } }, [kind, size])
 
   const sellable = db.items.filter((i) => !i.hasVariants)
@@ -83,7 +151,8 @@ export function LabelsPage({ db, setDb }) {
     const carton = u.id === 'base' ? (it.units || []).find((y) => y.price != null) : null
     const extra = u.id !== 'base' ? `${u.qty} × ${it.unitName || 'PCS'} · ${money(price / u.qty, s)} each` : carton ? `${carton.name} ${carton.qty}: ${money(carton.price, s)}` : ''
     const promoObj = (db.promotions || []).find((p) => p.name === promo?.label)
-    const one = { name: it.name + (u.id !== 'base' ? ` (${u.name})` : ''), price, promo, promoEnd: promoObj ? promoEnds[promoObj.id] : null, extra, code: u.id === 'base' ? it.barcode : u.barcode, sku: it.sku }
+    const one = { name: it.name + (u.id !== 'base' ? ` (${u.name})` : ''), price, promo, promoEnd: promoObj ? promoEnds[promoObj.id] : null, extra, code: u.id === 'base' ? it.barcode : u.barcode, sku: it.sku,
+      fields: { sku: it.sku || '', category: db.categories.find((c) => c.id === it.categoryId)?.name || '', supplier: db.suppliers.find((c) => c.id === it.supplierId)?.name || '', description: it.description || '', shop: storeName(db, shop), date: fmtDate(new Date()) } }
     return Array.from({ length: Math.max(1, Number(x.copies) || 1) }, () => one)
   })
   const sz = SIZES[size]
@@ -118,6 +187,7 @@ export function LabelsPage({ db, setDb }) {
         <div className="seg"><button className={kind === 'tag' ? 'on' : ''} onClick={() => setKind('tag')}>Shelf price tag</button><button className={kind === 'sticker' ? 'on' : ''} onClick={() => setKind('sticker')}>Barcode sticker</button></div>
         <select className="input" value={size} onChange={(e) => setSize(e.target.value)}>{Object.entries(SIZES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
         <select className="input" value={shop} onChange={(e) => setShop(e.target.value)}>{db.stores.map((x) => <option key={x.id} value={x.id}>Prices: {x.name}</option>)}</select>
+        {kind === 'tag' && <button className="btn" onClick={() => setDesign(true)}><SlidersHorizontal size={16} />DESIGN TAG</button>}
         <div style={{ flex: 1 }} />
         <button className="btn primary" disabled={!labels.length} onClick={doPrint}><Printer size={16} />PRINT {labels.length || ''} LABEL{labels.length === 1 ? '' : 'S'}</button>
       </div>
@@ -147,6 +217,7 @@ export function LabelsPage({ db, setDb }) {
           {labels.length > 12 && <div className="small muted">+{labels.length - 12} more</div>}
         </div>
       </div>
+      {design && <TagDesigner db={db} setDb={setDb} onClose={() => setDesign(false)} />}
       {printing && host && createPortal(
         <div className="lb-print" style={sheetStyle}>{labels.map((l, i) => <div key={i} className="lb-cell" style={{ width: sz.w + 'mm', height: sz.h + 'mm', breakAfter: sz.sheet ? 'auto' : 'page' }}><LabelBody l={l} kind={kind} s={s} /></div>)}</div>, host)}
     </>
@@ -161,12 +232,23 @@ async function rasterLabel(l, kind, sz, s) {
   const font = (px, w = 700) => `${w} ${px}px Arial, sans-serif`
   const wrap = (t, px, maxW, maxLines) => { g.font = font(px); const words = t.split(' '); const lines = []; let cur = ''; for (const w of words) { const n = cur ? cur + ' ' + w : w; if (g.measureText(n).width > maxW && cur) { lines.push(cur); cur = w } else cur = n } if (cur) lines.push(cur); return lines.slice(0, maxLines) }
   let y = 26
-  for (const ln of wrap(l.name, 24, W - 8, kind === 'sticker' ? 1 : 2)) { g.font = font(24); g.fillText(ln, 4, y); y += 28 }
-  const price = l.promo && !l.promo.multi ? l.promo.price : l.price
-  if (price != null) { g.font = font(kind === 'sticker' ? 40 : 64, 900); g.fillText(money(price, s), 4, y + (kind === 'sticker' ? 36 : 58)); y += kind === 'sticker' ? 44 : 68 }
-  if (l.promo) { g.font = font(20); g.fillText(l.promo.multi ? l.promo.label : `PROMO (was ${money(l.price, s)})`, 4, y + 14); y += 22 }
-  if (l.extra) { g.font = font(18, 400); g.fillText(l.extra, 4, y + 14); y += 22 }
-  if (l.code) {
+  if (kind === 'sticker') {
+    for (const ln of wrap(l.name, 24, W - 8, 1)) { g.font = font(24); g.fillText(ln, 4, y); y += 28 }
+    const price = l.promo && !l.promo.multi ? l.promo.price : l.price
+    if (price != null) { g.font = font(40, 900); g.fillText(money(price, s), 4, y + 36); y += 44 }
+    if (l.promo) { g.font = font(20); g.fillText(l.promo.multi ? l.promo.label : `PROMO (was ${money(l.price, s)})`, 4, y + 14); y += 22 }
+  } else {
+    const X = (txt, al) => { const w = g.measureText(txt).width; return al === 'center' ? Math.max(2, (W - w) / 2) : al === 'right' ? Math.max(2, W - w - 4) : 4 }
+    for (const sec of tagLayout(s).filter((x) => x.show !== false)) {
+      const al = sec.align || 'left', sz2 = sec.size || 'm', w = sec.bold === false ? 400 : 700
+      if (sec.type === 'name') { for (const ln of wrap(l.name, PX.name[sz2], W - 8, 2)) { g.font = font(PX.name[sz2], w); if (sec.band) { g.fillRect(0, y - PX.name[sz2] + 2, W, PX.name[sz2] + 6); g.fillStyle = '#fff' } g.fillText(ln, X(ln, al), y); g.fillStyle = '#000'; y += PX.name[sz2] + 4 } }
+      else if (sec.type === 'price') { const price = l.promo && !l.promo.multi ? l.promo.price : l.price; if (price != null) { g.font = font(PX.price[sz2], sec.bold === false ? 400 : 900); const t = money(price, s); g.fillText(t, X(t, al), y + PX.price[sz2] * 0.9); y += PX.price[sz2] + 4 } }
+      else if (sec.type === 'badge') { if (l.promo) { g.font = font(20); const t = l.promo.multi ? l.promo.label : `PROMO (was ${money(l.price, s)})`; g.fillText(t, X(t, al), y + 14); y += 22 } }
+      else if (sec.type === 'extra') { if (l.extra) { g.font = font(PX.text[sz2], 400); g.fillText(l.extra, X(l.extra, al), y + 14); y += PX.text[sz2] + 6 } }
+      else if (sec.type === 'text' || sec.type === 'field') { const t = secText(l, sec); if (t) { g.font = font(PX.text[sz2], w); if (sec.band) { g.fillRect(0, y, W, PX.text[sz2] + 6); g.fillStyle = '#fff' } g.fillText(t, X(t, al), y + PX.text[sz2]); g.fillStyle = '#000'; y += PX.text[sz2] + 6 } }
+    }
+  }
+  if (l.code && (kind === 'sticker' || tagLayout(s).some((x) => x.type === 'barcode' && x.show !== false))) {
     const bc = document.createElement('canvas')
     try { JsBarcode(bc, l.code, { format: isEan13(l.code) ? 'EAN13' : 'CODE128', height: 40, width: 2, fontSize: 16, margin: 0 }); const bh = Math.min(bc.height, H - y - 2); if (bh > 30) g.drawImage(bc, W - Math.min(bc.width, W) - 4, H - bh - 2, Math.min(bc.width, W), bh) } catch { /* */ }
   }
