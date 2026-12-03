@@ -148,16 +148,35 @@ class Printer {
             return arr.toString();
         } catch (Exception e) { return "[]"; }
     }
+    // Same order as the Clabel app: insecure SPP first (many label printers refuse
+    // the secure/encrypted link), then secure SPP, then RFCOMM channel 1 directly.
+    private BluetoothSocket openLabelSocket(String address) {
+        BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+        if (a == null) return null;
+        try { if (a.isDiscovering()) a.cancelDiscovery(); } catch (SecurityException ignored) { }
+        BluetoothDevice d = a.getRemoteDevice(address);
+        for (int way = 0; way < 3; way++) {
+            BluetoothSocket s = null;
+            try {
+                if (way == 0) s = d.createInsecureRfcommSocketToServiceRecord(SPP);
+                else if (way == 1) s = d.createRfcommSocketToServiceRecord(SPP);
+                else { Thread.sleep(500); s = (BluetoothSocket) d.getClass().getMethod("createRfcommSocket", int.class).invoke(d, 1); }
+                s.connect();
+                return s;
+            } catch (Exception e) {
+                try { if (s != null) s.close(); } catch (IOException ignored) { }
+            }
+        }
+        return null;
+    }
+
     synchronized boolean sendTo(String address, byte[] data) {
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 BluetoothSocket s = labelSockets.get(address);
                 if (s == null || !s.isConnected()) {
-                    BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
-                    if (a == null) return false;
-                    try { a.cancelDiscovery(); } catch (SecurityException ignored) { }
-                    s = a.getRemoteDevice(address).createRfcommSocketToServiceRecord(SPP);
-                    s.connect();
+                    s = openLabelSocket(address);
+                    if (s == null) break;
                     labelSockets.put(address, s);
                 }
                 java.io.OutputStream out = s.getOutputStream();

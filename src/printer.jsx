@@ -220,7 +220,7 @@ export async function connectLabelPrinter() {
 async function labelSend(bytes) {
   const c = labelCfg()
   if (c.mode === 'receipt') return sendBytes(bytes)
-  if (c.mode === 'app') { if (!native()?.printTo) throw new Error('Update the Sini Mart Android app to print labels over Bluetooth'); if (native().printTo(c.address, b64(bytes)) === false) throw new Error('Label printer not reachable — is it on and paired?'); return }
+  if (c.mode === 'app') { if (!native()?.printTo) throw new Error('Update the Sini Mart Android app to print labels over Bluetooth'); if (native().printTo(c.address, b64(bytes)) === false) throw new Error('Label printer not reachable. Check it is on and paired, and close the Clabel app first (the printer takes only one Bluetooth connection at a time).'); return }
   if (c.mode === 'usb') {
     if (!navigator.usb) throw new Error("This browser can't do USB printing")
     if (!lUsb) { const devs = await navigator.usb.getDevices(); lUsb = devs[0] || await navigator.usb.requestDevice({ filters: [{ classCode: 7 }] }) }
