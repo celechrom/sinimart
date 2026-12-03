@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Tag, Printer, MonitorSmartphone, Usb, Cable, Smartphone, Wallet, Languages } from 'lucide-react'
 import { Field, SwitchRow, toast } from './ui'
-import { printerCfg, savePrinterCfg, connectPrinter, sendBytes, testBytes, openDrawer, isNativeApp, labelCfg, saveLabelCfg, connectLabelPrinter, pairedPrinters, testLabel } from './printer'
+import { printerCfg, savePrinterCfg, connectPrinter, sendBytes, testBytes, openDrawer, isNativeApp, labelCfg, saveLabelCfg, connectLabelPrinter, pairedPrinters, scanBle, testLabel } from './printer'
 import { openCdsWindow, cdsSend, hasNativeDisplay } from './cds'
 import { LangToggle } from './LangToggle'
 import { getItemLayout, setItemLayout } from './SalePages'
@@ -11,6 +11,8 @@ import { isIOS } from './IosHint'
 function LabelPrinterSettings({ native }) {
   const [c, setC] = useState(labelCfg())
   const [paired, setPaired] = useState(() => pairedPrinters())
+  const [scanning, setScanning] = useState(false)
+  const findNearby = async () => { setScanning(true); const f = await scanBle(); setScanning(false); setPaired((cur) => { const m = new Map(cur.map((x) => [x.address, x])); f.forEach((x) => m.set(x.address, x)); return [...m.values()] }); toast(f.length ? f.length + ' nearby device(s) found' : 'Nothing found. Switch the printer on and stay close.') }
   const set = (p) => { const n = { ...c, ...p }; setC(n); saveLabelCfg(n) }
   const modes = [['browser', 'Print dialog'], ['receipt', 'Same printer as receipts'], ...(native ? [['app', 'Another Bluetooth printer']] : []), ['serial', 'Serial / Bluetooth (PC)'], ['usb', 'USB (PC)']]
   const test = async () => { try { await testLabel(); toast('Test label sent') } catch (e) { toast('Label printer: ' + (e.message || e)) } }
@@ -29,6 +31,7 @@ function LabelPrinterSettings({ native }) {
               {paired.map((x) => <option key={x.address} value={x.address}>{x.name || x.address}</option>)}
             </select>
             <button className="btn" onClick={() => setPaired(pairedPrinters())}>Refresh list</button>
+            <button className="btn" disabled={scanning} onClick={findNearby}>{scanning ? 'Searching…' : 'Find nearby (BLE)'}</button>
           </div>
           <div className="small muted" style={{ marginTop: 6 }}>{paired.length ? 'Pick your label printer from the phone\'s paired devices.' : 'No paired devices found. Turn the printer on, pair it in the phone\'s Bluetooth settings (PIN is often 0000 or 1234), then press Refresh list. The Sini Mart app also needs the Bluetooth permission.'}</div>
         </Field>

@@ -126,7 +126,7 @@ public class MainActivity extends Activity {
         ui.postDelayed(this::showCustomerDisplay, 800);
 
         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQ_BT);
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN}, REQ_BT);
         }
     }
 
@@ -332,6 +332,7 @@ public class MainActivity extends Activity {
             try { return printer.print(Base64.decode(base64, Base64.DEFAULT)); } catch (Exception e) { return false; }
         }
         @JavascriptInterface public String btDevices() { return printer.pairedJson(); }
+        @JavascriptInterface public String bleScan() { return printer.bleScanJson(); }
         @JavascriptInterface public boolean printTo(String address, String base64) {
             try { return printer.sendTo(address, Base64.decode(base64, Base64.DEFAULT)); } catch (Exception e) { return false; }
         }

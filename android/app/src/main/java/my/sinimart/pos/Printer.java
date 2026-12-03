@@ -167,7 +167,100 @@ class Printer {
                 try { BluetoothSocket s = labelSockets.remove(address); if (s != null) s.close(); } catch (IOException ignored) { }
             }
         }
-        return false;
+        return bleSend(address, data);
+    }
+
+    // ---- BLE (GATT) fallback: many label printers (e.g. Clabel CT221B) are BLE-only ----
+    private final java.util.Map<String, android.bluetooth.BluetoothGatt> gatts = new java.util.HashMap<>();
+    private final java.util.Map<String, android.bluetooth.BluetoothGattCharacteristic> chars = new java.util.HashMap<>();
+    private final java.util.Map<String, Integer> mtus = new java.util.HashMap<>();
+    private volatile CountDownLatch bleLatch;
+    private volatile boolean bleOk;
+
+    private final android.bluetooth.BluetoothGattCallback gattCb = new android.bluetooth.BluetoothGattCallback() {
+        @Override public void onConnectionStateChange(android.bluetooth.BluetoothGatt g, int st, int ns) {
+            if (ns == android.bluetooth.BluetoothProfile.STATE_CONNECTED) {
+                try { g.requestMtu(185); } catch (SecurityException e) { fail(); }
+            } else { fail(); }
+        }
+        @Override public void onMtuChanged(android.bluetooth.BluetoothGatt g, int mtu, int st) {
+            if (st == android.bluetooth.BluetoothGatt.GATT_SUCCESS) mtus.put(g.getDevice().getAddress(), mtu);
+            try { g.discoverServices(); } catch (SecurityException e) { fail(); }
+        }
+        @Override public void onServicesDiscovered(android.bluetooth.BluetoothGatt g, int st) {
+            android.bluetooth.BluetoothGattCharacteristic best = null;
+            for (android.bluetooth.BluetoothGattService sv : g.getServices()) {
+                String u = sv.getUuid().toString();
+                if (u.startsWith("00001800") || u.startsWith("00001801") || u.startsWith("0000180a")) continue;
+                for (android.bluetooth.BluetoothGattCharacteristic c : sv.getCharacteristics()) {
+                    int pr = c.getProperties();
+                    boolean w = (pr & (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE | android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0;
+                    if (w && (best == null || (pr & android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0 && (best.getProperties() & android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) == 0)) best = c;
+                }
+            }
+            if (best != null) { chars.put(g.getDevice().getAddress(), best); bleOk = true; }
+            CountDownLatch l = bleLatch; if (l != null) l.countDown();
+        }
+        @Override public void onCharacteristicWrite(android.bluetooth.BluetoothGatt g, android.bluetooth.BluetoothGattCharacteristic c, int st) {
+            bleOk = st == android.bluetooth.BluetoothGatt.GATT_SUCCESS;
+            CountDownLatch l = bleLatch; if (l != null) l.countDown();
+        }
+        void fail() { bleOk = false; CountDownLatch l = bleLatch; if (l != null) l.countDown(); }
+    };
+
+    private synchronized boolean bleSend(String address, byte[] data) {
+        try {
+            android.bluetooth.BluetoothGattCharacteristic ch = chars.get(address);
+            android.bluetooth.BluetoothGatt g = gatts.get(address);
+            if (ch == null || g == null) {
+                if (g != null) { try { g.close(); } catch (Exception ignored) { } }
+                BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+                if (a == null) return false;
+                bleOk = false; bleLatch = new CountDownLatch(1);
+                g = a.getRemoteDevice(address).connectGatt(ctx, false, gattCb, BluetoothDevice.TRANSPORT_LE);
+                gatts.put(address, g);
+                if (!bleLatch.await(15, TimeUnit.SECONDS) || !bleOk) { bleDrop(address); return false; }
+                ch = chars.get(address);
+            }
+            Integer m = mtus.get(address);
+            int chunk = Math.max(20, (m == null ? 23 : m) - 3);
+            boolean noResp = (ch.getProperties() & android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
+            ch.setWriteType(noResp ? android.bluetooth.BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE : android.bluetooth.BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            for (int i = 0; i < data.length; i += chunk) {
+                byte[] part = java.util.Arrays.copyOfRange(data, i, Math.min(data.length, i + chunk));
+                ch.setValue(part);
+                bleLatch = new CountDownLatch(1); bleOk = false;
+                if (!g.writeCharacteristic(ch)) { Thread.sleep(30); if (!g.writeCharacteristic(ch)) { bleDrop(address); return false; } }
+                if (noResp) { Thread.sleep(12); } else if (!bleLatch.await(5, TimeUnit.SECONDS) || !bleOk) { bleDrop(address); return false; }
+            }
+            Thread.sleep(150);
+            return true;
+        } catch (Exception e) { bleDrop(address); return false; }
+    }
+    private void bleDrop(String address) {
+        chars.remove(address);
+        android.bluetooth.BluetoothGatt g = gatts.remove(address);
+        if (g != null) { try { g.close(); } catch (Exception ignored) { } }
+    }
+
+    // nearby BLE devices that have a name (the printer must be switched on)
+    String bleScanJson() {
+        try {
+            BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+            if (a == null || a.getBluetoothLeScanner() == null) return "[]";
+            final java.util.Map<String, String> found = new java.util.LinkedHashMap<>();
+            final android.bluetooth.le.ScanCallback cb = new android.bluetooth.le.ScanCallback() {
+                @Override public void onScanResult(int t, android.bluetooth.le.ScanResult r) {
+                    try { String n = r.getDevice().getName(); if (n != null && !n.isEmpty()) found.put(r.getDevice().getAddress(), n); } catch (SecurityException ignored) { }
+                }
+            };
+            a.getBluetoothLeScanner().startScan(cb);
+            Thread.sleep(4500);
+            a.getBluetoothLeScanner().stopScan(cb);
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (java.util.Map.Entry<String, String> e : found.entrySet()) { org.json.JSONObject o = new org.json.JSONObject(); o.put("name", e.getValue()); o.put("address", e.getKey()); arr.put(o); }
+            return arr.toString();
+        } catch (Exception e) { return "[]"; }
     }
 
     String name() {
