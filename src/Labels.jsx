@@ -248,19 +248,34 @@ async function rasterLabel(l, kind, sz, s, dpi = 203) {
     if (l.promo) { g.font = font(20); g.fillText(l.promo.multi ? l.promo.label : `PROMO (was ${money(l.price, s)})`, 4, y + 14); y += 22 }
   } else {
     const X = (txt, al) => { const w = g.measureText(txt).width; return al === 'center' ? Math.max(2, (W - w) / 2) : al === 'right' ? Math.max(2, W - w - 4) : 4 }
-    for (const sec of tagLayout(s).filter((x) => x.show !== false)) {
+    // barcode picture (drawn at the printer's real resolution so the bars stay crisp)
+    let bcImg = null
+    if (l.code) { const bc = document.createElement('canvas'); try { JsBarcode(bc, l.code, { format: isEan13(l.code) ? 'EAN13' : 'CODE128', height: Math.round(36 * k), width: Math.max(2, Math.round(2 * k)), fontSize: Math.round(18 * k), fontOptions: 'bold', textMargin: Math.round(2 * k), margin: 0 }); bcImg = bc } catch { /* */ } }
+    // draws one section at y, or only measures it (dry); returns its height
+    const put = (sec, y0, dry) => {
       const al = sec.align || 'left', sz2 = sec.size || 'm', w = sec.bold === false ? 400 : 700
-      if (sec.type === 'name') { for (const ln of wrap(l.name, PX.name[sz2], W - 8, 2)) { g.font = font(PX.name[sz2], w); if (sec.band) { g.fillRect(0, y - PX.name[sz2] + 2, W, PX.name[sz2] + 6); g.fillStyle = '#fff' } g.fillText(ln, X(ln, al), y); g.fillStyle = '#000'; y += PX.name[sz2] + 4 } }
-      else if (sec.type === 'price') { const price = l.promo && !l.promo.multi ? l.promo.price : l.price; if (price != null) { g.font = font(PX.price[sz2], sec.bold === false ? 400 : 900); const t = money(price, s); g.fillText(t, X(t, al), y + PX.price[sz2] * 0.9); y += PX.price[sz2] + 4 } }
-      else if (sec.type === 'badge') { if (l.promo) { g.font = font(20); const t = l.promo.multi ? l.promo.label : `PROMO (was ${money(l.price, s)})`; g.fillText(t, X(t, al), y + 14); y += 22 } }
-      else if (sec.type === 'extra') { if (l.extra) { g.font = font(PX.text[sz2], 400); g.fillText(l.extra, X(l.extra, al), y + 14); y += PX.text[sz2] + 6 } }
-      else if (sec.type === 'text' || sec.type === 'field') { const t = secText(l, sec); if (t) { g.font = font(PX.text[sz2], w); if (sec.band) { g.fillRect(0, y, W, PX.text[sz2] + 6); g.fillStyle = '#fff' } g.fillText(t, X(t, al), y + PX.text[sz2]); g.fillStyle = '#000'; y += PX.text[sz2] + 6 } }
+      let y1 = y0
+      if (sec.type === 'name') { for (const ln of wrap(l.name, PX.name[sz2], W - 8, 2)) { if (!dry) { g.font = font(PX.name[sz2], w); if (sec.band) { g.fillRect(0, y1 - PX.name[sz2] + 2, W, PX.name[sz2] + 6); g.fillStyle = '#fff' } g.fillText(ln, X(ln, al), y1); g.fillStyle = '#000' } y1 += PX.name[sz2] + 4 } }
+      else if (sec.type === 'price') { const price = l.promo && !l.promo.multi ? l.promo.price : l.price; if (price != null) { if (!dry) { g.font = font(PX.price[sz2], sec.bold === false ? 400 : 900); const t = money(price, s); g.fillText(t, X(t, al), y1 + PX.price[sz2] * 0.9) } y1 += PX.price[sz2] + 4 } }
+      else if (sec.type === 'badge') { if (l.promo) { if (!dry) { g.font = font(20); const t = l.promo.multi ? l.promo.label : `PROMO (was ${money(l.price, s)})`; g.fillText(t, X(t, al), y1 + 14) } y1 += 22 } }
+      else if (sec.type === 'extra') { if (l.extra) { if (!dry) { g.font = font(PX.text[sz2], 400); g.fillText(l.extra, X(l.extra, al), y1 + 14) } y1 += PX.text[sz2] + 6 } }
+      else if (sec.type === 'barcode') { if (bcImg) { const bw = Math.min(bcImg.width / k, W - 8), bh = bcImg.height / k * (bw / (bcImg.width / k)); if (!dry) { const bx = al === 'center' ? (W - bw) / 2 : al === 'right' ? W - bw - 4 : 4; g.drawImage(bcImg, bx, y1, bw, bh) } y1 += bh + 4 } }
+      else { const t = secText(l, sec); if (t) { if (!dry) { g.font = font(PX.text[sz2], w); if (sec.band) { g.fillRect(0, y1, W, PX.text[sz2] + 6); g.fillStyle = '#fff' } g.fillText(t, X(t, al), y1 + PX.text[sz2]); g.fillStyle = '#000' } y1 += PX.text[sz2] + 6 } }
+      return y1 - y0
     }
+    const secs = tagLayout(s).filter((x) => x.show !== false)
+    const bi = secs.findIndex((x) => x.type === 'barcode')
+    const head = bi < 0 ? secs : secs.slice(0, bi), tail = bi < 0 ? [] : secs.slice(bi)
+    for (const sec of head) y += put(sec, y, false)
+    // the barcode and everything under it sit at the bottom of the tag, like the preview
+    let th = 0; for (const sec of tail) th += put(sec, 0, true)
+    y = Math.max(y, H - th - 2)
+    for (const sec of tail) y += put(sec, y, false)
   }
-  if (l.code && (kind === 'sticker' || tagLayout(s).some((x) => x.type === 'barcode' && x.show !== false))) {
+  if (kind === 'sticker' && l.code) {
     const bc = document.createElement('canvas')
     try {
-      JsBarcode(bc, l.code, { format: isEan13(l.code) ? 'EAN13' : 'CODE128', height: Math.round(40 * k), width: Math.max(2, Math.round(2 * k)), fontSize: Math.round(16 * k), margin: 0 })
+      JsBarcode(bc, l.code, { format: isEan13(l.code) ? 'EAN13' : 'CODE128', height: Math.round(40 * k), width: Math.max(2, Math.round(2 * k)), fontSize: Math.round(18 * k), fontOptions: 'bold', margin: 0 })
       const bw = Math.min(bc.width / k, W), bh = Math.min(bc.height / k, H - y - 2)
       if (bh > 30) g.drawImage(bc, W - bw - 4, H - bh - 2, bw, bh)
     } catch { /* */ }
