@@ -205,7 +205,7 @@ export async function connectPrinter(kind) {
 // modes: browser (print dialog) · app (Bluetooth printer paired with the Android phone/till) · serial (PC, USB or Bluetooth COM) · usb (PC)
 // languages: tspl (Xprinter, TSC, Gprinter …) or escpos (Phomemo, many 58 mm thermal printers)
 const LKEY = 'sinimart-label-printer'
-export function labelCfg() { try { return { mode: 'browser', lang: 'tspl', gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true, ...JSON.parse(localStorage.getItem(LKEY) || '{}') } } catch { return { mode: 'browser', lang: 'tspl', gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true } } }
+export function labelCfg() { try { return { mode: 'browser', lang: 'tspl', dpi: 203, gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true, ...JSON.parse(localStorage.getItem(LKEY) || '{}') } } catch { return { mode: 'browser', lang: 'tspl', dpi: 203, gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true } } }
 export function saveLabelCfg(c) { try { localStorage.setItem(LKEY, JSON.stringify(c)) } catch { /* */ } }
 export const labelPrinterOn = () => { const c = labelCfg(); return c.mode !== 'browser' && (c.mode !== 'app' || !!c.address) }
 // paired Bluetooth printers on this Android device (Sini Mart app only)
@@ -252,8 +252,8 @@ export function labelBytes(bits, wBytes, h, wMm, hMm, c = labelCfg()) {
 }
 export async function sendLabel(bits, wBytes, h, wMm, hMm) { await labelSend(labelBytes(bits, wBytes, h, wMm, hMm)) }
 export async function testLabel() {
-  const W = 400, H = 240, c = document.createElement('canvas'); c.width = W; c.height = H
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'; g.font = '900 56px Arial'; g.fillText('SINI MART', 14, 80); g.font = '700 28px Arial'; g.fillText('Label printer test OK', 14, 130); g.fillRect(0, 0, W, 6); g.fillRect(0, H - 6, W, 6)
+  const k = labelCfg().dpi / 203, W = Math.ceil(400 * k / 8) * 8, H = Math.round(240 * k), c = document.createElement('canvas'); c.width = W; c.height = H
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.scale(k, k); g.fillStyle = '#000'; g.font = '900 56px Arial'; g.fillText('SINI MART', 14, 80); g.font = '700 28px Arial'; g.fillText('Label printer test OK', 14, 130); g.fillRect(0, 0, 400, 6); g.fillRect(0, 240 - 6, 400, 6); for (let i = 0; i < 400; i += 8) g.fillRect(i, 150, 1, 30)
   const d = g.getImageData(0, 0, W, H).data, wBytes = W / 8, bits = new Uint8Array(wBytes * H)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4] < 128) bits[y * wBytes + (x >> 3)] |= 0x80 >> (x & 7)
   await sendLabel(bits, wBytes, H, 50, 30)

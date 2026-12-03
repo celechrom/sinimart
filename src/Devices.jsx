@@ -39,12 +39,13 @@ function LabelPrinterSettings({ native }) {
       {c.mode !== 'browser' && <>
         <div className="grid2" style={{ marginTop: 12 }}>
           <Field label="Printer language"><select className="input" value={c.lang} onChange={(e) => set({ lang: e.target.value })}><option value="tspl">TSPL — Xprinter, TSC, Gprinter, most label printers</option><option value="escpos">ESC/POS image — Phomemo, small thermal printers</option></select></Field>
+          <Field label="Print quality (dpi)"><select className="input" value={c.dpi} onChange={(e) => set({ dpi: Number(e.target.value) })}><option value={203}>203 dpi (standard)</option><option value={300}>300 dpi (sharper)</option><option value={600}>600 dpi (finest)</option></select></Field>
           <Field label="Darkness"><select className="input" value={c.density} onChange={(e) => set({ density: Number(e.target.value) })}>{[4, 6, 8, 10, 12, 15].map((n) => <option key={n} value={n}>{n}{n === 8 ? ' (normal)' : ''}</option>)}</select></Field>
         </div>
         {c.lang === 'tspl' && <Field label="Gap between labels"><select className="input" style={{ width: 160 }} value={c.gap} onChange={(e) => set({ gap: Number(e.target.value) })}>{[2, 3, 4].map((n) => <option key={n} value={n}>{n} mm</option>)}</select></Field>}
         {c.lang === 'escpos' && <SwitchRow label="Feed to the next label after printing" hint="Turn off if the printer skips a label each time" checked={c.formFeed} onChange={(v) => set({ formFeed: v })} />}
         <div className="row" style={{ marginTop: 12 }}><button className="btn" disabled={c.mode === 'app' && !c.address} onClick={test}><Printer size={16} />Print a test label</button></div>
-        <div className="small muted" style={{ marginTop: 6 }}>Not sure of the language? Try TSPL first; if the test label comes out blank or as junk characters, switch to ESC/POS. Set the label size on the Price tags page to match the roll.</div>
+        <div className="small muted" style={{ marginTop: 6 }}>Pick the dpi your printer is built for (printed on its label or spec sheet — often 203, many are 300). If a label comes out too small, raise it; too big or cut off, lower it. Not sure of the language? Try TSPL first; if the test label comes out blank or as junk characters, switch to ESC/POS. Set the label size on the Price tags page to match the roll.</div>
       </>}
     </>
   )

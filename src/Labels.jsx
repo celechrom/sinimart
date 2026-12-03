@@ -160,7 +160,7 @@ export function LabelsPage({ db, setDb }) {
   const doPrint = async () => {
     if (!labels.length) return
     if (labelPrinterOn() && !sz.sheet && !sz.raster) {
-      try { for (const x of labels) { const { bits, wBytes, h } = await rasterLabel(x, kind, sz, s); await sendLabel(bits, wBytes, h, sz.w, sz.h) } toast(`${labels.length} label${labels.length === 1 ? '' : 's'} sent to ${labelCfg().name || 'the label printer'}`) }
+      try { for (const x of labels) { const { bits, wBytes, h } = await rasterLabel(x, kind, sz, s, labelCfg().dpi); await sendLabel(bits, wBytes, h, sz.w, sz.h) } toast(`${labels.length} label${labels.length === 1 ? '' : 's'} sent to ${labelCfg().name || 'the label printer'}`) }
       catch (e) { toast('Label printer: ' + (e.message || e)) }
       return
     }
@@ -231,10 +231,13 @@ export function LabelsPage({ db, setDb }) {
 }
 
 // Draw one label as a 1-bit image for receipt printers (203 dpi ≈ 8 dots/mm)
-async function rasterLabel(l, kind, sz, s) {
+// dpi: 203 (8 dots/mm), 300 (12 dots/mm) or 600 (24 dots/mm). The design is laid out in 8-dots/mm units and drawn k times finer.
+async function rasterLabel(l, kind, sz, s, dpi = 203) {
+  const k = dpi / 203
   const W = Math.round(sz.w * 8 / 8) * 8, H = Math.round(sz.h * 8)
-  const c = document.createElement('canvas'); c.width = W; c.height = H
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000'
+  const PW = Math.ceil(sz.w * 8 * k / 8) * 8, PH = Math.round(sz.h * 8 * k)
+  const c = document.createElement('canvas'); c.width = PW; c.height = PH
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, PW, PH); g.scale(k, k); g.fillStyle = '#000'
   const font = (px, w = 700) => `${w} ${px}px Arial, sans-serif`
   const wrap = (t, px, maxW, maxLines) => { g.font = font(px); const words = t.split(' '); const lines = []; let cur = ''; for (const w of words) { const n = cur ? cur + ' ' + w : w; if (g.measureText(n).width > maxW && cur) { lines.push(cur); cur = w } else cur = n } if (cur) lines.push(cur); return lines.slice(0, maxLines) }
   let y = 26
@@ -256,10 +259,14 @@ async function rasterLabel(l, kind, sz, s) {
   }
   if (l.code && (kind === 'sticker' || tagLayout(s).some((x) => x.type === 'barcode' && x.show !== false))) {
     const bc = document.createElement('canvas')
-    try { JsBarcode(bc, l.code, { format: isEan13(l.code) ? 'EAN13' : 'CODE128', height: 40, width: 2, fontSize: 16, margin: 0 }); const bh = Math.min(bc.height, H - y - 2); if (bh > 30) g.drawImage(bc, W - Math.min(bc.width, W) - 4, H - bh - 2, Math.min(bc.width, W), bh) } catch { /* */ }
+    try {
+      JsBarcode(bc, l.code, { format: isEan13(l.code) ? 'EAN13' : 'CODE128', height: Math.round(40 * k), width: Math.max(2, Math.round(2 * k)), fontSize: Math.round(16 * k), margin: 0 })
+      const bw = Math.min(bc.width / k, W), bh = Math.min(bc.height / k, H - y - 2)
+      if (bh > 30) g.drawImage(bc, W - bw - 4, H - bh - 2, bw, bh)
+    } catch { /* */ }
   }
-  const img = g.getImageData(0, 0, W, H).data
-  const wBytes = W / 8, bits = new Uint8Array(wBytes * H)
-  for (let yy = 0; yy < H; yy++) for (let x = 0; x < W; x++) { const i = (yy * W + x) * 4; if (img[i] < 128) bits[yy * wBytes + (x >> 3)] |= 0x80 >> (x & 7) }
-  return { bits, wBytes, h: H }
+  const img = g.getImageData(0, 0, PW, PH).data
+  const wBytes = PW / 8, bits = new Uint8Array(wBytes * PH)
+  for (let yy = 0; yy < PH; yy++) for (let x = 0; x < PW; x++) { const i = (yy * PW + x) * 4; if (img[i] < 140) bits[yy * wBytes + (x >> 3)] |= 0x80 >> (x & 7) }
+  return { bits, wBytes, h: PH }
 }
