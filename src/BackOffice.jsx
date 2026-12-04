@@ -5,7 +5,7 @@ import { money, r2, uid, fmtDT, fmtDate, fmtTime, addDays, toCsv, downloadFile, 
 import { Modal, Field, printNode, toast, askConfirm } from './ui'
 import { ReceiptView } from './TicketLog'
 import { receiptText } from './Payment'
-import { summarizeShift, shiftText, DENOMS, stockForLine, VOUCHER, addVoucherTx, notify } from './extras'
+import { summarizeShift, shiftText, DENOMS, stockForLine, addVoucherTx, notify } from './extras'
 import { printerReady, sendBytes, shiftBytes, printerCfg, printReceiptDirect } from './printer'
 import { MonthlyReport, SlowMovers, AccountingExport } from './Insights'
 import { VouchersPage } from './Vouchers'
@@ -161,7 +161,6 @@ function Dashboard({ db, user }) {
   const prevRecs = filterReceipts(db, { ...range, a: range.prevA, b: range.prevB }, storeId, emp)
   const k = kpis(recs), kp = kpis(prevRecs)
   const sales = recs.filter((r) => r.type === 'sale')
-  const net = k.net
   const KP = [['gross', 'Gross sales'], ['refunds', 'Returns & refunds'], ['discounts', 'Discounts'], ['net', 'Net sales'], ...(showProfit ? [['profit', 'Gross profit']] : [])].map(([key, l]) => [key, l, k[key], kp[key]])
   const byStore = storeId === ALL ? db.stores.map((st) => ({ name: st.name, v: r2(recs.filter((r) => r.storeId === st.id).reduce((a, r) => a + r.subtotal - r.discountTotal, 0)) })) : null
 
@@ -218,7 +217,7 @@ function Dashboard({ db, user }) {
     <>
       <div className="toolbar">
         {range.ui}
-        <select className="input" value={emp} onChange={(e) => setEmp(e.target.value)}>
+        <select aria-label="Employee" className="input" value={emp} onChange={(e) => setEmp(e.target.value)}>
           <option value="all">All employees</option>
           {db.employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select>
@@ -240,7 +239,7 @@ function Dashboard({ db, user }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18 }}>
         <div className="card">
           <div className="card-pad row" style={{ paddingBottom: 0 }}><h4 style={{ flex: 1, margin: 0 }}>Top items</h4><button className="btn sm ghost" onClick={exportItems}><Download size={14} />CSV</button></div>
-          <div className="tbl-wrap" style={{ maxHeight: 360 }}>
+          <div className="tbl-wrap" style={{ maxHeight: 360 }} tabIndex={0} role="region" aria-label="Top items">
             <table className="tbl"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Net sales</th><th className="num">Profit</th></tr></thead>
               <tbody>{topItems.slice(0, 15).map((i) => <tr key={i.name}><td>{i.name}</td><td className="num">{r2(i.qty)}</td><td className="num">{m(i.net)}</td><td className="num">{m(i.profit)}</td></tr>)}
                 {!topItems.length && <tr><td colSpan={4} className="muted">No sales in this period</td></tr>}</tbody></table>
@@ -464,7 +463,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
             return (
               <div key={i} className="split-row">
                 <div style={{ flex: 1, minWidth: 0 }} className="clip-cell">{l.name}<div className="small muted">{(() => { const q = Number(refunding[i]) || 0; const paid = l.qty > 0 ? r2((l.net ?? l.gross) / l.qty) : l.price; const n = q > 0 ? q : Math.max(1, left); const back = l.qty > 0 && left > 0 ? r2(returnCredit(db, l, n) / n) : paid; return q > 0 ? `${m(back)} back each (paid ${m(paid)} each)` : `${m(back)} back each${back !== l.price ? ' (shelf price ' + m(l.price) + ')' : ''}` })()} · {left} of {l.qty} can come back</div></div>
-                <input className="input" style={{ width: 90 }} type="number" min="0" max={left} step={whole ? 1 : 'any'} disabled={left <= 0} value={refunding[i]} onChange={(e) => { const v = [...refunding]; const n = Number(e.target.value) || 0; v[i] = Math.max(0, Math.min(left, whole ? Math.floor(n) : n)); setRefunding(v); setSplit(null) }} />
+                <input aria-label={'Quantity to give back: ' + l.name} className="input" style={{ width: 90 }} type="number" min="0" max={left} step={whole ? 1 : 'any'} disabled={left <= 0} value={refunding[i]} onChange={(e) => { const v = [...refunding]; const n = Number(e.target.value) || 0; v[i] = Math.max(0, Math.min(left, whole ? Math.floor(n) : n)); setRefunding(v); setSplit(null) }} />
               </div>
             )
           })}

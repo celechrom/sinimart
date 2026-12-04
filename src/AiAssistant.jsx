@@ -365,7 +365,7 @@ export function NewItemFromPhoto({ db, cloud, onClose, onUse }) {
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState(null)
   const camRef = useRef()
-  const add = async (files) => { const out = []; for (const f of files) out.push(await photoForAi(f, 1400)); setShots((x) => [...x, ...out].slice(0, 3)) }
+  const add = async (files) => { const out = []; for (const f of files) { try { out.push(await photoForAi(f, 1400)) } catch { toast('Could not read that photo') } } setShots((x) => [...x, ...out].slice(0, 3)) }
   const read = async () => {
     setBusy(true)
     try { const r = await aiCall(cloud, 'newitem', { images: shots, categories: db.categories.map((c) => c.name) }); setRes(r) } catch (e) { toast(e.message) } finally { setBusy(false) }

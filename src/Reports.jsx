@@ -43,7 +43,7 @@ export function SalesByItem({ db, user }) {
     <>
       <div className="toolbar">
         {range.ui}
-        <select className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <select aria-label="Category" className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <div style={{ flex: 1 }} />
         <button className="btn" onClick={() => downloadFile(`sales-by-item-${storeName(db, storeId)}-${range.label}.csv`, toCsv([['Item', 'SKU', 'Category', 'Qty sold', 'Gross sales', 'Discounts', 'Net sales', ...(showCost ? ['Cost of goods', 'Gross profit', 'Margin %'] : [])],
           ...rows.map((x) => [x.name, x.sku, catName(x.cat), x.qty, r2(x.gross), r2(x.disc), r2(x.net), ...(showCost ? [r2(x.cost), r2(x.profit), x.margin.toFixed(1)] : [])])]))}><Download size={16} />Export</button>

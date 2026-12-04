@@ -7,6 +7,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { addStock, ALL } from './model'
 import { migrate, seedDb, r2, uid } from './lib'
+import { fetchT, cloudLimit } from './net'
 
 export const DEFAULT_URL = 'https://pspmhzseebgskmmxdvkh.supabase.co'
 export const DEFAULT_KEY = 'sb_publishable_wDts5Dor3ya0Mv0s1aN38A_A9Rfnf_g'
@@ -19,6 +20,14 @@ const LOCAL_ONLY_SETTINGS = ['nextReceiptNo']
 
 // ----- config (per device) -----
 const CFG = 'sinimart-cloud', OUT = 'sinimart-outbox'
+// "stuck": changes waiting and none accepted for this long. SINCE / TOLD are kept so a restart doesn't hide it.
+export const STALL_MS = 30 * 60000
+const TELL_AGAIN_MS = 6 * 3600000
+const SINCE = 'sinimart-outbox-since', TOLD = 'sinimart-outbox-told'
+const readTime = (k) => { try { return Number(localStorage.getItem(k)) || 0 } catch { return 0 } }
+const writeTime = (k, v) => { try { if (v) localStorage.setItem(k, String(v)); else localStorage.removeItem(k) } catch { /* */ } }
+// the database itself says a record is badly formed (data or constraint error): sending it again won't help
+const refusedByDatabase = (error) => /^(22|23)/.test(String(error?.code || ''))
 export function loadCfg() { try { return JSON.parse(localStorage.getItem(CFG)) || null } catch { return null } }
 export function saveCfg(c) { try { if (c) localStorage.setItem(CFG, JSON.stringify(c)); else localStorage.removeItem(CFG) } catch { /* */ } }
 export function deviceCode() {
@@ -104,16 +113,29 @@ export class Cloud {
     try { for (const r of JSON.parse(localStorage.getItem(OUT) || '[]')) this.outbox.set(r.coll + '/' + r.id, r) } catch { /* */ }
     this.status = { state: 'starting', pending: this.outbox.size, last: null, error: null }
     this.timer = null; this.busy = false; this.stopped = false
+    this.refused = new WeakMap() // change -> why the database refused it (kept, and tried again after a restart or an edit)
   }
   setStatus(p) { this.status = { ...this.status, ...p, pending: this.outbox.size }; this.h.onStatus?.(this.status) }
   saveOutbox() { try { localStorage.setItem(OUT, JSON.stringify([...this.outbox.values()])) } catch { /* full */ } }
   enqueue(changes) {
     if (!changes.length) return
     for (const c of changes) this.outbox.set(c.coll + '/' + c.id, c)
+    if (!readTime(SINCE)) writeTime(SINCE, Date.now())
     this.saveOutbox(); this.setStatus({}); this.schedule(400)
   }
   schedule(ms = 1500) { clearTimeout(this.timer); if (!this.stopped) this.timer = setTimeout(() => this.flush(), ms) }
+  // tell the owner when changes have been waiting too long (signed out, a server error, no internet)
+  checkStall(now = Date.now()) {
+    if (!this.outbox.size) return writeTime(SINCE, 0)
+    const since = readTime(SINCE)
+    if (!since) return writeTime(SINCE, now)
+    if (now - since < STALL_MS || now - readTime(TOLD) < TELL_AGAIN_MS) return
+    writeTime(TOLD, now)
+    const why = this.status.state === 'signed-out' ? 'signed out of the cloud' : navigator.onLine === false ? 'no internet' : this.status.error || ''
+    this.h.onStalled?.({ pending: this.outbox.size, minutes: Math.round((now - since) / 60000), why })
+  }
   async start() {
+    this.watch = setInterval(() => this.checkStall(), 5 * 60000)
     const { data } = await this.client.auth.getSession()
     if (!data.session) { this.setStatus({ state: 'signed-out' }); return false }
     this.channel = this.client.channel('docs-' + this.cfg.orgId)
@@ -127,23 +149,47 @@ export class Cloud {
     return true
   }
   stop() {
-    this.stopped = true; clearTimeout(this.timer); clearInterval(this.poll); clearInterval(this.stockPoll)
+    this.stopped = true; clearTimeout(this.timer); clearInterval(this.poll); clearInterval(this.stockPoll); clearInterval(this.watch)
     if (this.onlineH) { window.removeEventListener('online', this.onlineH); window.removeEventListener('offline', this.onlineH) }
     if (this.channel) this.client.removeChannel(this.channel)
   }
+  toSend() { return [...this.outbox.values()].filter((c) => !this.refused.has(c)) }
+  // send a batch; if the database refuses it, halve it until the bad record is alone, so one bad
+  // record can't hold back every sale behind it
+  async push(batch) {
+    const { error } = await this.client.from('docs').upsert(batch.map((c) => toRow(this.cfg.orgId, c)), { onConflict: 'org_id,coll,id' })
+    if (!error) {
+      for (const c of batch) { const k = c.coll + '/' + c.id; if (this.outbox.get(k) === c) this.outbox.delete(k) }
+      writeTime(SINCE, this.outbox.size ? Date.now() : 0)
+      return
+    }
+    if (!refusedByDatabase(error)) throw error
+    if (batch.length === 1) { this.refused.set(batch[0], error.message || 'refused'); return }
+    const half = Math.ceil(batch.length / 2)
+    await this.push(batch.slice(0, half))
+    await this.push(batch.slice(half))
+  }
+  // what the screen says after a send: all saved, more to go, or records the database won't take
+  settle() {
+    const bad = [...this.outbox.values()].filter((c) => this.refused.has(c))
+    if (this.toSend().length) return this.setStatus({ state: 'syncing' })
+    if (bad.length) return this.setStatus({ state: 'error', error: `${bad.length} record${bad.length > 1 ? 's were' : ' was'} refused by the cloud and kept on this device (${bad[0].coll}: ${this.refused.get(bad[0])})` })
+    this.setStatus({ state: navigator.onLine === false ? 'offline' : 'synced', error: null })
+  }
   async flush() {
-    if (this.busy || !this.outbox.size) { if (!this.outbox.size) this.setStatus({ state: navigator.onLine === false ? 'offline' : 'synced' }); return }
+    if (this.busy) return
+    const waiting = this.toSend()
+    if (!waiting.length) return this.settle()
     if (navigator.onLine === false) { this.setStatus({ state: 'offline' }); return }
     this.busy = true; this.setStatus({ state: 'syncing' })
     try {
-      const batch = [...this.outbox.values()].slice(0, 300)
-      const { error } = await this.client.from('docs').upsert(batch.map((c) => toRow(this.cfg.orgId, c)), { onConflict: 'org_id,coll,id' })
-      if (error) throw error
-      for (const c of batch) { const k = c.coll + '/' + c.id; if (this.outbox.get(k) === c) this.outbox.delete(k) }
+      await this.push(waiting.slice(0, 300))
       this.saveOutbox()
-      this.setStatus({ state: this.outbox.size ? 'syncing' : 'synced', last: Date.now(), error: null })
-      if (this.outbox.size) this.schedule(50)
+      this.status.last = Date.now()
+      this.settle()
+      if (this.toSend().length) this.schedule(50)
     } catch (e) {
+      this.saveOutbox()
       this.setStatus({ state: 'error', error: e.message || String(e) }); this.schedule(15000)
     } finally { this.busy = false }
   }
@@ -191,7 +237,7 @@ export function applyStockLevels(d, levels) {
 }
 
 // ----- account & first-time setup -----
-export function makeClient(url, key) { if (window.__SM_TEST_CLIENT) return window.__SM_TEST_CLIENT(); return createClient(url, key, { auth: { persistSession: true, storageKey: 'sinimart-auth', autoRefreshToken: true } }) }
+export function makeClient(url, key) { if (window.__SM_TEST_CLIENT) return window.__SM_TEST_CLIENT(); return createClient(url, key, { auth: { persistSession: true, storageKey: 'sinimart-auth', autoRefreshToken: true }, global: { fetch: (u, o) => fetchT(u, o, cloudLimit(u)) } }) }
 export async function signIn(client, email, password) { const { data, error } = await client.auth.signInWithPassword({ email, password }); if (error) throw error; return data }
 export async function signUp(client, email, password) { const { data, error } = await client.auth.signUp({ email, password }); if (error) throw error; return data }
 export async function myOrg(client) { const { data, error } = await client.rpc('my_org'); if (error) throw error; return Array.isArray(data) ? data[0] || null : data || null }

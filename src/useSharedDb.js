@@ -4,11 +4,14 @@ import { migrate, seedDb, uid, autoSkus } from './lib'
 import { demoDb } from './demo'
 import { plainPins, applyPinHashes } from './pins'
 import { readRaw, writeRaw, onOtherTabChange } from './persist'
-import { Cloud, loadCfg, saveCfg, diffDb, applyRow, applyStockLevels, prune } from './cloud'
+import { Cloud, loadCfg, saveCfg, diffDb, applyRow, applyStockLevels, prune, deviceCode } from './cloud'
+import { notify } from './extras'
 import { toast } from './ui'
 import { sortedView } from './sorted'
 
 setAutoFreeze(false)
+// money records made on this device are written to it at once, so closing the app straight after can't lose them
+const URGENT = new Set(['receipts', 'shifts', 'creditTx', 'voucherTx', 'vouchers', 'expenses', 'openTickets', 'timecards', 'receivings'])
 const asRow = (c) => ({ coll: c.coll, id: c.id, data: c.data, deleted: !c.data })
 
 // One data store shared by the POS app and the Back Office app (and, with cloud
@@ -20,6 +23,7 @@ export function useSharedDb(app) {
   const cur = useRef(null)
   const cloud = useRef(null)
   const pending = useRef([])   // changes not yet written to this device's storage
+  const hurry = useRef(false)  // one of them is a money record made here
   const stamp = useRef(null)   // stamp of the copy we last read or wrote
   const timer = useRef(null)
   const flushing = useRef(false)
@@ -32,7 +36,7 @@ export function useSharedDb(app) {
     if (flushing.current || !pending.current.length) return
     flushing.current = true
     try {
-      const mine = pending.current; pending.current = []
+      const mine = pending.current; pending.current = []; hurry.current = false
       let out = cur.current
       const raw = await readRaw()
       if (raw && raw._stamp && stamp.current && raw._stamp !== stamp.current) {
@@ -50,7 +54,7 @@ export function useSharedDb(app) {
       if (pending.current.length) timer.current = setTimeout(flush, 50)
     }
   }, [])
-  const schedule = useCallback(() => { clearTimeout(timer.current); timer.current = setTimeout(flush, 400) }, [flush])
+  const schedule = useCallback(() => { clearTimeout(timer.current); timer.current = setTimeout(flush, hurry.current ? 0 : 400) }, [flush])
 
   // toCloud: false for changes that came from the cloud (they are saved locally only)
   const commit = useCallback((next, { toCloud = true } = {}) => {
@@ -60,6 +64,7 @@ export function useSharedDb(app) {
     show(next)
     if (!ch.length) return
     pending.current.push(...ch)
+    if (toCloud && ch.some((c) => URGENT.has(c.coll))) hurry.current = true
     if (toCloud && cloud.current) cloud.current.enqueue(ch)
     schedule()
   }, [schedule])
@@ -80,11 +85,16 @@ export function useSharedDb(app) {
       applyRows: (rows) => commit(produce(cur.current, (d) => { for (const r of rows) applyRow(d, r) }), { toCloud: false }),
       setStock: (levels) => commit(produce(cur.current, (d) => applyStockLevels(d, levels)), { toCloud: false }),
       onStatus: setCloudStatus,
+      onStalled: ({ pending, minutes, why }) => {
+        const d = cur.current
+        const shop = app === 'pos' ? d?.stores?.find((s) => s.id === cfg.posStore)?.name : null
+        notify(d, 'sync', `☁️ ${app === 'pos' ? 'Till' : 'Back Office'} ${deviceCode()}${shop ? ' at ' + shop : ''}: ${pending} change${pending > 1 ? 's' : ''} not saved to the cloud for ${minutes} minutes${why ? ` (${why})` : ''}. They are safe on the device. Open it and check the internet, then Settings → Cloud sync.`)
+      },
     })
     cloud.current = c
     const ok = await c.start()
     if (!ok) toast('Cloud sync: please sign in again')
-  }, [commit])
+  }, [app, commit])
 
   useEffect(() => {
     let alive = true
@@ -113,7 +123,10 @@ export function useSharedDb(app) {
     window.addEventListener('sinimart-storage-full', full)
     const hide = () => { clearTimeout(timer.current); flush() }
     window.addEventListener('pagehide', hide)
-    return () => { alive = false; off(); window.removeEventListener('sinimart-storage-full', full); window.removeEventListener('pagehide', hide); cloud.current?.stop() }
+    // switching apps: a phone may close the app later without any other warning
+    const away = () => { if (document.visibilityState === 'hidden') hide() }
+    document.addEventListener('visibilitychange', away)
+    return () => { alive = false; off(); window.removeEventListener('sinimart-storage-full', full); window.removeEventListener('pagehide', hide); document.removeEventListener('visibilitychange', away); cloud.current?.stop() }
   }, [app, startCloud, flush])
 
   useEffect(() => { if (db) document.documentElement.classList.toggle('dark', !!db.settings.darkMode) }, [db?.settings?.darkMode]) // eslint-disable-line
@@ -132,7 +145,7 @@ export function useSharedDb(app) {
     cfg: loadCfg(),
     engine: cloud.current,
     connect: async (cfg, replaceDb) => { saveCfg({ ...loadCfg(), ...cfg }); if (replaceDb) { const d = { ...replaceDb, _stamp: uid('s') }; stamp.current = d._stamp; show(d); await writeRaw(d) } await startCloud(loadCfg()) },
-    disconnect: async () => { const c0 = cloud.current; c0?.stop(); cloud.current = null; try { await c0?.client?.auth.signOut() } catch { /* */ } const c = loadCfg() || {}; saveCfg({ device: c.device, seq: c.seq }); try { localStorage.removeItem('sinimart-outbox') } catch { /* */ } setCloudStatus(null) },
+    disconnect: async () => { const c0 = cloud.current; c0?.stop(); cloud.current = null; try { await c0?.client?.auth.signOut() } catch { /* */ } const c = loadCfg() || {}; saveCfg({ device: c.device, seq: c.seq }); try { for (const k of ['sinimart-outbox', 'sinimart-outbox-since', 'sinimart-outbox-told']) localStorage.removeItem(k) } catch { /* */ } setCloudStatus(null) },
     syncNow: () => { cloud.current?.flush(); cloud.current?.pull(); cloud.current?.refreshStock() },
   }
   // screens see every list A–Z (sorted.js); writes still go to the data as it is

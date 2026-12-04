@@ -61,6 +61,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # a new version goes to the shops only if the money, sync and database tests pass; rolling back never waits
+      - if: inputs.action == 'Send the beta version to the shops'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Quick tests before anything goes to the shops
+        if: inputs.action == 'Send the beta version to the shops'
+        run: npm ci && npm test
       - id: pick
         env:
           ACTION: ${{ inputs.action }}

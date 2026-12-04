@@ -9,6 +9,7 @@ import { Modal, Field, SwitchRow, toast, askConfirm } from './ui'
 import { storeName, nameCase } from './model'
 import { deviceCode } from './cloud'
 import { sendTelegram, sendWhatsApp, daySummaryText } from './extras'
+import { fetchT } from './net'
 import { describeQr, withAmount, qrDataUrl } from './duitnow'
 import { hashPin, WEAK_PINS } from './pins'
 import { skey, ownKey, CHANNEL } from './channel'
@@ -63,7 +64,7 @@ export function GoLive({ db, setDb, user }) {
         <Field label="Business name"><input className="input" value={o.biz} onChange={(e) => setO({ ...o, biz: e.target.value })} /></Field>
         <Field label="Shops (name, address and phone print on receipts)">
           {shops.map((x, k) => <div key={x.id} className="grid3" style={{ marginBottom: 6 }}>
-            <input className="input caps" value={x.name} onChange={(e) => setShops(shops.map((y, j) => (j === k ? { ...y, name: nameCase(db, e.target.value) } : y)))} />
+            <input aria-label={'Name of shop ' + (k + 1)} className="input caps" value={x.name} onChange={(e) => setShops(shops.map((y, j) => (j === k ? { ...y, name: nameCase(db, e.target.value) } : y)))} />
             <input className="input" placeholder="Address" value={x.address || ''} onChange={(e) => setShops(shops.map((y, j) => (j === k ? { ...y, address: e.target.value } : y)))} />
             <input className="input" placeholder="Phone" value={x.phone || ''} onChange={(e) => setShops(shops.map((y, j) => (j === k ? { ...y, phone: e.target.value } : y)))} />
           </div>)}
@@ -144,7 +145,7 @@ export function AppLinkCard() {
       <div className="row" style={{ gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <img src={qrDataUrl(base, 200)} width={170} height={170} alt="QR code of the app link" style={{ borderRadius: 10, border: '1px solid var(--line)' }} />
         <div style={{ flex: 1, minWidth: 260 }}>
-          <div className="row" style={{ gap: 8 }}><input id="app-link-input" className="input" readOnly value={base} onFocus={(e) => e.target.select()} style={{ flex: 1 }} />
+          <div className="row" style={{ gap: 8 }}><input aria-label="App link" id="app-link-input" className="input" readOnly value={base} onFocus={(e) => e.target.select()} style={{ flex: 1 }} />
             <button className="btn" onClick={copy}><Copy size={16} />Copy</button></div>
           <div className="row" style={{ gap: 8, marginTop: 8 }}><button className="btn" onClick={() => openExternal('https://wa.me/?text=' + encodeURIComponent('Sini Mart staff app (internal, do not share): ' + base))}><Send size={16} />Send by WhatsApp</button></div>
           <ol className="small" style={{ paddingLeft: 18, margin: '10px 0 0' }}>
@@ -232,7 +233,7 @@ export function DuitNowCard({ db, setDb }) {
         const info = st.duitnowPayload ? describeQr(st.duitnowPayload) : null
         return (
           <div key={st.id} className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-start', padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
-            {st.duitnowQr ? <img src={st.duitnowQr} alt="" style={{ width: 84, height: 84, objectFit: 'contain', border: '1px solid var(--line)' }} /> : <div style={{ width: 84, height: 84, border: '1px dashed var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><QrCode color="var(--muted)" /></div>}
+            {st.duitnowQr ? <img src={st.duitnowQr} alt={'DuitNow QR of ' + st.name} style={{ width: 84, height: 84, objectFit: 'contain', border: '1px solid var(--line)' }} /> : <div style={{ width: 84, height: 84, border: '1px dashed var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><QrCode color="var(--muted)" /></div>}
             <div className="grow">
               <b>{st.name}</b>
               {info ? (info.ok ? <div className="small"><CheckCircle2 size={14} color="var(--ok)" /> {info.name || 'DuitNow QR'}{info.city ? ' · ' + info.city : ''}{info.merchantId ? ' · ID ' + info.merchantId : ''}{info.note && <div className="why">{info.note}</div>}</div>
@@ -251,13 +252,13 @@ export function DuitNowCard({ db, setDb }) {
       {any && <SwitchRow label="Put the sale amount in the QR" hint="Customers scan and the amount is already filled in. Payment still goes to the shop's account; the cashier checks it arrived. Test each shop's QR with a few banking apps first." checked={!!s.duitnowAmount} onChange={(v) => setDb((d) => { d.settings.duitnowAmount = v; return d })} />}
       {testShop && <Modal title={`Test ${testShop.name}: scan and pay RM 0.10`} onClose={() => setTest(null)}>
         <div className="seg" style={{ marginBottom: 8, justifyContent: 'center' }}>{[['11', 'Version A (as the bank made it)'], ['12', 'Version B (amount QR — default)']].map(([k, l]) => <button key={k} className={testPoi === k ? 'on' : ''} onClick={() => setTestPoi(k)}>{l}</button>)}</div>
-        <div style={{ textAlign: 'center' }}><img src={qrDataUrl(withAmount(testShop.duitnowPayload, 0.1, testPoi), 300)} alt="" style={{ width: 280, height: 280 }} /></div>
+        <div style={{ textAlign: 'center' }}><img src={qrDataUrl(withAmount(testShop.duitnowPayload, 0.1, testPoi), 300)} alt="Test DuitNow QR for RM 0.10" style={{ width: 280, height: 280 }} /></div>
         <div className="small" style={{ textAlign: 'center', margin: '8px 0' }}>{(s.duitnowPoi === '11' ? '11' : '12') === testPoi ? 'This version is the one customers get now.' : <button className="btn sm primary" onClick={() => { setDb((d) => { d.settings.duitnowPoi = testPoi; return d }); toast('Customers now get this version') }}>Use this version for customers</button>}</div>
         <ol className="small" style={{ lineHeight: 1.8 }}><li>Scan with your phone's banking app (try Public Bank, Maybank, CIMB, TNG eWallet).</li><li>The amount should show <b>RM 0.10</b> already filled in, paid to <b>{describeQr(testShop.duitnowPayload).name}</b>.</li><li>Pay, and check the money arrived in this shop's Public Bank account.</li><li>If an app refuses the QR, turn the switch off — the normal QR keeps working.</li></ol>
       </Modal>}
       {paste && <Modal title={`Paste the DuitNow QR text — ${storeName(db, paste.storeId)}`} onClose={() => setPaste(null)} footer={<button className="btn primary" disabled={!paste.text.trim()} onClick={() => { if (save(paste.storeId, paste.text.trim(), qrDataUrl(paste.text.trim(), 300))) setPaste(null) }}>SAVE</button>}>
         <div className="small muted" style={{ marginBottom: 8 }}>If the picture can't be read, scan the QR with any QR reader app, copy the text (it starts with 000201…) and paste it here.</div>
-        <textarea className="input" rows={4} style={{ fontFamily: 'monospace' }} value={paste.text} onChange={(e) => setPaste({ ...paste, text: e.target.value })} />
+        <textarea aria-label="DuitNow QR text" className="input" rows={4} style={{ fontFamily: 'monospace' }} value={paste.text} onChange={(e) => setPaste({ ...paste, text: e.target.value })} />
       </Modal>}
     </>
   )
@@ -297,7 +298,7 @@ export function AlertsCard({ db, setDb }) {
   const findChat = async () => {
     setBusy(true)
     try {
-      const r = await fetch(`https://api.telegram.org/bot${encodeURIComponent(f.token.trim())}/getUpdates`)
+      const r = await fetchT(`https://api.telegram.org/bot${encodeURIComponent(f.token.trim())}/getUpdates`)
       const j = await r.json()
       if (!j.ok) throw new Error(j.description || 'Wrong bot token')
       const chat = [...(j.result || [])].reverse().map((u) => u.message?.chat || u.my_chat_member?.chat || u.channel_post?.chat).find(Boolean)
@@ -321,7 +322,7 @@ export function AlertsCard({ db, setDb }) {
       </ol>
       <div className="grid2">
         <Field label="Bot token"><input className="input" value={f.token} onChange={(e) => setF({ ...f, token: e.target.value })} placeholder="123456:ABC…" autoComplete="off" /></Field>
-        <Field label="Chat ID"><div className="row"><input className="input grow" value={f.chatId} onChange={(e) => setF({ ...f, chatId: e.target.value })} /><button className="btn sm" disabled={!f.token.trim() || busy} onClick={findChat}>Find my chat</button></div></Field>
+        <Field label="Chat ID"><div className="row"><input aria-label="Chat ID" className="input grow" value={f.chatId} onChange={(e) => setF({ ...f, chatId: e.target.value })} /><button className="btn sm" disabled={!f.token.trim() || busy} onClick={findChat}>Find my chat</button></div></Field>
       </div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button className="btn primary" disabled={!f.token.trim() || !f.chatId.trim()} onClick={saveTest}><Send size={16} />Save & test</button>
         {tgOn && <button className="btn ghost" onClick={() => setDb((d) => { const x = { ...(d.settings.telegram || {}) }; delete x.token; delete x.chatId; d.settings.telegram = x; return d })}>Turn off Telegram</button>}</div>
@@ -349,6 +350,7 @@ export function AlertsCard({ db, setDb }) {
         <SwitchRow label="Big discounts and approvals" hint="A discount above the set %, vouchers, returns without a receipt and other things a manager approved" checked={t.approvals !== false} onChange={(v) => set({ approvals: v })} />
         <SwitchRow label="Wrong PINs" hint="When a till locks after 5 wrong PINs, and when a till is moved to another shop" checked={t.pinFail !== false} onChange={(v) => set({ pinFail: v })} />
         <SwitchRow label="App errors" hint="If a till or the Back Office hits a bug: what broke and where (once an hour per error)" checked={t.crash !== false} onChange={(v) => set({ crash: v })} />
+        <SwitchRow label="Cloud sync stuck" hint="A device has had changes waiting for 30 minutes or more (signed out, a server problem or no internet)" checked={t.sync !== false} onChange={(v) => set({ sync: v })} />
         <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
           <button className="btn" onClick={async () => { const msg = `🟠 ${db.settings.storeName}\n` + daySummaryText(db, db.stores.map((x) => x.id)); try { if (tgOn) await sendTelegram(t.token, t.chatId, msg); if (waOn) await sendWhatsApp(w.phone, w.apikey, msg); toast('Sent') } catch (e) { toast(e.message) } }}><Send size={16} />Send today's sales now</button>
         </div>

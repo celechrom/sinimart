@@ -40,6 +40,15 @@ export function Modal({ title, onClose, children, footer, wide, headExtra, onEnt
   )
 }
 
+// White or near-black text, whichever is easier to read on this colour
+export function textOn(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ''))
+  if (!m) return '#fff'
+  const [r, g, b] = m.slice(1).map((h) => { const c = parseInt(h, 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.0561 ? '#fff' : '#111'
+}
+
 // A row that acts as a button (lists of tickets, customers…): reachable with Tab and Enter, announced as a button
 export const rowButton = (fn) => ({ role: 'button', tabIndex: 0, onClick: fn, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } } })
 
@@ -56,20 +65,21 @@ export function Field({ label, children, error, hint }) {
   return <div className={'field' + (error ? ' has-err' : '')}><label htmlFor={id || undefined}>{label}</label>{kids}{error ? <div className="field-err" id={msgId} role="alert">{error}</div> : hint ? <div className="small muted" id={msgId}>{hint}</div> : null}</div>
 }
 
-export function Switch({ checked, onChange }) {
+export function Switch({ checked, onChange, labelledBy }) {
   return (
     <label className="switch">
-      <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" aria-labelledby={labelledBy} checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
       <span />
     </label>
   )
 }
 
 export function SwitchRow({ label, hint, checked, onChange }) {
+  const id = useId()
   return (
     <div className="row" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
-      <div className="grow"><div style={{ fontWeight: 500 }}>{label}</div>{hint && <div className="muted small">{hint}</div>}</div>
-      <Switch checked={checked} onChange={onChange} />
+      <div className="grow"><div id={id} style={{ fontWeight: 500 }}>{label}</div>{hint && <div className="muted small">{hint}</div>}</div>
+      <Switch labelledBy={id} checked={checked} onChange={onChange} />
     </div>
   )
 }

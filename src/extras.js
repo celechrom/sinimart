@@ -2,6 +2,7 @@
 // exchanges, sales speed, shift summary, owner alerts, accounting export ----------
 import { r2, uid, money, fmtDT, fmtDate, isoDay, startOfDay, addDays, toCsv } from './lib'
 import { addStock, stockOf, storeName } from './model'
+import { fetchT } from './net'
 import { isCash, lowLevel } from './retail'
 
 // ----- barcodes: main + extra barcodes (same product, different packaging / supplier) -----
@@ -150,21 +151,21 @@ export async function sendTelegram(token, chatId, text) {
   const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`
   const body = new URLSearchParams({ chat_id: String(chatId), text: String(text).slice(0, 4000), disable_web_page_preview: 'true' })
   try {
-    const r = await fetch(url, { method: 'POST', body })
+    const r = await fetchT(url, { method: 'POST', body })
     const j = await r.json().catch(() => null)
     if (j && j.ok === false) throw new Error(j.description || 'Telegram refused the message')
     return true
   } catch (e) {
-    if (/refused|chat not found|unauthorized|bot was blocked|Bad Request/i.test(e.message || '')) throw e
+    if (e.name === 'TimedOut' || /refused|chat not found|unauthorized|bot was blocked|Bad Request/i.test(e.message || '')) throw e
     // the browser may hide the answer; send anyway (fire and forget)
-    await fetch(url, { method: 'POST', body, mode: 'no-cors' })
+    await fetchT(url, { method: 'POST', body, mode: 'no-cors' })
     return true
   }
 }
 // CallMeBot (free, to your own number). The browser can't read its answer, so this is fire-and-forget.
 export async function sendWhatsApp(phone, apikey, text) {
   const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(String(phone).replace(/[^+\d]/g, ''))}&apikey=${encodeURIComponent(apikey)}&text=${encodeURIComponent(String(text).slice(0, 1500))}`
-  await fetch(url, { mode: 'no-cors' })
+  await fetchT(url, { mode: 'no-cors' })
   return true
 }
 async function sendOne(s, item) {
@@ -173,12 +174,19 @@ async function sendOne(s, item) {
 }
 function queue() { try { return JSON.parse(localStorage.getItem(TGQ) || '[]') } catch { return [] } }
 function saveQueue(q) { try { localStorage.setItem(TGQ, JSON.stringify(q.slice(-50))) } catch { /* */ } }
+let flushingAlerts = false
 export async function flushAlerts(db) {
-  const s = db?.settings; if (!tgOn(s) && !waOn(s)) return
+  const s = db?.settings; if (flushingAlerts || (!tgOn(s) && !waOn(s))) return
   const q = queue(); if (!q.length || navigator.onLine === false) return
-  const left = []
-  for (const it of q) { try { await sendOne(s, it) } catch { left.push(it) } }
-  saveQueue(left)
+  flushingAlerts = true
+  try {
+    for (const it of q) {
+      try { await sendOne(s, it) } catch { continue } // stays queued for the next try
+      // take out only what was sent: new alerts may have joined the queue meanwhile
+      const now = queue(), sent = JSON.stringify(it), i = now.findIndex((x) => JSON.stringify(x) === sent)
+      if (i >= 0) { now.splice(i, 1); saveQueue(now) }
+    }
+  } finally { flushingAlerts = false }
 }
 export function notify(db, kind, text) {
   if (!alertsOn(db, kind)) return
@@ -188,7 +196,12 @@ export function notify(db, kind, text) {
   if (navigator.onLine === false) { saveQueue([...queue(), ...items]); return }
   for (const it of items) sendOne(s, it).catch(() => saveQueue([...queue(), it]))
 }
-if (typeof window !== 'undefined') window.addEventListener('online', () => { try { const db = window.__smDb?.(); if (db) flushAlerts(db) } catch { /* */ } })
+// retry waiting alerts when the internet returns, and every few minutes (a send can fail while "online")
+if (typeof window !== 'undefined') {
+  const retry = () => { try { const db = window.__smDb?.(); if (db) flushAlerts(db) } catch { /* */ } }
+  window.addEventListener('online', retry)
+  setInterval(retry, 5 * 60000)
+}
 // low stock: each item once a day per shop
 export function lowStockAlert(db, itemIds, storeId) {
   if (!alertsOn(db, 'lowStock') || !itemIds.length) return

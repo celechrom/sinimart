@@ -132,6 +132,7 @@ export function LabelsPage({ db, setDb }) {
   const [list, setList] = useState([]) // { key, itemId, unitId, copies }
   const [q, setQ] = useState('')
   const [printing, setPrinting] = useState(false)
+  const [sending, setSending] = useState(false) // a second tap must not print the labels twice
   const [design, setDesign] = useState(false)
   useEffect(() => { try { localStorage.setItem('sm-label-kind', kind); localStorage.setItem('sm-label-size', size) } catch { /* */ } }, [kind, size])
 
@@ -158,16 +159,20 @@ export function LabelsPage({ db, setDb }) {
   const sz = SIZES[size]
 
   const doPrint = async () => {
-    if (!labels.length) return
+    if (!labels.length || sending) return
     if (labelPrinterOn() && !sz.sheet && !sz.raster) {
+      setSending(true)
       try { for (const x of labels) { const { bits, wBytes, h } = await rasterLabel(x, kind, sz, s, labelCfg().dpi); await sendLabel(bits, wBytes, h, sz.w, sz.h) } toast(`${labels.length} label${labels.length === 1 ? '' : 's'} sent to ${labelCfg().name || 'the label printer'}`) }
       catch (e) { toast('Label printer: ' + (e.message || e)) }
+      finally { setSending(false) }
       return
     }
     if (sz.raster) {
       if (!printerReady()) { toast('Set up the receipt printer first (Settings → Printer & display)'); return }
+      setSending(true)
       try { for (const l of labels) { const { bits, wBytes, h } = await rasterLabel(l, kind, sz, s); await sendBytes(rasterBytes(bits, wBytes, h, printerCfg().width)) } toast(`${labels.length} labels sent to printer`) }
       catch (e) { toast('Printer: ' + (e.message || e)) }
+      finally { setSending(false) }
       return
     }
     PrintBus.set?.(null)
@@ -190,12 +195,12 @@ export function LabelsPage({ db, setDb }) {
     <>
       <div className="toolbar">
         <div className="seg"><button className={kind === 'tag' ? 'on' : ''} onClick={() => setKind('tag')}>Shelf price tag</button><button className={kind === 'sticker' ? 'on' : ''} onClick={() => setKind('sticker')}>Barcode sticker</button></div>
-        <select className="input" value={size} onChange={(e) => setSize(e.target.value)}>{Object.entries(SIZES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
-        <select className="input" value={shop} onChange={(e) => setShop(e.target.value)}>{db.stores.map((x) => <option key={x.id} value={x.id}>Prices: {x.name}</option>)}</select>
+        <select aria-label="Label size" className="input" value={size} onChange={(e) => setSize(e.target.value)}>{Object.entries(SIZES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
+        <select aria-label="Shop prices" className="input" value={shop} onChange={(e) => setShop(e.target.value)}>{db.stores.map((x) => <option key={x.id} value={x.id}>Prices: {x.name}</option>)}</select>
         {kind === 'tag' && <button className="btn" onClick={() => setDesign(true)}><SlidersHorizontal size={16} />DESIGN TAG</button>}
         <div style={{ flex: 1 }} />
         <span className="small muted">{labelPrinterOn() && !sz.sheet && !sz.raster ? 'Prints to: ' + (labelCfg().name || labelCfg().mode) : 'Prints with the print dialog'}</span>
-        <button className="btn primary" disabled={!labels.length} onClick={doPrint}><Printer size={16} />PRINT {labels.length || ''} LABEL{labels.length === 1 ? '' : 'S'}</button>
+        <button className="btn primary" disabled={!labels.length || sending} onClick={doPrint}><Printer size={16} />{sending ? 'SENDING…' : <>PRINT {labels.length || ''} LABEL{labels.length === 1 ? '' : 'S'}</>}</button>
       </div>
       <div className="row" style={{ alignItems: 'flex-start', gap: 18, flexWrap: 'wrap' }}>
         <div className="card card-pad" style={{ flex: '1 1 380px' }}>
@@ -211,8 +216,8 @@ export function LabelsPage({ db, setDb }) {
           <table className="tbl"><thead><tr><th>Item</th><th>Unit</th><th className="num">Copies</th><th /></tr></thead>
             <tbody>{list.map((x, k) => { const it = db.items.find((i) => i.id === x.itemId); return (
               <tr key={x.key}><td>{it?.name}</td>
-                <td><select className="input" style={{ width: 'auto', padding: 6 }} value={x.unitId} onChange={(e) => setList(list.map((y, j) => (j === k ? { ...y, unitId: e.target.value } : y)))}>{unitsOf(it).map((u) => <option key={u.id} value={u.id}>{u.name}{u.qty > 1 ? ' ' + u.qty : ''}</option>)}</select></td>
-                <td className="num"><input className="input rv-n" style={{ width: 64 }} type="number" min="1" value={x.copies} onChange={(e) => setList(list.map((y, j) => (j === k ? { ...y, copies: e.target.value } : y)))} /></td>
+                <td><select aria-label="Unit" className="input" style={{ width: 'auto', padding: 6 }} value={x.unitId} onChange={(e) => setList(list.map((y, j) => (j === k ? { ...y, unitId: e.target.value } : y)))}>{unitsOf(it).map((u) => <option key={u.id} value={u.id}>{u.name}{u.qty > 1 ? ' ' + u.qty : ''}</option>)}</select></td>
+                <td className="num"><input aria-label="Copies" className="input rv-n" style={{ width: 64 }} type="number" min="1" value={x.copies} onChange={(e) => setList(list.map((y, j) => (j === k ? { ...y, copies: e.target.value } : y)))} /></td>
                 <td><button className="iconbtn" aria-label="Remove" onClick={() => setList(list.filter((_, j) => j !== k))}><Trash2 size={16} /></button></td></tr>) })}
               {!list.length && <tr><td colSpan={4} className="muted">Add items to print their tags. Tip: "Prices changed" lists every item whose price changed since its last tag.</td></tr>}</tbody></table>
           {queue.length > 0 && <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={async () => { if (await askConfirm('Mark all changed-price tags as printed?')) setDb((d) => { d.tagQueue = []; return d }) }}>Mark changed prices as printed</button>}

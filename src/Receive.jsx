@@ -320,7 +320,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
                     const it = itemById[r.itemId]
                     return (
                       <tr key={r.key} className={(r.include ? '' : 'rv-off ') + (hover === r.key ? 'rv-on' : '')} onMouseEnter={() => setHover(r.key)} onClick={() => { setHover(r.key); if (r.page != null) setPage(r.page) }}>
-                        <td><input type="checkbox" disabled={readOnly} checked={r.include} onChange={(e) => upd(r.key, { include: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--brand)' }} /></td>
+                        <td><input aria-label="Include this line" type="checkbox" disabled={readOnly} checked={r.include} onChange={(e) => upd(r.key, { include: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--brand)' }} /></td>
                         <td className="rv-c-line" style={{ minWidth: 150 }}>
                           {d.source === 'manual' || !r.raw ? <input className="input" disabled={readOnly} placeholder="Description" value={r.desc} onChange={(e) => upd(r.key, { desc: e.target.value })} /> : <b style={{ fontWeight: 600 }}>{r.desc}</b>}
                           {(r.code || r.barcode) && <div className="small muted" title={r.raw ? 'Read from photo: ' + r.raw : ''}>{r.code || r.barcode}</div>}
@@ -333,13 +333,13 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
                           </button>
                           <div className="rv-flags">{r.include && r.flags.filter((f) => f !== 'unmatched').map((f) => <span key={f} className={'badge ' + (FLAG[f][1] === 'red' ? 'red' : 'amber')}>{FLAG[f][0]}</span>)}</div>
                         </td>
-                        <td className="num" data-l="Qty"><input className="input rv-n" disabled={readOnly} type="number" step="any" value={r.qty} onChange={(e) => upd(r.key, { qty: e.target.value, mathOk: null, repaired: false })} /></td>
-                        <td className="num" data-l="Units/pack"><input className="input rv-n" disabled={readOnly} type="number" min="1" step="1" value={r.packSize} onChange={(e) => upd(r.key, { packSize: e.target.value })} /></td>
+                        <td className="num" data-l="Qty"><input aria-label="Quantity" className="input rv-n" disabled={readOnly} type="number" step="any" value={r.qty} onChange={(e) => upd(r.key, { qty: e.target.value, mathOk: null, repaired: false })} /></td>
+                        <td className="num" data-l="Units/pack"><input aria-label="Units per pack" className="input rv-n" disabled={readOnly} type="number" min="1" step="1" value={r.packSize} onChange={(e) => upd(r.key, { packSize: e.target.value })} /></td>
                         <td className="num" data-l="Unit cost"><input className="input rv-n" aria-label="Unit cost" disabled={readOnly} type="number" step="0.01" value={r.unitPrice ?? ''} onChange={(e) => upd(r.key, { unitPrice: e.target.value === '' ? null : e.target.value, amount: null, mathOk: null, repaired: false })} /></td>
                         <td className="num" data-l="Line total">{r.amount != null ? m(r.amount) : '—'}</td>
                         <td className="num" data-l="Stock +"><b style={{ color: r.stockQty > 0 ? undefined : 'var(--danger)' }}>{r.stockQty > 0 ? '+' + r.stockQty : '—'}</b>{itemById[r.itemId]?.price > 0 && r.unitCost > itemById[r.itemId].price && <div className="small" style={{ color: 'var(--danger)' }}>cost above selling price {m(itemById[r.itemId].price)}</div>}{r.unitCost != null && <div className="small muted">@ {Number(r.unitCost).toFixed(2)}{it?.cost ? <> (now {it.cost.toFixed(2)})</> : null}</div>}
                           {poLine(r.itemId) && (() => { const l = poLine(r.itemId), left = r2(l.qty - (l.received || 0)); return <div className="small" style={{ color: left === r.stockQty ? 'var(--ok)' : 'var(--warn)' }}>PO: {left} to receive</div> })()}</td>
-                        <td data-l="Expiry">{(it?.trackExpiry || r.expiry) ? <input className="input" style={{ width: 140, padding: 7 }} type="date" disabled={readOnly} value={r.expiry || ''} onChange={(e) => upd(r.key, { expiry: e.target.value })} /> : <span className="muted small">—</span>}</td>
+                        <td data-l="Expiry">{(it?.trackExpiry || r.expiry) ? <input aria-label="Expiry date" className="input" style={{ width: 140, padding: 7 }} type="date" disabled={readOnly} value={r.expiry || ''} onChange={(e) => upd(r.key, { expiry: e.target.value })} /> : <span className="muted small">—</span>}</td>
                         <td>{!readOnly && <button className="iconbtn" aria-label="Remove" onClick={(e) => { e.stopPropagation(); setD((x) => ({ ...x, rows: x.rows.filter((y) => y.key !== r.key) })) }}><Trash2 size={16} /></button>}</td>
                       </tr>
                     )

@@ -159,7 +159,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
               <input className="input" placeholder="Add item — search or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(items, q)?.item || matches[0]; if (ex) add(ex) } }} />
               {matches.length > 0 && <div className="card" style={{ position: 'absolute', left: 0, right: 0, top: 46, zIndex: 5, padding: '4px 0' }}>{matches.map((i) => <div key={i.id} className="list-item" style={{ padding: '10px 12px' }} onClick={() => add(i)}><span className="grow">{i.name}</span><span className="muted small">stock {stockOf(i, p.storeId)}</span></div>)}</div>}
             </div>
-            <select className="input" style={{ width: 'auto' }} value={cover} onChange={(e) => setCover(e.target.value)} title="How much to order">
+            <select aria-label="How much to order" className="input" style={{ width: 'auto' }} value={cover} onChange={(e) => setCover(e.target.value)} title="How much to order">
               <option value="low">Low-stock items</option><option value="7">Enough for 7 days of sales</option><option value="14">Enough for 14 days of sales</option><option value="30">Enough for 30 days of sales</option>
             </select>
             <button className="btn" onClick={autofill}><Wand2 size={16} />Auto-fill</button>
@@ -169,7 +169,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
             <tbody>{p.lines.map((l, k) => { const it = db.items.find((i) => i.id === l.itemId); return (
               <tr key={l.itemId}><td>{it?.name || '—'}<div className="small muted">{it?.sku}</div></td><td className="num">{fmtQty(it, stockOf(it, p.storeId))}</td><td className="num">{incomingOf(db, l.itemId, p.storeId)}</td>
                 <td className="num">{locked ? `${l.qty} ${l.unitId && l.unitId !== 'base' ? unitsOf(it).find((u) => u.id === l.unitId)?.name || '' : ''}` : <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}><input className="input rv-n" type="number" min="0" step="any" aria-label="Quantity" aria-invalid={!!lineErr(l)} style={lineErr(l) ? { borderColor: 'var(--danger)' } : null} value={l.qty} onChange={(e) => upd(k, { qty: e.target.value })} />
-                  {(it?.units || []).length > 0 && <select className="input" style={{ width: 'auto', padding: 6 }} value={l.unitId || 'base'} onChange={(e) => setUnit(k, e.target.value)}>{unitsOf(it).map((u) => <option key={u.id} value={u.id}>{u.name}{u.qty > 1 ? ' ' + u.qty : ''}</option>)}</select>}</div>}</td>
+                  {(it?.units || []).length > 0 && <select aria-label="Unit" className="input" style={{ width: 'auto', padding: 6 }} value={l.unitId || 'base'} onChange={(e) => setUnit(k, e.target.value)}>{unitsOf(it).map((u) => <option key={u.id} value={u.id}>{u.name}{u.qty > 1 ? ' ' + u.qty : ''}</option>)}</select>}</div>}</td>
                 {p.status !== 'draft' && <td className="num">{l.received || 0}</td>}
                 <td className="num">{locked ? m(l.cost) : <><input className="input rv-n" type="number" min="0" step="0.01" aria-label="Cost" value={l.cost} onChange={(e) => upd(k, { cost: e.target.value })} />{lineErr(l) && <div className="field-err">{lineErr(l)}</div>}</>}</td>
                 <td className="num">{m((Number(l.qty) || 0) * (Number(l.cost) || 0))}</td>
@@ -180,7 +180,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
             {(p.extra || []).map((x, k) => (
               <div key={k} className="row" style={{ marginBottom: 8 }}>
                 <input className="input grow" disabled={locked} placeholder="Additional cost (e.g. delivery)" value={x.name} onChange={(e) => setP({ ...p, extra: p.extra.map((y, j) => (j === k ? { ...y, name: e.target.value } : y)) })} />
-                <input className="input rv-n" style={{ width: 120 }} disabled={locked} type="number" step="0.01" value={x.amount} onChange={(e) => setP({ ...p, extra: p.extra.map((y, j) => (j === k ? { ...y, amount: e.target.value } : y)) })} />
+                <input aria-label="Extra cost amount" className="input rv-n" style={{ width: 120 }} disabled={locked} type="number" step="0.01" value={x.amount} onChange={(e) => setP({ ...p, extra: p.extra.map((y, j) => (j === k ? { ...y, amount: e.target.value } : y)) })} />
                 {!locked && <button className="iconbtn" aria-label="Remove" onClick={() => setP({ ...p, extra: p.extra.filter((_, j) => j !== k) })}><Trash2 size={16} /></button>}
               </div>
             ))}
@@ -223,8 +223,8 @@ function ReceivePO({ db, po, onClose, onSave }) {
       <button className="btn primary" disabled={!Object.values(q).some((v) => Number(v) > 0)} onClick={() => onSave(Object.fromEntries(po.lines.map((l) => [l.itemId, r2((Number(q[l.itemId]) || 0) * (l.unitQty || 1))])), exp)}><PackageCheck size={16} />RECEIVE</button></>}>
       <table className="tbl"><thead><tr><th>Item</th><th className="num">Ordered</th><th className="num">Received</th><th className="num">Receive now</th><th>Expiry</th></tr></thead>
         <tbody>{po.lines.map((l) => { const it = db.items.find((i) => i.id === l.itemId); const un = l.unitId && l.unitId !== 'base' ? (it?.units || []).find((u) => u.id === l.unitId)?.name : ''; return <tr key={l.itemId}><td>{it?.name}</td><td className="num">{l.qty} {un}</td><td className="num">{r2(l.received || 0)}</td>
-          <td className="num"><input className="input rv-n" type="number" step="any" min="0" value={q[l.itemId]} onChange={(e) => setQ({ ...q, [l.itemId]: e.target.value })} /></td>
-          <td>{it?.trackExpiry ? <input className="input" style={{ width: 140, padding: 7 }} type="date" value={exp[l.itemId] || ''} onChange={(e) => setExp({ ...exp, [l.itemId]: e.target.value })} /> : <span className="muted small">—</span>}</td></tr> })}</tbody></table>
+          <td className="num"><input aria-label="Quantity received" className="input rv-n" type="number" step="any" min="0" value={q[l.itemId]} onChange={(e) => setQ({ ...q, [l.itemId]: e.target.value })} /></td>
+          <td>{it?.trackExpiry ? <input aria-label="Expiry date" className="input" style={{ width: 140, padding: 7 }} type="date" value={exp[l.itemId] || ''} onChange={(e) => setExp({ ...exp, [l.itemId]: e.target.value })} /> : <span className="muted small">—</span>}</td></tr> })}</tbody></table>
     </Modal>
   )
 }

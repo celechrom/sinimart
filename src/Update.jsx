@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw, ShieldAlert } from 'lucide-react'
 import { BUILD, versionText } from './channel'
+import { fetchT } from './net'
 
 // past every cache: the service worker's saved page and the browser's own copy
 export async function hardUpdate() {
@@ -21,7 +22,7 @@ export function UpdateBanner() {
     const check = async () => {
       try {
         navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {})
-        const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' })
+        const r = await fetchT('./version.json?t=' + Date.now(), { cache: 'no-store' }, 10000)
         const v = await r.json()
         if (!stop && v.commit && v.commit !== BUILD.commit) setReady(true)
       } catch { /* offline: try again later */ }

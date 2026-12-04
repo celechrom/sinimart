@@ -43,18 +43,20 @@ const CORS = {
 }
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+// every call out has a time limit, so one slow service can't hang the whole request
+const within = (ms: number) => AbortSignal.timeout(ms)
 
 // ---------------- database (as the signed-in user, or with the schedule token) ----------------
 async function rpc(fn: string, args: Record<string, unknown>, auth?: string | null) {
   const h: Record<string, string> = { apikey: SB_KEY, 'Content-Type': 'application/json' }
   if (auth) h.Authorization = auth
-  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: h, body: JSON.stringify(args) })
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: h, body: JSON.stringify(args), signal: within(30000) })
   const t = await r.text()
   if (!r.ok) throw new Error(`${fn}: ${t.slice(0, 300)}`)
   return t ? JSON.parse(t) : null
 }
 async function rest(path: string, auth: string) {
-  const r = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: { apikey: SB_KEY, Authorization: auth } })
+  const r = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: { apikey: SB_KEY, Authorization: auth }, signal: within(30000) })
   const t = await r.text()
   if (!r.ok) throw new Error(t.slice(0, 300))
   return JSON.parse(t)
@@ -75,6 +77,7 @@ async function claude(body: Record<string, unknown>) {
       method: 'POST',
       headers: { 'x-api-key': AI_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({ model: MODEL, max_tokens: 4000, ...body }),
+      signal: within(120000),
     })
     const j = await r.json().catch(() => ({}))
     if (r.ok) { const u = usage.getStore(); if (u) { u.i += Number(j.usage?.input_tokens || 0) + Number(j.usage?.cache_creation_input_tokens || 0) + Number(j.usage?.cache_read_input_tokens || 0) * 0.1; u.o += Number(j.usage?.output_tokens || 0) } return j }
@@ -118,6 +121,7 @@ async function sendTelegram(tg: any, text: string) {
     const send = (md: boolean) => fetch(`https://api.telegram.org/bot${tg.token}/sendMessage`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: tg.chatId, text: part, disable_web_page_preview: true, ...(md ? { parse_mode: 'Markdown' } : {}) }),
+      signal: within(20000),
     }).then((r) => r.json())
     const j = await send(true)
     if (!j.ok) { const k = await send(false); if (!k.ok) throw new Error('Telegram: ' + (k.description || 'refused')) }
@@ -127,7 +131,7 @@ async function sendWhatsApp(wa: any, text: string) {
   const parts = chunks(text, 1200)
   for (let i = 0; i < parts.length; i++) {
     const u = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(wa.phone)}&apikey=${encodeURIComponent(wa.apikey)}&text=${encodeURIComponent(parts[i])}`
-    const r = await fetch(u); const t = await r.text()
+    const r = await fetch(u, { signal: within(20000) }); const t = await r.text()
     if (!r.ok || /error|invalid|not\s+valid/i.test(t.slice(0, 400)) && !/queued|sent/i.test(t)) throw new Error('WhatsApp (CallMeBot): ' + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160))
     if (i < parts.length - 1) await sleep(4000) // CallMeBot allows a message every few seconds
   }
@@ -147,7 +151,7 @@ function namedShops(data: any) {
   const fix = (rows: any[]) => (rows || []).map((r) => (r.shop ? { ...r, shop: names[r.shop] || r.shop } : r))
   const { settings, ...rest } = data
   for (const k of ['staff', 'expenses', 'lowStock', 'reorderSoon', 'slowMovers', 'auditEvents']) rest[k] = fix(rest[k])
-  rest.stores = (rest.stores || []).map(({ id, ...s }: any) => s)
+  rest.stores = (rest.stores || []).map(({ id: _id, ...s }: any) => s)
   return { settings, numbers: rest }
 }
 async function writeReport(data: any, label: string, lang: string) {
@@ -358,7 +362,7 @@ async function serve(req: Request): Promise<Response> {
         if (data?.settings?.ai?.reorder !== true) { done.push({ org, skipped: 'weekly order list is off' }); continue }
         const rows = (data.rows || []).map((r: any) => ({ ...r, k: r.itemId + '|' + r.shop }))
         if (!rows.length) { done.push({ org, skipped: 'nothing to order' }); continue }
-        const lines = await suggestOrders(rows.map(({ itemId, ...r }: any) => r), 14)
+        const lines = await suggestOrders(rows.map(({ itemId: _itemId, ...r }: any) => r), 14)
         await logUsage(org, 'reorderweekly', null, token)
         const text = orderText(data.settings.storeName || 'Sini Mart', rows, lines)
         done.push(text ? { org, ...(await sendAll(data.settings, text)) } : { org, skipped: 'nothing needs ordering' })
@@ -372,6 +376,9 @@ async function serve(req: Request): Promise<Response> {
     const me = await rpc('my_org', {}, auth).catch(() => null)
     const org = Array.isArray(me) ? me[0]?.id : me?.id
     if (!org) return reply({ ok: false, error: 'This sign-in is not part of a business yet' })
+    // the AI is paid for by the owner: only the business this cloud belongs to may use it
+    const allowed = await rpc('ai_allowed', { p_org: org, p_token: null }, auth).catch(() => null)
+    if (allowed !== true) return reply({ ok: false, error: allowed === false ? 'AI is only for the Sini Mart business on this cloud' : 'Run the updated setup script in Supabase (SQL Editor), then try again' })
     logOrg = org; logAuth = auth
 
     if (job === 'usage') {

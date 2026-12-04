@@ -74,8 +74,8 @@ export function Timecards({ db, setDb }) {
     <>
       <div className="toolbar">
         <div className="seg"><button className={tab === 'cards' ? 'on' : ''} onClick={() => setTab('cards')}>Timecards</button><button className={tab === 'hours' ? 'on' : ''} onClick={() => setTab('hours')}>Total hours worked</button></div>
-        <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /><span className="muted">to</span><input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        <select className="input" value={emp} onChange={(e) => setEmp(e.target.value)}><option value="all">All employees</option>{db.employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
+        <input aria-label="From date" className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /><span className="muted">to</span><input aria-label="To date" className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        <select aria-label="Employee" className="input" value={emp} onChange={(e) => setEmp(e.target.value)}><option value="all">All employees</option>{db.employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
         <div style={{ flex: 1 }} />
         <button className="btn" onClick={() => downloadFile(`timecards-${from}_${to}.csv`, toCsv([['Employee', 'Shop', 'Clock in', 'Clock out', 'Hours'], ...list.map((t) => [name(t.employeeId), storeName(db, t.storeId), fmtDT(t.in), t.out ? fmtDT(t.out) : '', hours(t).toFixed(2)])]))}><Download size={16} />Export</button>
         <button className="btn primary" onClick={() => setEdit({ id: null, employeeId: db.employees[0]?.id, storeId: storeId === ALL ? db.stores[0].id : storeId, in: Date.now() - 8 * 3600000, out: Date.now() })}><Plus size={16} />ADD TIMECARD</button>

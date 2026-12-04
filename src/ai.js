@@ -11,7 +11,9 @@ export async function aiCall(cloud, job, body = {}) {
   const { data, error } = await client.functions.invoke('ai', { body: { job, ...body } })
   if (error) {
     const status = error.context?.status
-    if (status === 404 || /not found|Failed to send|non-2xx/i.test(error.message || '')) throw new Error('AI is not set up in Supabase yet (AI assistant → Setup)')
+    if (error.context?.name === 'TimedOut') throw new Error('The AI took too long to answer — try again')
+    if (/Failed to send/i.test(error.message || '')) throw new Error('Could not reach the AI — check the internet. If the internet is fine, set it up in Supabase (AI assistant → Setup)')
+    if (status === 404 || /not found|non-2xx/i.test(error.message || '')) throw new Error('AI is not set up in Supabase yet (AI assistant → Setup)')
     throw new Error(error.message || 'AI request failed')
   }
   if (!data?.ok) throw new Error(data?.error || 'AI request failed')

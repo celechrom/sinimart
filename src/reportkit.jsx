@@ -35,8 +35,8 @@ export function useRange(initial = '7') {
       <select className="input" value={allDay ? 'all' : 'custom'} onChange={(e) => { if (e.target.value === 'all') { setH1(0); setH2(24) } else { setH1(8); setH2(12) } }} aria-label="Time of day">
         <option value="all">All day</option><option value="custom">Time of day…</option>
       </select>
-      {!allDay && <><select className="input" value={h1} onChange={(e) => setH1(+e.target.value)}>{HOURS.slice(0, 24).map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select>
-        <span className="muted">to</span><select className="input" value={h2} onChange={(e) => setH2(+e.target.value)}>{HOURS.slice(1).map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></>}
+      {!allDay && <><select aria-label="From hour" className="input" value={h1} onChange={(e) => setH1(+e.target.value)}>{HOURS.slice(0, 24).map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select>
+        <span className="muted">to</span><select aria-label="To hour" className="input" value={h2} onChange={(e) => setH2(+e.target.value)}>{HOURS.slice(1).map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}</select></>}
     </>
   )
   const label = (key === 'custom' ? `${from}_${to}` : key) + (allDay ? '' : `_${h1}-${h2}h`)

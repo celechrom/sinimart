@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMore } from './more'
 import { matchOrder } from './sorted'
-import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History, Pencil, Check, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Layers, MessageSquare, Rows3, Columns3, Settings2 } from 'lucide-react'
+import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History, Pencil, Check, ChevronLeft, ChevronDown, ChevronUp, Layers, MessageSquare, Rows3, Columns3, Settings2 } from 'lucide-react'
 import { calcTicket, money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, phoneMsg, emailOk, TILE_COLORS } from './lib'
 import { Modal, Field, initials, toast, askConfirm, rowButton } from './ui'
 import Payment from './Payment'
@@ -22,7 +22,15 @@ import { uniqueName, clip, TICKET_NAME_MAX, NAME_MAX, cashOk } from './valid'
 export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
 const DRAFT = (storeId) => 'sinimart-draft-' + storeId
-export function loadDraft(storeId) { try { const t = JSON.parse(localStorage.getItem(DRAFT(storeId)) || 'null'); return t?.lines ? { ...emptyTicket(), ...t } : null } catch { return null } }
+export function loadDraft(storeId) {
+  try {
+    const { paidAs, ...t } = JSON.parse(localStorage.getItem(DRAFT(storeId)) || 'null') || {}
+    // already paid (the app closed on the "Sale complete" screen): never offer it for payment again.
+    // If the receipt did not reach the device, the ticket stays so it can be rung up.
+    if (!t.lines || (paidAs && window.__smDb?.()?.receipts.some((r) => r.id === paidAs))) return null
+    return { ...emptyTicket(), ...t }
+  } catch { return null }
+}
 export function saveDraft(storeId, t) { try { if (!t || (!t.lines.length && !t.customerId && !t.openId)) localStorage.removeItem(DRAFT(storeId)); else localStorage.setItem(DRAFT(storeId), JSON.stringify(t)) } catch { /* */ } }
 
 export default function POS({ db, setDb, user, openDrawer, completeSale, currentShift, goShift, training }) {
@@ -269,7 +277,11 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
 
   if (paying) {
     return <Payment db={db} calc={calc} ticket={ticket} customer={customer} canCredit={can(db, user, 'pos.credit')} training={training} onBack={() => setPaying(false)}
-      onComplete={(p) => completeSale({ ticket, calc, ...p })}
+      onComplete={(p) => {
+        const receipt = completeSale({ ticket, calc, ...p })
+        saveDraft(storeId, receipt.training ? null : { ...ticket, paidAs: receipt.id })
+        return receipt
+      }}
       onNewSale={() => { setPaying(false); setTicket(emptyTicket()); setMobileTicket(false) }} />
   }
 
@@ -398,7 +410,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
             <>
               <div className="shelfbar">
                 <div className="shelfpick">
-                  <button className="shelfname" aria-haspopup="menu" aria-expanded={shelfMenu} aria-label={'Shelf: ' + (shelf ? shelf.name : 'none')} disabled={!shelves.length && !canLayout} onClick={() => setShelfMenu(!shelfMenu)}>
+                  <button className="shelfname" aria-haspopup="menu" aria-expanded={shelfMenu} aria-label={shelf ? 'Shelf: ' + shelf.name : 'Shelves'} disabled={!shelves.length && !canLayout} onClick={() => setShelfMenu(!shelfMenu)}>
                     <span className="nm">{shelf ? shelf.name : 'Shelves'}</span><ChevronDown size={18} />
                   </button>
                   {shelfMenu && (
@@ -760,7 +772,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
     return ''
   })()
   const lastTopOk = reverseWhy === '' ? lastTop : null
-  const reverseTop = async (t, bal) => {
+  const reverseTop = async (t) => {
     if (await askConfirm(<><b>Reverse {money(t.amount, s)} {t.note === 'Top up' ? 'top up' : 'payment'} at {new Date(t.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}?</b><p>{cur.name}'s balance goes back by {money(t.amount, s)}.{isCash(t.method) ? ' The cash is taken out of the drawer.' : ''}</p></>, { ok: 'REVERSE' }) !== true) return
     const by = isManagerUser(db, user) ? user : await askManagerPin({ db, title: 'Manager approval', why: 'Reversing a payment needs a manager or the owner.' }); if (!by) return
     setDb((d) => {
@@ -824,7 +836,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
               }
               return <div style={{ marginTop: 10 }}><div className="row" style={{ flexWrap: 'wrap' }}>
                 <input className="input" style={{ width: 120 }} type="number" min="0" step={cash ? s.cashRounding || 0.01 : 0.01} autoFocus placeholder="Amount" aria-label="Top up amount" aria-invalid={!!err && pay.amount !== ''} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
-                <select className="input" style={{ width: 'auto' }} value={pay.type} onChange={(e) => setPay({ ...pay, type: e.target.value })}>{s.paymentTypes.filter((t) => !/credit|hutang/i.test(t)).map((t) => <option key={t}>{t}</option>)}</select>
+                <select aria-label="Payment type" className="input" style={{ width: 'auto' }} value={pay.type} onChange={(e) => setPay({ ...pay, type: e.target.value })}>{s.paymentTypes.filter((t) => !/credit|hutang/i.test(t)).map((t) => <option key={t}>{t}</option>)}</select>
                 <button className="btn primary" disabled={!!err} onClick={save}>SAVE</button>
                 <button className="btn ghost" onClick={() => setPay(null)}>Cancel</button></div>
                 {err && pay.amount !== '' && <div className="field-err">{err}</div>}
@@ -832,7 +844,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
               </div>
             })()}
             {!pay && lastTop && reverseWhy && <div className="small muted" style={{ marginTop: 8 }}>Last {lastTop.note === 'Top up' ? 'top up' : 'payment'} ({money(lastTop.amount, s)}) can't be reversed: {reverseWhy}.</div>}
-            {!pay && lastTopOk && <div className="row" style={{ marginTop: 8 }}><button className="btn sm ghost" onClick={() => reverseTop(lastTopOk, bal)}><Undo2 size={14} />Reverse last {lastTopOk.note === 'Top up' ? 'top up' : 'payment'} ({money(lastTopOk.amount, s)})</button></div>}
+            {!pay && lastTopOk && <div className="row" style={{ marginTop: 8 }}><button className="btn sm ghost" onClick={() => reverseTop(lastTopOk)}><Undo2 size={14} />Reverse last {lastTopOk.note === 'Top up' ? 'top up' : 'payment'} ({money(lastTopOk.amount, s)})</button></div>}
           </div>) })()}
         {s.loyaltyEnabled && (
           <Field label={`Redeem points (1 pt = ${money(s.pointValue, s)})`} error={redeemErr} hint={`This bill can use up to ${maxPts} points (${money(maxPts * pv, s)}).`}>

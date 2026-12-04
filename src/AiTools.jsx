@@ -34,7 +34,7 @@ function PhotoPick({ onChange, label = 'Take or choose photos', max = 4 }) {
     <div className="row" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
       <input ref={ref} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={(e) => { add(e.target.files); e.target.value = '' }} />
       <button className="btn" onClick={() => ref.current.click()} disabled={shots.length >= max}><Camera size={16} />{label}</button>
-      {shots.map((s, i) => <span key={i} style={{ position: 'relative' }}><img src={s.thumb} alt="" style={{ height: 56, borderRadius: 8, display: 'block' }} /><button className="iconbtn" aria-label="Remove photo" style={{ position: 'absolute', top: -8, right: -8, background: 'var(--surface)', borderRadius: 99, width: 22, height: 22, minHeight: 0 }} onClick={() => drop(i)}><X size={12} /></button></span>)}
+      {shots.map((s, i) => <span key={i} style={{ position: 'relative' }}><img src={s.thumb} alt={'Photo ' + (i + 1)} style={{ height: 56, borderRadius: 8, display: 'block' }} /><button className="iconbtn" aria-label="Remove photo" style={{ position: 'absolute', top: -8, right: -8, background: 'var(--surface)', borderRadius: 99, width: 22, height: 22, minHeight: 0 }} onClick={() => drop(i)}><X size={12} /></button></span>)}
       <span className="muted small">{shots.length}/{max}</span>
     </div>
   )
@@ -458,7 +458,7 @@ export function PhotoMatch({ db, setDb, cloud }) {
         <div className="tbl-wrap"><table className="tbl"><thead><tr><th /><th>Photo</th><th>Read from photo</th><th>Item in Sini Mart</th><th>Result</th></tr></thead>
           <tbody>{rows.map((x, i) => { const it = db.items.find((a) => a.id === x.itemId); const dup = x.use && x.itemId && rows.findIndex((y) => y.use && y.itemId === x.itemId) !== i; return (
             <tr key={i}><td><input type="checkbox" checked={x.use} onChange={(e) => set(i, { use: e.target.checked })} aria-label="Use this photo" /></td>
-              <td><img src={x.thumb} alt="" style={{ height: 56, borderRadius: 6 }} /></td>
+              <td><img src={x.thumb} alt={'Photo ' + (i + 1)} style={{ height: 56, borderRadius: 6 }} /></td>
               <td>{x.read || <span className="muted">could not read</span>}{x.barcode ? <div className="small muted">{x.barcode}</div> : ''}{x.err ? <div className="small" style={{ color: 'var(--danger)' }}>{x.err}</div> : ''}</td>
               <td style={{ minWidth: 220 }}><ItemSelect db={db} text={x.read} value={x.itemId} onChange={(v) => set(i, { itemId: v, how: v ? 'chosen' : '' })} /></td>
               <td className="small">{!x.itemId ? <span className="badge amber">choose the item</span> : dup ? <span className="badge amber">another photo already uses this item</span> : it?.image && !replace ? <span className="badge gray">already has a picture</span> : <span className="badge green">{x.how === 'barcode' ? 'barcode match' : x.how === 'name' ? 'name match' : 'ready'}</span>}</td></tr>) })}</tbody></table></div>

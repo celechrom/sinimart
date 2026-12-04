@@ -1,0 +1,30 @@
+# Runs every check on each change. It never publishes anything (the Web apps workflow does that).
+name: Tests
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['android/**', '*.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - name: Money, sync, AI function and database rules
+        run: npm test
+      - run: npx playwright install --with-deps chromium
+      - name: Every screen and a first day of selling, on phone and computer
+        run: npm run test:browser

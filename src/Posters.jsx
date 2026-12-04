@@ -210,8 +210,16 @@ export function Posters({ db, setDb, cloud }) {
     done()
   }
   const pngs = async () => { const out = []; for (let i = 0; i < pages.length; i++) out.push(new File([await svgToPng(refs.current[i])], `sinimart-poster-${pages[i].langs.join('-')}-${pages[i].no}.png`, { type: 'image/png' })); return out }
-  const save = async () => { if (!check()) return; for (const f of await pngs()) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000) } done() }
-  const share = async () => { if (!check()) return; const files = await pngs(); try { await navigator.share({ files, title: 'Sini Mart' }); done() } catch { /* cancelled */ } }
+  const [making, setMaking] = useState(false)
+  const makePictures = async (then) => {
+    if (making || !check()) return
+    setMaking(true)
+    try { await then(await pngs()) }
+    catch (e) { if (e?.name !== 'AbortError') toast('Could not make the poster picture: ' + (e?.message || e)) } // AbortError: the share sheet was closed
+    finally { setMaking(false) }
+  }
+  const save = () => makePictures((files) => { for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000) } toast(`${files.length} picture${files.length === 1 ? '' : 's'} saved`); done() })
+  const share = () => makePictures(async (files) => { await navigator.share({ files, title: 'Sini Mart' }); done() })
   const suggest = async () => {
     setIdeas('…')
     try { const r = await aiCall(cloud, 'headline', { langs: spec.langs, items: entries.map((e) => e.it.name), discount: spec.kind === 'pct' ? `${spec.value}% off` : spec.kind === 'multi' ? `${spec.qty} for RM${spec.value}` : 'special prices' }); setIdeas(r.options || []) } catch (e) { setIdeas(null); toast(e.message) }
@@ -264,8 +272,8 @@ export function Posters({ db, setDb, cloud }) {
       <div className="poster-preview">
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
           <button className="btn primary" onClick={print}><Printer size={16} />PRINT</button>
-          <button className="btn" onClick={save}><Download size={16} />Save picture</button>
-          {typeof navigator !== 'undefined' && navigator.share && <button className="btn" onClick={share}><Share2 size={16} />Share (WhatsApp…)</button>}
+          <button className="btn" disabled={making} onClick={save}><Download size={16} />{making ? 'Making picture…' : 'Save picture'}</button>
+          {typeof navigator !== 'undefined' && navigator.share && <button className="btn" disabled={making} onClick={share}><Share2 size={16} />Share (WhatsApp…)</button>}
           <span className="small muted">{pages.length} page{pages.length === 1 ? '' : 's'}</span>
         </div>
         {entries.some((e) => e.differs) && <div className="rv-warn"><AlertTriangle size={16} />Some items have different prices in the chosen shops. The poster shows {db.stores.find((x) => x.id === shop0)?.name}'s price — make one poster per shop for those.</div>}

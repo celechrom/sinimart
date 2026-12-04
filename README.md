@@ -23,6 +23,9 @@ How it works: local-first (works offline), changes queue in an outbox and upload
 Stock is never synced as a number: the database totals the stock history (`stock_levels` view), so shops selling at the same time can't overwrite each other.
 Receipt numbers are per device (e.g. RQ3-00001). Each device keeps the last 90 days of sales locally; everything stays in the cloud.
 Security: row-level security — only signed-in accounts that belong to the business can read or write its data.
+One cloud, one business: after the first owner has set it up, `setup.sql` refuses any other account that tries to start a business, and the AI only answers for yours. Also turn **off** new sign-ups (Supabase → Authentication → Sign In / Providers → *Allow new users to sign up*) once your account exists.
+
+**When sync is stuck.** If changes on a device have not reached the cloud for 30 minutes, that device sends an owner alert (Settings → Owner alerts → *Cloud sync stuck*, on by default). A device that is fully offline or closed can only report once it is back. A single record the database refuses is set aside on the device and shown as an error; everything else keeps syncing.
 
 ## First start (beta)
 A new install has **no demo data and no built-in PINs**. The first screen asks the owner for their name, the business name and a 4-digit PIN (easy PINs like 1234 are refused).
@@ -75,6 +78,13 @@ Updates install over the old app only when signed with the same key. For a perma
     npm install
     npm run build        # dist/: index.html, pos.html, backoffice.html, cds.html — clean, no demo data
     npm run build:demo   # same, but a new install gets practice data (for automated tests only)
+
+## Tests
+    npm test              # money, refunds, QR, import, sync, AI function, database rules (a few seconds)
+    npm run test:browser  # every screen on phone and computer, popups, a first day of selling (a few minutes)
+    npm run lint
+
+The browser tests need Chromium once: `npx playwright install chromium`. GitHub runs all of this on every change (Actions → **Tests**), and *Send the beta version to the shops* stops if `npm test` fails. Rolling back never waits for tests. The tests use a stand-in database and a stand-in AI, never the shop's cloud.
 
 ## Source map
 - PosApp.jsx / BoApp.jsx — the two apps · useSharedDb.js — local store (IndexedDB, immer) + sync

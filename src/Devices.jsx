@@ -26,7 +26,7 @@ function LabelPrinterSettings({ native }) {
       {c.mode === 'app' && <>
         <Field label="Paired Bluetooth printer">
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <select className="input" style={{ minWidth: 220 }} value={c.address} onChange={(e) => { const o = paired.find((x) => x.address === e.target.value); set({ address: e.target.value, name: o?.name || '' }) }}>
+            <select aria-label="Paired Bluetooth printer" className="input" style={{ minWidth: 220 }} value={c.address} onChange={(e) => { const o = paired.find((x) => x.address === e.target.value); set({ address: e.target.value, name: o?.name || '' }) }}>
               <option value="">— choose the label printer —</option>
               {paired.map((x) => <option key={x.address} value={x.address}>{x.name || x.address}</option>)}
             </select>

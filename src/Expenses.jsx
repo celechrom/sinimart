@@ -81,7 +81,7 @@ export function Expenses({ db, setDb, user, cloud }) {
         <button className="btn" onClick={() => setEdit(blank())}><Plus size={18} />Add manually</button>
       </div>
       <div className="toolbar">
-        <input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        <input aria-label="Month" className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         <span className="muted">{storeName(db, storeId)}</span>
         <div style={{ flex: 1 }} />
         <button className="btn" disabled={!list.length} onClick={() => downloadFile(`expenses-${month}.csv`, expensesCsv(db, list))}><Download size={16} />CSV</button>
@@ -194,7 +194,7 @@ export function ProfitLoss({ db, cloud }) {
   return (
     <div style={{ maxWidth: 980 }}>
       <div className="toolbar">
-        <input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        <input aria-label="Month" className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         {fromCloud && <span className="small muted">sales from the cloud</span>}
         <div style={{ flex: 1 }} />
         <button className="btn" disabled={!rows || busy || !aiReady(cloud)} onClick={explain}><Sparkles size={16} />{busy ? 'Thinking…' : 'Explain with AI'}</button>

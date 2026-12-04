@@ -31,3 +31,4 @@ android/local.properties
 *.jks
 *.keystore
 shots/
+tests/e2e/.build/

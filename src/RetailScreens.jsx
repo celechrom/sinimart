@@ -5,7 +5,7 @@ import { CreditHistory } from './TicketLog'
 import { Plus, Trash2, Download, Send, Copy, AlertTriangle, TrendingUp, CalendarClock, Percent, PackageX, Sparkles } from 'lucide-react'
 import { money, r2, uid, fmtDT, fmtDate, isoDay, toCsv, downloadFile, addDays, MAX_PRICE } from './lib'
 import { Modal, Field, SwitchRow, toast, askConfirm } from './ui'
-import { stockOf, priceOf, storeName, nameCase, ALL, addStock } from './model'
+import { priceOf, storeName, nameCase, ALL, addStock } from './model'
 import { useStore } from './store'
 import { promoState, balanceOf, addCredit, batchesLeft, daysTo, recordPrice, roundPrice, logAudit } from './retail'
 import { normText } from './ocr/parse'
@@ -216,15 +216,15 @@ export function BulkPricing({ db, setDb, user }) {
       <div className="card card-pad">
         <h4>Change many prices at once</h4>
         <div className="toolbar">
-          <select className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-          <select className="input" value={sup} onChange={(e) => setSup(e.target.value)}><option value="all">All suppliers</option>{db.suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+          <select aria-label="Category" className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+          <select aria-label="Supplier" className="input" value={sup} onChange={(e) => setSup(e.target.value)}><option value="all">All suppliers</option>{db.suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
           <input className="input" placeholder="Name contains…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select className="input" value={target} onChange={(e) => setTarget(e.target.value)}><option value="base">Normal price (all shops)</option>{db.stores.map((x) => <option key={x.id} value={x.id}>Shop price: {x.name}</option>)}</select>
+          <select aria-label="Which price to change" className="input" value={target} onChange={(e) => setTarget(e.target.value)}><option value="base">Normal price (all shops)</option>{db.stores.map((x) => <option key={x.id} value={x.id}>Shop price: {x.name}</option>)}</select>
         </div>
         <div className="toolbar">
           <div className="seg">{[['percent', '+/- %'], ['amount', `+/- ${s.currency}`], ['margin', 'Target margin %'], ['set', 'Set price']].map(([k, l]) => <button key={k} className={method === k ? 'on' : ''} onClick={() => setMethod(k)}>{l}</button>)}</div>
           <input className="input" style={{ width: 100 }} type="number" step="0.01" aria-label="Change by" aria-invalid={!!valErr} value={val} onChange={(e) => setVal(e.target.value)} />
-          <select className="input" value={rnd} onChange={(e) => setRnd(e.target.value)}><option value="none">No rounding</option><option value="0.05">Round up to 0.05</option><option value="0.10">Round up to 0.10</option><option value="0.50">Round up to 0.50</option><option value=".90">End in .90</option><option value=".99">End in .99</option></select>
+          <select aria-label="Rounding" className="input" value={rnd} onChange={(e) => setRnd(e.target.value)}><option value="none">No rounding</option><option value="0.05">Round up to 0.05</option><option value="0.10">Round up to 0.10</option><option value="0.50">Round up to 0.50</option><option value=".90">End in .90</option><option value=".99">End in .99</option></select>
           <div style={{ flex: 1 }} />{(valErr || !sel.length) && <span className="why">{valErr || 'No price would change'}</span>}<button className="btn primary" disabled={!!valErr || !sel.length} onClick={confirmApply}>APPLY TO {sel.length}</button>
         </div>
         {valErr && <div className="field-err" style={{ marginBottom: 8 }}>{valErr}</div>}
@@ -232,7 +232,7 @@ export function BulkPricing({ db, setDb, user }) {
         {below.length > 0 && <div className="rv-warn">{below.length} ticked item{below.length === 1 ? '' : 's'} would sell below cost.</div>}
         {last && <div className="row small" style={{ marginBottom: 8 }}><span className="muted">Last bulk change: {last.list.length} price{last.list.length === 1 ? '' : 's'}, {fmtDT(last.at)}</span><button className="btn sm ghost" onClick={undo}>Undo it</button></div>}
         <div className="tbl-wrap" style={{ maxHeight: 420 }}><table className="tbl"><thead><tr><th style={{ width: 30 }} /><th>Item</th><th className="num">Cost</th><th className="num">Now</th><th className="num">New</th><th className="num">New margin</th></tr></thead>
-          <tbody>{rows.slice(0, 300).map(({ i, old, now }) => <tr key={i.id}><td><input type="checkbox" checked={picked[i.id] !== false} onChange={(e) => setPicked({ ...picked, [i.id]: e.target.checked })} style={{ accentColor: 'var(--brand)' }} /></td><td>{i.name}</td><td className="num">{m(i.cost)}</td><td className="num">{m(old)}</td><td className="num"><b style={{ color: now > old ? 'var(--ok)' : 'var(--danger)' }}>{m(now)}</b></td><td className="num">{now ? Math.round((1 - i.cost / now) * 100) : 0}%</td></tr>)}
+          <tbody>{rows.slice(0, 300).map(({ i, old, now }) => <tr key={i.id}><td><input aria-label={'Include ' + i.name} type="checkbox" checked={picked[i.id] !== false} onChange={(e) => setPicked({ ...picked, [i.id]: e.target.checked })} style={{ accentColor: 'var(--brand)' }} /></td><td>{i.name}</td><td className="num">{m(i.cost)}</td><td className="num">{m(old)}</td><td className="num"><b style={{ color: now > old ? 'var(--ok)' : 'var(--danger)' }}>{m(now)}</b></td><td className="num">{now ? Math.round((1 - i.cost / now) * 100) : 0}%</td></tr>)}
             {!rows.length && <tr><td colSpan={6} className="muted">No price would change with these settings</td></tr>}</tbody></table></div>
       </div>
     </>
@@ -281,7 +281,7 @@ export function CreditAccounts({ db, setDb, user }) {
           {cust.phone && <a className="btn" href={'https://wa.me/' + cust.phone.replace(/\D/g, '').replace(/^0/, '60') + '?text=' + encodeURIComponent(statement(cust))} target="_blank" rel="noopener"><Send size={16} />WhatsApp</a>}</div>
         <div className="row" style={{ flexWrap: 'wrap', marginBottom: 14 }}>
           <input className="input" style={{ width: 130 }} type="number" step="0.01" aria-label="Amount" value={pay} onChange={(e) => setPay(e.target.value)} />
-          <select className="input" style={{ width: 'auto' }} value={method} onChange={(e) => setMethod(e.target.value)}>{s.paymentTypes.map((t) => <option key={t}>{t}</option>)}</select>
+          <select aria-label="Payment method" className="input" style={{ width: 'auto' }} value={method} onChange={(e) => setMethod(e.target.value)}>{s.paymentTypes.map((t) => <option key={t}>{t}</option>)}</select>
           <button className="btn primary" disabled={!(Number(pay) > 0) || Number(pay) > 10000} onClick={async () => {
             const v = r2(Number(pay)), bal = balanceOf(db, cust.id)
             if (!(await askConfirm(<><b>Record {m(v)} paid by {cust.name}?</b><p>By {method}. {bal - v < 0 ? `Prepaid after this: ${m(v - bal)}.` : `Still owed after this: ${m(bal - v)}.`}</p></>, { ok: 'YES, PAID' }))) return
@@ -331,7 +331,7 @@ export function Expiry({ db, setDb, user, cloud }) {
     <>
       <Toolbar>
         <span className="muted small">Show items expiring within</span>
-        <select className="input" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>{d} days</option>)}</select>
+        <select aria-label="Expiring within" className="input" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>{d} days</option>)}</select>
         <button className="btn" disabled={aiBusy || !rows.length || !aiReady(cloud)} onClick={async () => { setAiBusy(true); try { setAiPct(await suggestClearance(db, cloud, rows.filter((r) => r.d >= 0).map((r) => ({ ...r, price: priceOf(r.it, r.st.id) || 0 })))) } catch (e) { toast(e.message) } finally { setAiBusy(false) } }}><Sparkles size={16} />{aiBusy ? 'Thinking…' : 'SUGGEST CLEARANCE (AI)'}</button>
         <div style={{ flex: 1 }} /><span className="muted small">Turn on "Track expiry dates" on an item; staff then enter the expiry date when receiving it.</span>
       </Toolbar>
@@ -363,9 +363,9 @@ export function AuditLog({ db }) {
   return (
     <>
       <Toolbar>
-        <select className="input" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[1, 7, 30, 90].map((d) => <option key={d} value={d}>Last {d} day{d > 1 ? 's' : ''}</option>)}</select>
-        <select className="input" value={type} onChange={(e) => setType(e.target.value)}><option value="all">All events</option>{Object.entries(AUDIT).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        <select className="input" value={emp} onChange={(e) => setEmp(e.target.value)}><option value="all">All employees</option>{db.employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
+        <select aria-label="Period" className="input" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[1, 7, 30, 90].map((d) => <option key={d} value={d}>Last {d} day{d > 1 ? 's' : ''}</option>)}</select>
+        <select aria-label="Event type" className="input" value={type} onChange={(e) => setType(e.target.value)}><option value="all">All events</option>{Object.entries(AUDIT).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <select aria-label="Employee" className="input" value={emp} onChange={(e) => setEmp(e.target.value)}><option value="all">All employees</option>{db.employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
         <div style={{ flex: 1 }} />
         <button className="btn" onClick={() => downloadFile('void-log.csv', toCsv([['Time', 'Shop', 'Employee', 'Event', 'Detail', 'Amount'], ...list.map((e) => [fmtDT(e.at), storeName(db, e.storeId), name(e.employeeId), AUDIT[e.type] || e.type, e.detail, e.amount])]))}><Download size={16} />Export</button>
       </Toolbar>

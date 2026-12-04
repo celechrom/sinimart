@@ -109,7 +109,7 @@ export function SlowMovers({ db, user }) {
     <>
       <div className="toolbar">
         <div className="seg">{[['30', 'No sale 30+ days'], ['60', '60+ days'], ['90', '90+ days'], ['cover', 'Over 90 days of stock'], ['all', 'All items']].map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>)}</div>
-        <select className="input" value={sort} onChange={(e) => setSort(e.target.value)}><option value="value">Most money tied up</option><option value="idle">Longest without a sale</option><option value="left">Most days of stock</option></select>
+        <select aria-label="Sort by" className="input" value={sort} onChange={(e) => setSort(e.target.value)}><option value="value">Most money tied up</option><option value="idle">Longest without a sale</option><option value="left">Most days of stock</option></select>
         <div style={{ flex: 1 }} />
         <button className="btn" onClick={() => downloadFile(`slow-moving-${storeName(db, storeId)}.csv`, toCsv([['Item', 'In stock', ...(showCost ? ['Stock value at cost'] : []), 'Sold 30 days', 'Sold 90 days', 'Last sold', 'Days of stock left'], ...rows.map((x) => [x.i.name, x.stock, ...(showCost ? [x.value] : []), x.s30, x.s90, x.last ? isoDay(x.last) : `over ${history} days`, x.left ?? 'not selling'])]))}><Download size={16} />Export</button>
       </div>
@@ -159,7 +159,7 @@ export function AccountingExport({ db, cloud }) {
   return (
     <div style={{ maxWidth: 860 }}>
       <div className="toolbar">
-        <input className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        <input aria-label="Month" className="input" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         <span className="muted">{storeName(db, storeId)}</span>
         {fromCloud && <span className="small muted"><CloudDownload size={14} /> sales from the cloud</span>}
       </div>

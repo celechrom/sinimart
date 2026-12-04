@@ -78,7 +78,8 @@ language sql stable security definer set search_path = public as $$
   where m.user_id = auth.uid() order by m.created_at limit 1
 $$;
 
--- Create the organisation (first device / owner only, once per account).
+-- Create the organisation (first device / owner only). One cloud = one business: after it exists,
+-- another sign-in account can't start a second one — it joins only when the owner adds it.
 create or replace function public.create_org(p_name text) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare oid uuid;
@@ -86,6 +87,9 @@ begin
   if auth.uid() is null then raise exception 'Not signed in'; end if;
   select org_id into oid from public.members where user_id = auth.uid() limit 1;
   if oid is not null then return oid; end if;
+  if exists (select 1 from public.orgs) then
+    raise exception 'This cloud already belongs to a business. Sign in with the owner account, or ask the owner to add this one.';
+  end if;
   insert into public.orgs(name) values (coalesce(nullif(p_name, ''), 'Sini Mart')) returning id into oid;
   insert into public.members(org_id, user_id, role) values (oid, auth.uid(), 'owner');
   return oid;
@@ -212,16 +216,30 @@ revoke all on public.ai_private from anon, authenticated;
 insert into public.ai_private (k, v) values ('cron_token', md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text))
   on conflict (k) do nothing;
 
+-- The business this cloud belongs to: the one holding the shop data, recorded once. Only it may use
+-- the AI (the AI is paid for by the owner), whatever other accounts exist.
+insert into public.ai_private (k, v)
+  select 'home_org', o.id::text from public.orgs o left join public.docs d on d.org_id = o.id
+  group by o.id, o.created_at order by count(d.id) desc, o.created_at limit 1
+  on conflict (k) do nothing;
+create or replace function public.home_org() returns uuid
+language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select v::uuid from public.ai_private where k = 'home_org'),
+    (select id from public.orgs order by created_at, id limit 1))
+$$;
+revoke all on function public.home_org() from public, anon, authenticated;
+
 create or replace function public.ai_allowed(p_org uuid, p_token text) returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce(p_token = (select v from public.ai_private where k = 'cron_token'), false)
-      or (p_org is not null and public.is_member(p_org))
+      or (p_org is not null and p_org = public.home_org() and public.is_member(p_org))
 $$;
 
--- all organisations, for the scheduled morning report
+-- the business the scheduled reports are written for
 create or replace function public.ai_orgs(p_token text) returns setof uuid
 language sql stable security definer set search_path = public as $$
-  select id from public.orgs where public.ai_allowed(null, p_token)
+  select id from public.orgs where public.ai_allowed(null, p_token) and id = public.home_org()
 $$;
 
 -- Everything the AI needs to write a report for a period (p_from..p_to, epoch ms).
