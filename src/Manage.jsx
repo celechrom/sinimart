@@ -311,16 +311,18 @@ export function Items({ db, setDb, user, cloud }) {
 
 // ---------- Item editor: per-shop stock & price, variants, photo ----------
 const comb = (opts) => opts.filter((o) => o.name.trim() && o.values.length).reduce((acc, o) => acc.flatMap((a) => o.values.map((v) => [...a, v])), [[]]).filter((x) => x.length)
+// money shown with two decimals when the editor opens (21.9 → 21.90); empty stays empty
+const m2 = (v) => (v === '' || v == null || !isFinite(Number(v)) ? (v ?? '') : Number(v).toFixed(2))
 export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost = true, allowVariants = true, stockNote = '' }) {
   const [newCat, setNewCat] = useState(null) // a name being typed for a new category, or null
   const [id] = useState(() => item.id || uid('i_'))
-  const [f, setF] = useState(() => ({ ...item, id, stockBy: { ...(item.stockBy || {}) }, priceBy: { ...(item.priceBy || {}) }, lowBy: { ...(item.lowBy || {}) }, levelPrices: { ...(item.levelPrices || {}) }, units: (item.units || []).map((u) => ({ ...u })), unitName: item.unitName || 'PCS', barcodesText: (item.barcodes || []).join(', '), bundle: (item.bundle || []).map((c) => ({ ...c })) }))
+  const [f, setF] = useState(() => ({ ...item, price: m2(item.price), cost: m2(item.cost), id, stockBy: { ...(item.stockBy || {}) }, priceBy: Object.fromEntries(Object.entries(item.priceBy || {}).map(([k, v]) => [k, m2(v)])), lowBy: { ...(item.lowBy || {}) }, levelPrices: { ...(item.levelPrices || {}) }, units: (item.units || []).map((u) => ({ ...u })), unitName: item.unitName || 'PCS', barcodesText: (item.barcodes || []).join(', '), bundle: (item.bundle || []).map((c) => ({ ...c })) }))
   const [bq, setBq] = useState('')
   const levels = levelsOf(db)
   const bundleOn = f.bundle?.length > 0 || f.isBundle
   const [vOn, setVOn] = useState(!!item.hasVariants)
   const [opts, setOpts] = useState(() => item.options?.length ? item.options : [{ name: 'SIZE', values: [] }])
-  const [vars, setVars] = useState(() => db.items.filter((x) => x.parentId === item.id).map((v) => ({ ...v, stockBy: { ...(v.stockBy || {}) }, price: v.price ?? '' })))
+  const [vars, setVars] = useState(() => db.items.filter((x) => x.parentId === item.id).map((v) => ({ ...v, stockBy: { ...(v.stockBy || {}) }, price: m2(v.price ?? '') })))
   const photoRef = useRef()
   const img = useImage(f.image)
   const set = (k) => (e) => setF({ ...f, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e })
@@ -373,8 +375,8 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
       {item.id && onDelete && <button className="btn danger" onClick={onDelete}><Trash2 size={16} />Delete</button>}
       <div style={{ flex: 1 }} />{itemWhy && <span className="why">{itemWhy}</span>}<button className="btn" onClick={onClose}>Cancel</button>
       <button className="btn primary" disabled={!valid} onClick={async () => { const pw = packWarn.filter(Boolean); if (pw.length && !(await askConfirm(<><b>Check the pack price{pw.length === 1 ? '' : 's'}</b>{pw.map((w) => <p key={w}>{w}.</p>)}<p>Save anyway?</p></>, { ok: 'SAVE ANYWAY' }))) return; const { barcodesText, isBundle: _b, ...rest } = f; const bundle = bundleOn ? f.bundle.filter((c) => c.itemId && Number(c.qty) > 0).map((c) => ({ itemId: c.itemId, qty: Number(c.qty) })) : []; onSave({ ...rest, name: nameCase(db, f.name.trim()), options: vOn ? opts : [], barcodes: parseCodes(barcodesText).filter((c) => c !== f.barcode), bundle, ...(bundle.length ? { trackStock: false, cost: bundleCost(db, { bundle }) } : {}) }, vOn ? vars.map((v) => ({ ...v, variantName: nameCase(db, v.variantName) })) : null) }}>SAVE</button></>}>
-      <div className="row" style={{ alignItems: 'flex-start', gap: 18 }}>
-        <div style={{ flex: 1 }}>
+      <div className="row ie-head" style={{ alignItems: 'flex-start', gap: 18 }}>
+        <div className="ie-fields" style={{ flex: 1 }}>
           <div className="grid2">
             <Field label="Name"><input autoFocus className="input caps" maxLength={ITEM_NAME_MAX} value={f.name} onChange={(e) => setF({ ...f, name: nameCase(db, e.target.value) })} /></Field>
             <Field label="Category"><select className="input" value={f.categoryId || ''} onChange={(e) => { if (e.target.value === '__new') setNewCat(''); else set('categoryId')(e) }}><option value="">No category</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}{setDb && <option value="__new">+ New category…</option>}</select></Field>
@@ -389,7 +391,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
           </div>
           <Field label="Description (optional)"><input className="input" value={f.description || ''} onChange={set('description')} /></Field>
         </div>
-        <div style={{ width: 120, textAlign: 'center' }}>
+        <div className="ie-photo" style={{ width: 120, textAlign: 'center' }}>
           <div style={{ width: 120, height: 120, borderRadius: 10, border: '1px dashed var(--line)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-2)', cursor: 'pointer' }} onClick={() => photoRef.current.click()}>
             {img ? <img src={img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <div className="muted small"><ImagePlus size={28} /><br />Add photo</div>}
           </div>

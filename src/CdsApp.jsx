@@ -22,7 +22,8 @@ const fmt = (n, cur = 'RM') => `${cur} ${Number(n || 0).toFixed(2)}`
 export default function CdsApp() {
   const [msg, setMsg] = useState({ type: 'idle' })
   const [now, setNow] = useState(new Date())
-  useEffect(() => cdsListen((m) => setMsg(m)), [])
+  // keep "Terima kasih" + change up when the till clears the ticket for the next sale; a new item replaces it
+  useEffect(() => cdsListen((m) => setMsg((cur) => (cur.type === 'done' && m.type === 'ticket' && !(m.lines || []).length ? cur : m))), [])
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t) }, [])
   // after a sale, go back to the welcome screen
   useEffect(() => { if (msg.type !== 'done') return; const t = setTimeout(() => setMsg((m) => (m.type === 'done' ? { type: 'idle', store: m.store } : m)), 12000); return () => clearTimeout(t) }, [msg])

@@ -40,7 +40,7 @@ const SECTIONS = [
 ]
 export const BO_SECTION_KEYS = SECTIONS.flatMap(([, l]) => l.map((x) => x[0]))
 
-export default function BackOffice({ db, setDb, user, section, setSection, topRight, cloud }) {
+export default function BackOffice({ db, setDb, user, section, setSection, topRight, subBar, cloud }) {
   const [nav, setNav] = useState(false)
   const allowed = SECTIONS.map(([g, l]) => [g, l.filter((x) => can(db, user, x[3]))]).filter(([, l]) => l.length)
   const flat = allowed.flatMap(([, l]) => l)
@@ -55,11 +55,12 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
   const sec = cur?.[0]
   return (
     <>
-      <div className="topbar">
+      <div className="topbar bo-top">
         <button className="iconbtn show-sm" onClick={() => setNav(!nav)} aria-label="Menu"><Menu size={24} /></button>
         <div className="title">{cur?.[1] || 'Back Office'}</div>
         {topRight}
       </div>
+      {subBar}
       <div className="bo">
         <nav className={'bo-nav' + (nav ? ' open' : '')}>
           {allowed.map(([g, list]) => (
@@ -229,19 +230,19 @@ function Dashboard({ db, user }) {
           {KP.map(([key, l, v, pv]) => <div key={key} className={'kpi' + (metric === key ? ' on' : '')} onClick={() => setMetric(key)}><div className="l">{l}</div><div className="v">{m(v)}</div><div className="small muted">{m(pv)} prev. <Delta now={v} prev={pv} /></div></div>)}
         </div>
         <div className="card-pad" style={{ borderTop: '1px solid var(--line)' }}>
-          <div className="row" style={{ marginBottom: 8 }}>
-            <h4 style={{ margin: 0, flex: 1 }}>{KP.find((x) => x[0] === metric)[1]} {oneDay ? 'by hour' : 'by day'}</h4>
+          <div className="row" style={{ marginBottom: 8, flexWrap: 'wrap', rowGap: 2 }}>
+            <h4 style={{ margin: 0, flex: '1 1 180px' }}>{KP.find((x) => x[0] === metric)[1]} {oneDay ? 'by hour' : 'by day'}</h4>
             <span className="muted small">{sales.length} receipt{sales.length === 1 ? '' : 's'} · avg sale {m(k.avg)}{Math.abs(k.rounding) > 0.004 ? ` · cash rounding ${signed(m, k.rounding)}` : ''}</span>
           </div>
           <BarChart data={buckets} fmt={m} />
         </div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 18 }}>
-        <div className="card">
+        <div className="card top-items-card">
           <div className="card-pad row" style={{ paddingBottom: 0 }}><h4 style={{ flex: 1, margin: 0 }}>Top items</h4><button className="btn sm ghost" onClick={exportItems}><Download size={14} />CSV</button></div>
           <div className="tbl-wrap" style={{ maxHeight: 360 }} tabIndex={0} role="region" aria-label="Top items">
             <table className="tbl"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Net sales</th><th className="num">Profit</th></tr></thead>
-              <tbody>{topItems.slice(0, 15).map((i) => <tr key={i.name}><td>{i.name}</td><td className="num">{r2(i.qty)}</td><td className="num">{m(i.net)}</td><td className="num">{m(i.profit)}</td></tr>)}
+              <tbody>{topItems.slice(0, 15).map((i) => <tr key={i.name}><td className="wrap-words">{i.name}</td><td className="num">{r2(i.qty)}</td><td className="num">{m(i.net)}</td><td className="num">{m(i.profit)}</td></tr>)}
                 {!topItems.length && <tr><td colSpan={4} className="muted">No sales in this period</td></tr>}</tbody></table>
           </div>
         </div>

@@ -80,7 +80,9 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const catMap = Object.fromEntries(db.categories.map((c) => [c.id, c]))
   const audit = (type, detail, amount = 0) => setDb((d) => { logAudit(d, { type, storeId, employeeId: user.id, detail, amount: r2(amount), ticket: ticket.name || null }); return d })
   // customer-facing display follows the ticket
-  useEffect(() => { cdsSend({ type: 'ticket', store: db.stores.find((x) => x.id === storeId)?.name, lines: calc.lines.map((l) => ({ name: l.name, qty: l.qty, gross: l.gross, promo: l.promo?.name, promoDiscount: l.promoDiscount })), subtotal: calc.subtotal, discount: calc.discountTotal, total: calc.total, customer: customer?.name, currency: s.currency }) }, [calc, customer, storeId]) // eslint-disable-line
+  // not while paying: Payment drives the display then (amount, QR, thank-you + change), and a sale being saved
+  // or a cloud sync must not put the paid items back on screen
+  useEffect(() => { if (paying) return; cdsSend({ type: 'ticket', store: db.stores.find((x) => x.id === storeId)?.name, lines: calc.lines.map((l) => ({ name: l.name, qty: l.qty, gross: l.gross, promo: l.promo?.name, promoDiscount: l.promoDiscount })), subtotal: calc.subtotal, discount: calc.discountTotal, total: calc.total, customer: customer?.name, currency: s.currency }) }, [calc, customer, storeId, paying]) // eslint-disable-line
   // items as this shop sees them (shop price + shop stock)
   const shopItems = useMemo(() => viewItems(db, storeId), [db, storeId])
   const discounts = db.discounts.filter((d) => !d.restricted || can(db, user, 'pos.restrictedDiscounts'))
@@ -957,7 +959,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
       {canVoid && <button className="btn danger" disabled={!sel.length} onClick={del}><Trash2 size={16} />Delete</button>}
       <button className="btn ghost" onClick={() => setSel(null)}>Cancel</button></>}>
       <div className="row" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
-        <input autoFocus className="input grow" aria-label="Search tickets" placeholder="Search name, comment, customer, staff" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input autoFocus className="input" style={{ flex: '1 1 240px', minWidth: 0 }} aria-label="Search tickets" placeholder="Search name, comment, customer, staff" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input" aria-label="Sort tickets" style={{ width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value)}><option value="time">Latest change</option><option value="name">Name</option><option value="amount">Amount</option><option value="employee">Staff</option></select>
         {!sel && tickets.length > 0 && <button className="btn" onClick={() => setSel([])}>Select</button>}
       </div>

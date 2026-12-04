@@ -39,13 +39,13 @@ export function PriceCheck({ db, storeId, user }) {
       {hit?.notFound && <div className="card card-pad"><div className="empty"><Package size={36} />No item with code <b>{hit.notFound}</b></div></div>}
       {it && (
         <div className="card card-pad">
-          <div className="row" style={{ alignItems: 'flex-start', gap: 14 }}>
+          <div className="row pc-head" style={{ alignItems: 'flex-start', gap: 14 }}>
             <ItemThumb db={db} item={it} size={72} />
             <div className="grow">
               <div style={{ fontSize: 20, fontWeight: 700 }}>{it.name}</div>
               <div className="small muted">{db.categories.find((c) => c.id === (full?.parentId ? db.items.find((x) => x.id === full.parentId)?.categoryId : it.categoryId))?.name || ''}{it.sku ? ' · ' + it.sku : ''}{codesOf(it).length ? ' · ' + codesOf(it).join(', ') : ''}</div>
             </div>
-            <div style={{ textAlign: 'right' }}>
+            <div className="pc-price" style={{ textAlign: 'right' }}>
               <div className="pay-amount tnum" style={{ fontSize: 34 }}>{hit.unit ? m(Number(hit.unit.price)) : it.price == null ? 'Variable' : m(it.price)}{it.soldBy === 'weight' && !hit.unit ? <span className="small">/kg</span> : null}</div>
               {hit.unit && <div className="muted">{hit.unit.name} of {hit.unit.qty}</div>}
               {hit.weight ? <div className="muted">{hit.weight} kg = <b>{m(hit.weight * it.price)}</b></div> : null}

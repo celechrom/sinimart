@@ -71,11 +71,12 @@ export default function BoApp() {
         <BackOffice key={user.id} db={db} setDb={setDb} user={user} section={section} setSection={setSection} cloud={cloud}
           topRight={<>
             <SyncDot cloud={cloud} />
-            <StoreSwitch db={limited ? { ...db, stores: mine } : db} value={sid} onChange={setStoreId} allowAll={!limited} />
+            <span className="bo-shop-top"><StoreSwitch db={limited ? { ...db, stores: mine } : db} value={sid} onChange={setStoreId} allowAll={!limited} /></span>
             <span className="hide-sm small user-name" title={user.name}>{user.name}{roleOf(db, user).name !== user.name ? ' · ' + roleOf(db, user).name : ''}</span>
             <a className="applink" href="./pos.html" target="_blank" rel="noopener"><ExternalLink size={14} /><span className="hide-sm">Open </span>POS</a>
             <button className="iconbtn" title="Lock" onClick={() => { setLockedRaw(false); setUser(null) }}><Lock size={20} /></button>
-          </>} />
+          </>}
+          subBar={<div className="bo-shopbar"><span className="small muted">Shop</span><StoreSwitch db={limited ? { ...db, stores: mine } : db} value={sid} onChange={setStoreId} allowAll={!limited} /></div>} />
         <ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost /><UpdateBanner />
         {lockWarn > 0 && !locked && <div className="lock-warn" role="status">Locking in {lockWarn} s — tap anywhere to stay signed in</div>}
         {locked && <div className="lock-overlay"><Login db={db} appName="Back Office" allow={(u) => canBackOffice(db, u)} denyMsg="Your role can't use the Back Office"

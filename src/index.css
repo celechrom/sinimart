@@ -218,7 +218,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 @keyframes shake { 25% { transform: translateX(-8px) } 75% { transform: translateX(8px) } }
 
 .toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); background: #323232; color: #fff; padding: 10px 18px; border-radius: 8px; z-index: 100; font-size: 14px; animation: pop .15s; box-shadow: 0 6px 20px rgba(0,0,0,.25); pointer-events: none; max-width: min(420px, calc(100vw - 32px)); text-align: center; opacity: .96; }
-@media (max-width: 700px) { .toast { bottom: calc(14px + env(safe-area-inset-bottom)); top: auto; font-size: 13px; } }
+@media (max-width: 700px) { .toast { top: calc(62px + env(safe-area-inset-top)); bottom: auto; font-size: 13px; max-width: calc(100vw - 24px); } } /* under the top bar, not over the Ticket / CHARGE button */
 
 /* ---------- Receipt (screen + print) ---------- */
 .receipt-paper { width: 300px; margin: 0 auto; background: #fff; color: #000; padding: 18px 16px; font-family: 'Courier New', ui-monospace, monospace; font-size: 12px; box-shadow: var(--shadow); }
@@ -640,3 +640,41 @@ img, video, canvas { max-width: 100%; }
 
 /* Back Office allows zoom; 16px boxes stop iPhones zooming in by themselves when a box is tapped */
 @media (pointer: coarse) { html[data-app="bo"] input, html[data-app="bo"] select, html[data-app="bo"] textarea { font-size: 16px; } }
+
+/* Price check: on narrow screens the price goes under the name instead of over it */
+.pc-head > .grow { min-width: 0; overflow-wrap: break-word; }
+@media (max-width: 560px) { .pc-head { flex-wrap: wrap; } .pc-head > .pc-price { flex-basis: 100%; text-align: left !important; } .pc-head > .pc-price .pay-amount { margin-top: 0; } }
+
+/* Back Office on a phone: the shop picker moves to its own strip so the page name has room */
+.bo-shopbar { display: none; }
+@media (max-width: 640px) {
+  .bo-shop-top { display: none; }
+  .bo-shopbar { display: flex; align-items: center; gap: 8px; padding: 4px 12px; background: var(--brand-50, #fff4ec); border-bottom: 1px solid var(--line, #e5e5e5); flex: none; }
+  .bo-shopbar .store-switch { flex: 1; max-width: none; background: transparent; color: var(--text); border: 0; padding: 6px 0; font-size: 15px; min-height: 40px; }
+  .topbar .applink { min-height: 44px; padding: 6px 10px; }
+  .bo-top .title { white-space: normal; overflow-wrap: break-word; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.15; font-size: 16px; }
+}
+
+/* Edit item on a phone: photo above the name, so the name box gets the full width */
+@media (max-width: 640px) { .ie-head { flex-wrap: wrap; } .ie-head > .ie-photo { order: -1; } .ie-head > .ie-fields { flex: 1 1 100% !important; } }
+
+/* Sales summary: Top items gets two columns' width where there is room, and names wrap only between words */
+@media (min-width: 1100px) { .top-items-card { grid-column: span 2; } }
+.tbl td.wrap-words { overflow-wrap: break-word; word-break: normal; hyphens: manual; }
+
+/* A form that was just opened shows what is still needed in grey, not red; red once the user starts typing */
+.modal.untouched .why, .modal.untouched .field-err { color: var(--muted); font-weight: 500; }
+.modal.untouched .field.has-err .input { border-color: var(--line); }
+
+/* Sign-in: on short screens the card scrolls instead of losing its top */
+.login { align-items: flex-start; justify-content: flex-start; }
+.login > * { margin: auto; }
+
+/* Receipt preview fits a 360px handheld */
+.receipt-paper { max-width: 100%; }
+/* Tick-boxes big enough to tap (switches keep their own look) */
+:where(input[type=checkbox]) { width: 18px; height: 18px; accent-color: var(--brand); flex: none; vertical-align: middle; }
+@media (max-width: 640px) { :where(input[type=checkbox]) { width: 22px; height: 22px; } }
+
+/* Tick-box rows inside a form field read as normal text, not as grey field headings */
+.field label.check { font-size: 15px; color: var(--text); font-weight: 500; text-transform: none; letter-spacing: 0; min-height: 40px; }

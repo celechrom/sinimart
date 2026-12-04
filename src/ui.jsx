@@ -11,6 +11,7 @@ import { clip } from './valid'
 const modalStack = []
 export function Modal({ title, onClose, children, footer, wide, headExtra, onEnter }) {
   const me = useRef({})
+  const [touched, setTouched] = useState(false) // red "what's missing" notes only after the first edit
   const closeRef = useRef(onClose); closeRef.current = onClose
   useEffect(() => {
     const mine = me.current
@@ -27,7 +28,7 @@ export function Modal({ title, onClose, children, footer, wide, headExtra, onEnt
   }
   return (
     <div className="modal-wrap" onKeyDown={enter} onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={'modal' + (wide ? ' wide' : '')}>
+      <div className={'modal' + (wide ? ' wide' : '') + (touched ? '' : ' untouched')} onInput={touched ? undefined : () => setTouched(true)} onChange={touched ? undefined : () => setTouched(true)}>
         <div className="modal-head">
           <h3>{title}</h3>
           {headExtra}
