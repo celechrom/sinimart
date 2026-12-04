@@ -8,17 +8,55 @@ import { LangToggle } from './LangToggle'
 import { getItemLayout, setItemLayout } from './SalePages'
 import { isIOS } from './IosHint'
 
+// Plain-language result from the Android connection log (the log itself stays under "Details").
+const RANK = { paired: 0, 'classic+BLE': 1, classic: 2, unknown: 3, BLE: 4 }
+function tidyPrinters(list) {
+  const byName = new Map()
+  for (const x of list) {
+    const k = (x.name || x.address).trim().toLowerCase(), cur = byName.get(k)
+    if (!cur || (RANK[x.kind] ?? 3) < (RANK[cur.kind] ?? 3)) byName.set(k, x)
+  }
+  return [...byName.values()]
+}
+function plainResult(log, sent) {
+  const has = (t) => log.includes(t)
+  if (has('Update the Sini Mart Android app')) return { ok: false, text: 'Please update the Sini Mart app on this device first.' }
+  if (has('permission NOT granted') || has('permission refused')) return { ok: false, text: 'Sini Mart is not allowed to use Bluetooth. Open Settings → Apps → Sini Mart → Permissions, and allow "Nearby devices".' }
+  if (has('Bluetooth is switched off')) return { ok: false, text: 'Bluetooth is off. Turn it on and try again.' }
+  if (has('No Bluetooth on this device')) return { ok: false, text: 'This device has no Bluetooth.' }
+  if (has('printer answered')) return { ok: true, text: 'Connected. The printer is ready.' }
+  if (has('RESULT: connected')) return { ok: true, text: 'Connected to the printer.' }
+  if (sent || has('Sent ')) return { ok: true, text: 'Test label sent. If nothing came out, check the label roll is loaded and the cover is shut.' }
+  if (has('Pairing result: not paired') || has('Pairing failed') || has('refused to start pairing')) return { ok: false, text: 'The printer did not pair. Switch it off and on, try again, and accept the pairing message if one pops up.' }
+  return { ok: false, text: 'Can\'t reach the printer. Make sure it is switched on and close by, and close the Clabel app (Settings → Apps → Clabel trade → Force stop). Then try again.' }
+}
+
 function LabelPrinterSettings({ native }) {
   const [c, setC] = useState(labelCfg())
-  const [paired, setPaired] = useState(() => pairedPrinters())
+  const [paired, setPaired] = useState(() => tidyPrinters(pairedPrinters()))
   const [scanning, setScanning] = useState(false)
   const [log, setLog] = useState('')
+  const [result, setResult] = useState(null)
+  const [details, setDetails] = useState(false)
+  const [more, setMore] = useState(false)
   const [checking, setChecking] = useState(false)
-  const check = async () => { setChecking(true); setLog(''); const l = await probeLabelPrinter(c.address); setChecking(false); setLog(l) }
-  const findNearby = async () => { setScanning(true); const f = await scanBle(); setScanning(false); setPaired((cur) => { const m = new Map(cur.map((x) => [x.address, x])); f.forEach((x) => m.set(x.address, x)); return [...m.values()] }); toast(f.length ? f.length + ' nearby device(s) found — pick the one marked classic if there are two' : 'Nothing found. Switch the printer on and stay close.') }
   const set = (p) => { const n = { ...c, ...p }; setC(n); saveLabelCfg(n) }
+  const show = (l, sent) => { setLog(l); setDetails(false); setResult(plainResult(l, sent)) }
+  const check = async () => { setChecking(true); setResult(null); const l = await probeLabelPrinter(c.address); setChecking(false); show(l) }
+  const search = async () => {
+    setScanning(true); setResult(null)
+    const f = await scanBle(); setScanning(false)
+    const list = tidyPrinters([...pairedPrinters(), ...f])
+    setPaired(list)
+    if (!c.address && list.length === 1) set({ address: list[0].address, name: list[0].name || '' })
+    toast(list.length ? 'Pick your label printer from the list' : 'No printer found. Switch the printer on and keep it close.')
+  }
   const modes = [['browser', 'Print dialog'], ['receipt', 'Same printer as receipts'], ...(native ? [['app', 'Another Bluetooth printer']] : []), ['serial', 'Serial / Bluetooth (PC)'], ['usb', 'USB (PC)']]
-  const test = async () => { setLog(''); try { await testLabel(); toast('Test label sent'); if (c.mode === 'app') setLog(labelLog()) } catch (e) { toast('Label printer: ' + (e.message || e)); if (c.mode === 'app') setLog(labelLog()) } }
+  const test = async () => {
+    setResult(null)
+    try { await testLabel(); if (c.mode === 'app') show(labelLog(), true); else toast('Test label sent') }
+    catch (e) { if (c.mode === 'app') show(labelLog() || String(e.message || e)); else toast('Label printer: ' + (e.message || e)) }
+  }
   return (
     <>
       <h4 style={{ marginTop: 22 }}><Tag size={16} /> Label printer for price tags <span className="muted small">(this device)</span></h4>
@@ -27,36 +65,43 @@ function LabelPrinterSettings({ native }) {
         <div className="seg" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>{modes.map(([k, l]) => <button key={k} className={c.mode === k ? 'on' : ''} onClick={() => set({ mode: k })}>{l}</button>)}</div>
       </Field>
       {c.mode === 'app' && <>
-        <Field label="Paired Bluetooth printer">
+        <Field label="Label printer">
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <select aria-label="Paired Bluetooth printer" className="input" style={{ minWidth: 220 }} value={c.address} onChange={(e) => { const o = paired.find((x) => x.address === e.target.value); set({ address: e.target.value, name: o?.name || '' }) }}>
-              <option value="">— choose the label printer —</option>
-              {paired.map((x) => <option key={x.address} value={x.address}>{(x.name || x.address) + (x.kind && x.kind !== 'paired' ? ' · ' + x.kind : '') + ' · ' + x.address.slice(-5)}</option>)}
+            <select aria-label="Label printer" className="input" style={{ minWidth: 220 }} value={c.address} onChange={(e) => { const o = paired.find((x) => x.address === e.target.value); set({ address: e.target.value, name: o?.name || '' }); setResult(null) }}>
+              <option value="">— choose your label printer —</option>
+              {c.address && !paired.some((x) => x.address === c.address) && <option value={c.address}>{c.name || 'Saved printer'}</option>}
+              {paired.map((x) => <option key={x.address} value={x.address}>{x.name || 'Unnamed printer'}</option>)}
             </select>
-            <button className="btn" onClick={() => setPaired(pairedPrinters())}>Refresh list</button>
-            <button className="btn" disabled={scanning} onClick={findNearby}>{scanning ? 'Searching (10 s)…' : 'Find nearby printers'}</button>
+            <button className="btn" disabled={scanning} onClick={search}>{scanning ? 'Searching…' : 'Search for printers'}</button>
           </div>
-          <div className="small muted" style={{ marginTop: 6 }}>{paired.length ? 'Pick your label printer from the phone\'s paired devices.' : 'No paired devices found. Turn the printer on, pair it in the phone\'s Bluetooth settings (PIN is often 0000 or 1234), then press Refresh list. The Sini Mart app also needs the Bluetooth permission.'}</div>
+          <div className="small muted" style={{ marginTop: 6 }}>Switch the printer on, then press Search. Close the Clabel app first: the printer can only connect to one app at a time.</div>
         </Field>
       </>}
       {c.mode === 'usb' && <button className="btn" onClick={async () => { try { await connectLabelPrinter(); toast('USB label printer chosen') } catch (e) { toast(e.message || String(e)) } }}><Usb size={16} />Choose USB label printer</button>}
       {c.mode === 'serial' && <><button className="btn" onClick={async () => { try { await connectLabelPrinter(); toast('Label printer port chosen') } catch (e) { toast(e.message || String(e)) } }}><Cable size={16} />Choose printer port</button>
         <Field label="Baud rate"><select className="input" style={{ width: 160 }} value={c.baud || 9600} onChange={(e) => set({ baud: Number(e.target.value) })}>{[9600, 19200, 38400, 115200].map((b) => <option key={b}>{b}</option>)}</select></Field></>}
       {c.mode !== 'browser' && <>
-        <div className="grid2" style={{ marginTop: 12 }}>
-          <Field label="Printer language"><select className="input" value={c.lang} onChange={(e) => set({ lang: e.target.value })}><option value="tspl">TSPL — Xprinter, TSC, Gprinter, most label printers</option><option value="escpos">ESC/POS image — Phomemo, small thermal printers</option></select></Field>
-          <Field label="Print quality (dpi)"><select className="input" value={c.dpi} onChange={(e) => set({ dpi: Number(e.target.value) })}><option value={203}>203 dpi (standard)</option><option value={300}>300 dpi (sharper)</option><option value={600}>600 dpi (finest)</option></select></Field>
-          <Field label="Darkness"><select className="input" value={c.density} onChange={(e) => set({ density: Number(e.target.value) })}>{[4, 6, 8, 10, 12, 15].map((n) => <option key={n} value={n}>{n}{n === 8 ? ' (normal)' : ''}</option>)}</select></Field>
-        </div>
-        {c.lang === 'tspl' && <Field label="Gap between labels"><select className="input" style={{ width: 160 }} value={c.gap} onChange={(e) => set({ gap: Number(e.target.value) })}>{[2, 3, 4].map((n) => <option key={n} value={n}>{n} mm</option>)}</select></Field>}
-        {c.lang === 'escpos' && <SwitchRow label="Feed to the next label after printing" hint="Turn off if the printer skips a label each time" checked={c.formFeed} onChange={(v) => set({ formFeed: v })} />}
-        <div className="row" style={{ marginTop: 12, gap: 8, flexWrap: 'wrap' }}><button className="btn" disabled={c.mode === 'app' && !c.address} onClick={test}><Printer size={16} />Print a test label</button>
+        <div className="row" style={{ marginTop: 12, gap: 8, flexWrap: 'wrap' }}><button className="btn primary" disabled={c.mode === 'app' && !c.address} onClick={test}><Printer size={16} />Print a test label</button>
           {c.mode === 'app' && <button className="btn" disabled={!c.address || checking} onClick={check}>{checking ? 'Checking…' : 'Check connection'}</button>}</div>
-        {c.mode === 'app' && log && <div style={{ marginTop: 10 }}>
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}><b className="small">What happened</b><button className="btn sm" onClick={() => { try { navigator.clipboard.writeText(log); toast('Copied — paste it to Claude') } catch { toast('Select the text and copy it') } }}>Copy</button></div>
-          <pre className="small" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: 'var(--bg-2, #f4f4f5)', padding: 10, borderRadius: 8, maxHeight: 260, overflow: 'auto', userSelect: 'text' }}>{log}</pre>
+        {c.mode === 'app' && result && <div className="rv-warn" style={{ marginTop: 10, background: result.ok ? '#e8f6ee' : '#fdecea', color: result.ok ? '#1d6b3f' : '#9b2c2c' }}>
+          <span style={{ flex: 1 }}>{result.ok ? '✓ ' : ''}{result.text}</span>
+          {log && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setDetails(!details)}>{details ? 'Hide details' : 'Details'}</button>}
         </div>}
-        <div className="small muted" style={{ marginTop: 6 }}>Pick the dpi your printer is built for (printed on its label or spec sheet — often 203, many are 300). If a label comes out too small, raise it; too big or cut off, lower it. Not sure of the language? Try TSPL first; if the test label comes out blank or as junk characters, switch to ESC/POS. Set the label size on the Price tags page to match the roll.</div>
+        {c.mode === 'app' && result && details && log && <div style={{ marginTop: 6 }}>
+          <div className="small muted" style={{ marginBottom: 4 }}>For support only. <button className="btn sm" onClick={() => { try { navigator.clipboard.writeText(log); toast('Copied') } catch { toast('Select the text and copy it') } }}>Copy</button></div>
+          <pre className="small" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: 'var(--bg-2, #f4f4f5)', padding: 10, borderRadius: 8, maxHeight: 220, overflow: 'auto', userSelect: 'text' }}>{log}</pre>
+        </div>}
+        <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => setMore(!more)}>{more ? 'Hide printer settings' : 'More printer settings'}</button>
+        {more && <>
+          <div className="grid2" style={{ marginTop: 8 }}>
+            <Field label="Printer language"><select className="input" value={c.lang} onChange={(e) => set({ lang: e.target.value })}><option value="tspl">TSPL — Xprinter, TSC, Gprinter, most label printers</option><option value="escpos">ESC/POS image — Phomemo, small thermal printers</option></select></Field>
+            <Field label="Print quality (dpi)"><select className="input" value={c.dpi} onChange={(e) => set({ dpi: Number(e.target.value) })}><option value={203}>203 dpi (standard)</option><option value={300}>300 dpi (sharper)</option><option value={600}>600 dpi (finest)</option></select></Field>
+            <Field label="Darkness"><select className="input" value={c.density} onChange={(e) => set({ density: Number(e.target.value) })}>{[4, 6, 8, 10, 12, 15].map((n) => <option key={n} value={n}>{n}{n === 8 ? ' (normal)' : ''}</option>)}</select></Field>
+          </div>
+          {c.lang === 'tspl' && <Field label="Gap between labels"><select className="input" style={{ width: 160 }} value={c.gap} onChange={(e) => set({ gap: Number(e.target.value) })}>{[2, 3, 4].map((n) => <option key={n} value={n}>{n} mm</option>)}</select></Field>}
+          {c.lang === 'escpos' && <SwitchRow label="Feed to the next label after printing" hint="Turn off if the printer skips a label each time" checked={c.formFeed} onChange={(v) => set({ formFeed: v })} />}
+          <div className="small muted" style={{ marginTop: 6 }}>Most label printers work with the first options. Label too small? Raise the print quality. Cut off? Lower it. Blank or strange characters? Switch the language. Set the label size on the Price tags page to match the roll.</div>
+        </>}
       </>}
     </>
   )
