@@ -237,7 +237,7 @@ export function buildReceipt({ no, date, lines, calc, discountIds, customerId, e
   const costTotal = r2(lines.reduce((s, l) => s + (l.cost || 0) * l.qty, 0))
   return {
     id: uid('r_'), no: String(no).padStart(5, '0'), date, type, refundOf,
-    lines: lines.map((l) => ({ itemId: l.itemId, name: l.name, price: l.price, qty: l.qty, cost: l.cost || 0, gross: l.gross, net: l.net, discountTotal: l.discountTotal || 0, ...(l.comment ? { comment: l.comment } : {}), ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}), ...(l.promo ? { promo: l.promo.name } : {}), ...(l.returnOf ? { returnOf: l.returnOf } : {}), ...(l.levelName ? { level: l.levelName } : {}), ...(l.addedBy ? { addedBy: l.addedBy, addedAt: l.addedAt } : {}) })),
+    lines: lines.map((l) => ({ itemId: l.itemId, name: l.name, price: l.price, qty: l.qty, cost: l.cost || 0, gross: l.gross, net: l.net, discountTotal: l.discountTotal || 0, ...(l.comment ? { comment: l.comment } : {}), ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}), ...(l.promo ? { promo: l.promo.name } : {}), ...(l.returnOf ? { returnOf: l.returnOf } : {}), ...(l.levelName ? { level: l.levelName } : {}), ...(l.addedBy ? { addedBy: l.addedBy, addedAt: l.addedAt } : {}), ...(l.key ? { key: l.key } : {}) })),
     subtotal: calc.subtotal, discountTotal: calc.discountTotal, promos: calc.promos || [], taxIncluded: calc.taxIncluded, taxAdded: calc.taxAdded, taxBreak: calc.taxBreak,
     total: r2(calc.total + (rounding || 0)), rounding: rounding || 0, costTotal,
     discountIds: discountIds || [], customerId, employeeId, payments, change: change || 0,

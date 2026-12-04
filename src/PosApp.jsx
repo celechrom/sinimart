@@ -161,7 +161,7 @@ export default function PosApp() {
     let t = loadDraft(storeId) || emptyTicket()
     if (!t.lines.length && !t.log?.length) t = withLog(t, user, { type: 'create' })
     t.lines = [...t.lines.filter((x) => !(x.returnOf && x.returnOf.receiptId === rec.id)), ...lines.map((l) => ({ ...l, addedBy: user.id, addedAt: Date.now() }))]
-    t = withLogs(t, user, lines.map((l) => ({ type: 'return', name: l.name, qty: l.qty, fromNo: rec.no })))
+    t = withLogs(t, user, lines.map((l) => ({ type: 'return', key: l.key, name: l.name, qty: l.qty, fromNo: rec.no })))
     if (!t.customerId && rec.customerId) t.customerId = rec.customerId
     saveDraft(storeId, t)
     setView('pos')

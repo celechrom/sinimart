@@ -678,3 +678,10 @@ img, video, canvas { max-width: 100%; }
 
 /* Tick-box rows inside a form field read as normal text, not as grey field headings */
 .field label.check { font-size: 15px; color: var(--text); font-weight: 500; text-transform: none; letter-spacing: 0; min-height: 40px; }
+
+/* Ticket history, each item: who added it and when, then any later changes */
+.ih-list { display: flex; flex-direction: column; gap: 8px; }
+.ih-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.ih-item.gone { background: var(--surface-2); }
+.ih-item .ih-step { padding-left: 12px; border-left: 2px solid var(--line); margin-top: 3px; }
+.tline .added-by { color: var(--muted); font-size: 12px; margin-top: 2px; }

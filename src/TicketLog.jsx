@@ -34,8 +34,77 @@ export function describeEvent(e, m) {
   }
 }
 
-export function TicketHistory({ db, log, receipt }) {
+// "today 21:44", "yesterday 21:44", "03 Dec 21:44" (year added when it is not this year)
+export function when(at) {
+  if (!at) return ''
+  const d = new Date(at), now = new Date()
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((day(now) - day(d)) / 86400000)
+  if (diff === 0) return 'today ' + fmtTime(at)
+  if (diff === 1) return 'yesterday ' + fmtTime(at)
+  const ds = fmtDate(at)
+  return (d.getFullYear() === now.getFullYear() ? ds.replace(/ \d{4}$/, '') : ds) + ' ' + fmtTime(at)
+}
+const staffName = (db, id) => db.employees.find((x) => x.id === id)?.name || (id ? 'Former staff' : '—')
+// who put this line on the ticket and when (for the small grey note under a ticket line)
+export const addedNote = (db, l) => (l.addedBy ? `${staffName(db, l.addedBy).split(' ')[0]} · ${when(l.addedAt)}` : '')
+
+const ITEM_EVENTS = new Set(['add', 'return', 'qty', 'price', 'line_discount', 'comment', 'remove'])
+// one group per item on the ticket (in ticket order), then items that were taken off
+export function itemGroups(list, lines) {
+  const groups = [], byKey = new Map()
+  for (const l of lines || []) { const g = { key: l.key, name: l.name, qty: l.qty, current: true, addedBy: l.addedBy, addedAt: l.addedAt, events: [] }; groups.push(g); if (l.key) byKey.set(l.key, g) }
+  for (const e of list || []) {
+    if (!ITEM_EVENTS.has(e.type)) continue
+    let g = e.key ? byKey.get(e.key) : null
+    if (!g) g = groups.find((x) => x.name === e.name && !x.gone && (!e.key || !x.key)) // older history without links: match by name
+    if (!g) { g = { key: e.key || 'n:' + e.name + groups.length, name: e.name, qty: 0, current: false, events: [] }; groups.push(g); if (e.key) byKey.set(e.key, g) }
+    g.events.push(e)
+    if (e.type === 'remove' && !g.current) g.gone = true
+  }
+  return groups.filter((g) => g.current || g.events.length).sort((a, b) => (a.current === b.current ? 0 : a.current ? -1 : 1))
+}
+function itemStep(e, m) {
+  switch (e.type) {
+    case 'add': return `Added ${Math.abs(e.qty)} more`
+    case 'return': return `Took back ${Math.abs(e.qty)} more`
+    case 'qty': return `Quantity ${Math.abs(e.from)} → ${Math.abs(e.to)}`
+    case 'price': return `Price ${m(e.from)} → ${m(e.to)}`
+    case 'line_discount': return `${e.on ? 'Gave' : 'Removed'} discount ${e.discount}`
+    case 'comment': return `Note: ${e.text || '(removed)'}`
+    case 'remove': return 'Removed from the ticket'
+    default: return e.type
+  }
+}
+function ItemHistory({ db, list, lines }) {
   const m = (n) => money(n, db.settings)
+  const name = (id) => staffName(db, id)
+  const groups = itemGroups(list, lines)
+  if (!groups.length) return <div className="muted small" style={{ padding: '8px 0' }}>No items yet.</div>
+  return (
+    <div className="ih-list">
+      {groups.map((g) => {
+        const first = g.events.find((e) => e.type === 'add' || e.type === 'return')
+        const by = first?.by ?? g.addedBy, at = first?.at ?? g.addedAt
+        const rest = g.events.filter((e) => e !== first)
+        return (
+          <div key={g.key} className={'ih-item' + (g.current ? '' : ' gone')}>
+            <div className="row" style={{ gap: 8, alignItems: 'baseline' }}>
+              <b className="grow" style={{ textDecoration: g.current ? undefined : 'line-through' }}>{g.name}</b>
+              {g.current ? <span className="tnum">× {Math.abs(g.qty)}</span> : <span className="badge red">removed</span>}
+            </div>
+            <div className="small">{(first?.type === 'return' || g.qty < 0) ? 'Taken back' : 'Added'} by <b>{name(by)}</b>{at ? ' · ' + when(at) : ''}</div>
+            {rest.map((e, i) => <div key={i} className="small muted ih-step">{itemStep(e, m)} · <b>{name(e.by)}</b> · {when(e.at)}</div>)}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function TicketHistory({ db, log, receipt, lines }) {
+  const m = (n) => money(n, db.settings)
+  const [view, setView] = useState('items')
   const name = (id) => db.employees.find((x) => x.id === id)?.name || (id ? 'Former staff' : '—')
   const list = log || receipt?.log || []
   if (!list.length) return (
@@ -55,11 +124,15 @@ export function TicketHistory({ db, log, receipt }) {
         {Object.keys(adders).length > 0 && <div className="small">Items added by {Object.entries(adders).map(([id, n], i) => <span key={id}>{i ? ', ' : ''}<b>{name(id)}</b> ({n})</span>)}</div>}
         {pay && <div className="small">Paid / charged by <b>{name(pay.by)}</b> on {fmtDT(pay.at)}</div>}
       </div>
-      <table className="tbl">
+      <div className="seg" style={{ marginBottom: 10 }} role="tablist">
+        <button role="tab" aria-selected={view === 'items'} className={view === 'items' ? 'on' : ''} onClick={() => setView('items')}>Each item</button>
+        <button role="tab" aria-selected={view === 'all'} className={view === 'all' ? 'on' : ''} onClick={() => setView('all')}>Everything, in order</button>
+      </div>
+      {view === 'items' ? <ItemHistory db={db} list={list} lines={lines || receipt?.lines} /> : <table className="tbl">
         <thead><tr><th>{sameDay ? 'Time' : 'Date & time'}</th><th>Staff</th><th>What happened</th></tr></thead>
         <tbody>{list.map((e, i) => <tr key={i}><td className="small" style={{ whiteSpace: 'nowrap' }}>{sameDay ? fmtTime(e.at) : fmtDT(e.at)}</td><td className="small"><b>{name(e.by)}</b></td>
           <td className="small" style={{ color: e.type === 'remove' || e.type === 'customer_removed' ? 'var(--danger)' : e.type === 'pay' ? 'var(--ok)' : undefined }}>{describeEvent(e, m)}</td></tr>)}</tbody>
-      </table>
+      </table>}
       <div className="muted small" style={{ marginTop: 6 }}>For staff only — not shown on receipts or customer statements.</div>
     </div>
   )
