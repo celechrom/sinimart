@@ -9,9 +9,13 @@ export const builds = { real: fileURLToPath(new URL('./.build/real', import.meta
 
 export const launch = () => chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {})
 
-export async function device(browser, { width = 1280, height = 800 } = {}) {
+// phones differ in their letters; some are much wider than others, so screens are also checked with a wide font
+const WIDE = '* { font-family: "DejaVu Sans", Verdana, sans-serif !important }'
+
+export async function device(browser, { width = 1280, height = 800, wide = !!process.env.WIDE_FONT } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600 })
   await context.addInitScript(axe)
+  if (wide) await context.addInitScript((css) => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: css }))), WIDE)
   const page = await context.newPage()
   page.setDefaultTimeout(10000)
   const errors = []

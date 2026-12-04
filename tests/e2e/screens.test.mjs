@@ -13,8 +13,9 @@ before(async () => { server = await serve(builds.demo); browser = await launch()
 after(async () => { await browser?.close(); await server?.close() })
 
 for (const [name, width, height, dark] of [['phone', 360, 740, false], ['phone, dark', 360, 740, true], ['computer', 1366, 768, false], ['computer, dark', 1366, 768, true]]) {
+  const wide = name === 'phone, dark' || undefined // one phone pass uses wide letters
   test(`Back Office: every section on a ${name}`, { timeout: 180000 }, async () => {
-    const d = await device(browser, { width, height })
+    const d = await device(browser, { width, height, wide })
     const found = []
     const theme = () => d.page.evaluate((on) => document.documentElement.classList.toggle('dark', on), dark)
     await d.page.goto(server.url + '/backoffice.html')
@@ -32,7 +33,7 @@ for (const [name, width, height, dark] of [['phone', 360, 740, false], ['phone, 
   })
 
   test(`Till: every screen on a ${name}`, { timeout: 120000 }, async () => {
-    const d = await device(browser, { width, height })
+    const d = await device(browser, { width, height, wide })
     const found = []
     const theme = () => d.page.evaluate((on) => document.documentElement.classList.toggle('dark', on), dark)
     await d.page.goto(server.url + '/pos.html')

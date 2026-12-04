@@ -453,6 +453,9 @@ img, video, canvas { max-width: 100%; }
   .tbl .num { white-space: normal; }
   .grid3 { grid-template-columns: 1fr; }
   .kpis { flex-wrap: wrap; }
+  /* two summary numbers side by side must fit a narrow phone, whatever its font */
+  .kpi { padding: 12px 10px; min-width: 0; }
+  .kpi .v { font-size: clamp(15px, 4.8vw, 22px); }
 }
 .pack-group { border-top: 1px solid var(--line); padding: 8px 0; }
 .pack-row { gap: 8px; flex-wrap: wrap; padding: 3px 0 3px 26px; }
