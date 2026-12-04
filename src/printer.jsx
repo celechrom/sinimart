@@ -210,6 +210,8 @@ export function saveLabelCfg(c) { try { localStorage.setItem(LKEY, JSON.stringif
 export const labelPrinterOn = () => { const c = labelCfg(); return c.mode !== 'browser' && (c.mode !== 'app' || !!c.address) && (c.mode !== 'receipt' || printerReady()) }
 // paired Bluetooth printers on this Android device (Sini Mart app only)
 export function scanBle() { return new Promise((r) => setTimeout(() => { try { r(JSON.parse(native()?.bleScan?.() || '[]')) } catch { r([]) } }, 50)) }
+export const labelLog = () => { try { return native()?.labelLog?.() || '' } catch { return '' } }
+export function probeLabelPrinter(address) { return new Promise((r) => setTimeout(() => { try { r(native()?.labelProbe ? native().labelProbe(address) : 'Update the Sini Mart Android app to use this check.') } catch (e) { r(String(e)) } }, 50)) }
 export function pairedPrinters() { try { return JSON.parse(native()?.btDevices?.() || '[]') } catch { return [] } }
 let lUsb = null, lSerial = null
 export async function connectLabelPrinter() {

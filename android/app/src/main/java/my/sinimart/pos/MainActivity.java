@@ -333,6 +333,8 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public String btDevices() { return printer.pairedJson(); }
         @JavascriptInterface public String bleScan() { return printer.bleScanJson(); }
+        @JavascriptInterface public String labelLog() { return printer.labelLog(); }
+        @JavascriptInterface public String labelProbe(String address) { return printer.probe(address); }
         @JavascriptInterface public boolean printTo(String address, String base64) {
             try { return printer.sendTo(address, Base64.decode(base64, Base64.DEFAULT)); } catch (Exception e) { return false; }
         }
