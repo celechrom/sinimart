@@ -25,7 +25,8 @@ import { CloudSync, SyncDot } from './Cloud'
 import { nextDeviceNo } from './cloud'
 import { CREDIT } from './Payment'
 import { addCredit, balanceOf, logAudit } from './retail'
-import { lineCost, stockForLine, levelsOf, addVoucherTx, lowStockAlert, notify } from './extras'
+import { lineCost, stockForLine, levelsOf, addVoucherTx, lowStockAlert, notify, tellSyncStalled } from './extras'
+import { latestDb, paymentOpen } from './live'
 import { PriceCheck } from './PosExtras'
 import { withLog, withLogs } from './TicketLog'
 import { refundableLeft, pointsForRefund, applyRefundPoints, addRefunded, returnCredit } from './refunds'
@@ -37,7 +38,7 @@ import { useSessionUser } from './session'
 const TRAIN = 'sinimart-training'
 
 export default function PosApp() {
-  const [db, setDb, cloud] = useSharedDb('pos')
+  const [db, setDb, cloud] = useSharedDb('pos', { say: toast, onStalled: (s) => tellSyncStalled('pos', s) })
   const [cloudOpen, setCloudOpen] = useState(false)
   const [user, setUser] = useSessionUser(db, 'pos')
   const [view, setView] = useState('pos')
@@ -71,7 +72,7 @@ export default function PosApp() {
     const bump = () => { last = Date.now() }
     const evs = ['pointerdown', 'keydown', 'touchstart', 'wheel']
     evs.forEach((e) => window.addEventListener(e, bump, true))
-    const t = setInterval(() => { if (Date.now() - last > min * 60000 && !window.__smBusy) { setUser(null); setDrawer(false) } }, 10000)
+    const t = setInterval(() => { if (Date.now() - last > min * 60000 && !paymentOpen()) { setUser(null); setDrawer(false) } }, 10000)
     return () => { evs.forEach((e) => window.removeEventListener(e, bump, true)); clearInterval(t) }
   }, [user, db?.settings.autoLockMin])
 
@@ -138,12 +139,12 @@ export default function PosApp() {
       d.receipts.push(receipt)
       return d
     })
-    setTimeout(() => {
-      const now = window.__smDb?.() || db
+    setTimeout(() => { // after the sale screen is shown
+      const now = latestDb() || db
       lowStockAlert(now, touched, storeId)
       if (ticket.discountBy) notify(now, 'approvals', `🏷️ Big discount at ${storeName(now, storeId)}: ${now.settings.currency} ${ticket.discountOk.toFixed(2)} off (${ticket.discountPct}%) on #${receipt.no} by ${user.name}${ticket.discountBy !== user.id ? ', approved by ' + (now.employees.find((e) => e.id === ticket.discountBy)?.name || '?') : ''}`)
       if (receipt.total < 0) notify(now, 'refunds', `↩️ Exchange at ${storeName(now, storeId)}: ${now.settings.currency} ${Math.abs(receipt.total).toFixed(2)} given back by ${user.name} (#${receipt.no})`)
-    }, 50)
+    }, 0)
     return receipt
   }, [setDb, user, db, currentShift, storeId, cloud.cfg?.orgId, training])
 

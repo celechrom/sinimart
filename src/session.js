@@ -4,14 +4,13 @@
 // Round 4: the saved entry is signed with a key kept on this device, so editing the id in the
 // browser's tools does not sign someone else in; while the screen is locked nothing is saved.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { readText, writeText } from './device'
 
 const DK = 'sinimart-device-key'
 function deviceKey() {
-  try {
-    let k = localStorage.getItem(DK)
-    if (!k) { k = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem(DK, k) }
-    return k
-  } catch { return 'no-storage' }
+  let k = readText(DK)
+  if (!k) { k = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); if (!writeText(DK, k)) return 'no-storage' }
+  return k
 }
 // small keyed hash (FNV-1a, two lanes) — enough to stop a hand-edited id
 function sign(text) {

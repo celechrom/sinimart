@@ -28,6 +28,7 @@ import { loadCfg, nextDeviceNo } from './cloud'
 import { CREDIT } from './Payment'
 import { addCredit, logAudit } from './retail'
 import { planRefund, refundableLeft, pointsForRefund, applyRefundPoints, addRefunded, returnCredit } from './refunds'
+import { readJson, writeJson } from './device'
 
 // [key, label, icon, permission]
 const SECTIONS = [
@@ -48,9 +49,9 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
   const isManager = can(db, user, 'bo.approveStock')
   const props = { db, setDb, user, isManager, cloud }
   // D9: menu groups fold away; the group of the open page always stays open
-  const [closed, setClosed] = useState(() => { try { return JSON.parse(localStorage.getItem('sinimart-bo-groups') || '[]') } catch { return [] } })
+  const [closed, setClosed] = useState(() => readJson('sinimart-bo-groups', []))
   const shut = (g, list) => closed.includes(g) && !list.some((x) => x[0] === cur?.[0])
-  const toggleGrp = (g) => { const n = closed.includes(g) ? closed.filter((x) => x !== g) : [...closed, g]; setClosed(n); try { localStorage.setItem('sinimart-bo-groups', JSON.stringify(n)) } catch { /* */ } }
+  const toggleGrp = (g) => { const n = closed.includes(g) ? closed.filter((x) => x !== g) : [...closed, g]; setClosed(n); writeJson('sinimart-bo-groups', n) }
   const pending = db.receivings.filter((r) => r.status === 'pending').length
   const sec = cur?.[0]
   return (

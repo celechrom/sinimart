@@ -4,9 +4,8 @@ import { migrate, seedDb, uid, autoSkus } from './lib'
 import { demoDb } from './demo'
 import { plainPins, applyPinHashes } from './pins'
 import { readRaw, writeRaw, onOtherTabChange } from './persist'
-import { Cloud, loadCfg, saveCfg, diffDb, applyRow, applyStockLevels, prune, deviceCode } from './cloud'
-import { notify } from './extras'
-import { toast } from './ui'
+import { Cloud, loadCfg, saveCfg, forgetWaiting, diffDb, applyRow, applyStockLevels, prune, deviceCode } from './cloud'
+import { setLatestDb } from './live'
 import { sortedView } from './sorted'
 
 setAutoFreeze(false)
@@ -18,7 +17,8 @@ const asRow = (c) => ({ coll: c.coll, id: c.id, data: c.data, deleted: !c.data }
 // sync on, by every device in every shop). Changes are immutable (immer), so we
 // always know exactly which documents changed. If another app on this device saved
 // in the meantime, our changes are laid on top of its copy instead of replacing it.
-export function useSharedDb(app) {
+// say(text) shows a short message; onStalled({ pending, minutes, why, db }) when changes have not reached the cloud for a while
+export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) {
   const [db, setDbRaw] = useState(null)
   const cur = useRef(null)
   const cloud = useRef(null)
@@ -29,9 +29,9 @@ export function useSharedDb(app) {
   const flushing = useRef(false)
   const [cloudStatus, setCloudStatus] = useState(null)
 
-  const show = (next) => { cur.current = next; setDbRaw(next) }
-  // latest copy for code outside React (owner alerts)
-  if (typeof window !== 'undefined') window.__smDb = () => cur.current
+  const show = (next) => { cur.current = next; setLatestDb(next); setDbRaw(next) }
+  const hooks = useRef({ say, onStalled })
+  useEffect(() => { hooks.current = { say, onStalled } })
   const flush = useCallback(async () => {
     if (flushing.current || !pending.current.length) return
     flushing.current = true
@@ -72,7 +72,7 @@ export function useSharedDb(app) {
   const setDb = useCallback((fn) => {
     const base = cur.current
     if (!base) return
-    const next = typeof fn === 'function' ? produce(base, (draft) => { const r = fn(draft); autoSkus(r === undefined ? draft : r); return r === draft ? undefined : r }) : fn
+    const next = typeof fn === 'function' ? produce(base, (draft) => { const r = fn(draft); return r === draft ? undefined : r }) : fn
     commit(next)
   }, [commit])
 
@@ -85,16 +85,12 @@ export function useSharedDb(app) {
       applyRows: (rows) => commit(produce(cur.current, (d) => { for (const r of rows) applyRow(d, r) }), { toCloud: false }),
       setStock: (levels) => commit(produce(cur.current, (d) => applyStockLevels(d, levels)), { toCloud: false }),
       onStatus: setCloudStatus,
-      onStalled: ({ pending, minutes, why }) => {
-        const d = cur.current
-        const shop = app === 'pos' ? d?.stores?.find((s) => s.id === cfg.posStore)?.name : null
-        notify(d, 'sync', `☁️ ${app === 'pos' ? 'Till' : 'Back Office'} ${deviceCode()}${shop ? ' at ' + shop : ''}: ${pending} change${pending > 1 ? 's' : ''} not saved to the cloud for ${minutes} minutes${why ? ` (${why})` : ''}. They are safe on the device. Open it and check the internet, then Settings → Cloud sync.`)
-      },
+      onStalled: (s) => hooks.current.onStalled({ ...s, db: cur.current, device: deviceCode(), shopId: cfg.posStore }),
     })
     cloud.current = c
     const ok = await c.start()
-    if (!ok) toast('Cloud sync: please sign in again')
-  }, [app, commit])
+    if (!ok) hooks.current.say('Cloud sync: please sign in again')
+  }, [commit])
 
   useEffect(() => {
     let alive = true
@@ -110,7 +106,7 @@ export function useSharedDb(app) {
       show(d)
       if (!raw || raw._stamp !== d._stamp) await writeRaw(d)
       if (cfg?.orgId) startCloud(cfg)
-      if (d.items?.some((i) => !i.sku)) setDb(() => {}) // items without a SKU get one now
+      if (d.items?.some((i) => !i.sku)) setDb((x) => { autoSkus(x) }) // items without a SKU get one now
     })()
     // another app on this device saved: take its copy (our own unsaved changes are merged on flush)
     const off = onOtherTabChange(async (st) => {
@@ -119,7 +115,7 @@ export function useSharedDb(app) {
       const raw = await readRaw()
       if (raw && raw._stamp !== stamp.current && !pending.current.length) { stamp.current = raw._stamp; show(migrate(raw)) }
     })
-    const full = () => toast('Storage on this device is full — back up and clear old data in Settings')
+    const full = () => hooks.current.say('Storage on this device is full — back up and clear old data in Settings')
     window.addEventListener('sinimart-storage-full', full)
     const hide = () => { clearTimeout(timer.current); flush() }
     window.addEventListener('pagehide', hide)
@@ -145,7 +141,7 @@ export function useSharedDb(app) {
     cfg: loadCfg(),
     engine: cloud.current,
     connect: async (cfg, replaceDb) => { saveCfg({ ...loadCfg(), ...cfg }); if (replaceDb) { const d = { ...replaceDb, _stamp: uid('s') }; stamp.current = d._stamp; show(d); await writeRaw(d) } await startCloud(loadCfg()) },
-    disconnect: async () => { const c0 = cloud.current; c0?.stop(); cloud.current = null; try { await c0?.client?.auth.signOut() } catch { /* */ } const c = loadCfg() || {}; saveCfg({ device: c.device, seq: c.seq }); try { for (const k of ['sinimart-outbox', 'sinimart-outbox-since', 'sinimart-outbox-told']) localStorage.removeItem(k) } catch { /* */ } setCloudStatus(null) },
+    disconnect: async () => { const c0 = cloud.current; c0?.stop(); cloud.current = null; try { await c0?.client?.auth.signOut() } catch { /* */ } const c = loadCfg() || {}; saveCfg({ device: c.device, seq: c.seq }); await forgetWaiting(); setCloudStatus(null) },
     syncNow: () => { cloud.current?.flush(); cloud.current?.pull(); cloud.current?.refreshStock() },
   }
   // screens see every list A–Z (sorted.js); writes still go to the data as it is

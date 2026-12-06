@@ -4,10 +4,11 @@
 // Receipts use their own language setting (Back Office → Settings).
 import { useEffect, useState } from 'react'
 import { MS, MS_PATTERNS } from './i18n-ms'
+import { readText, writeText } from './device'
 
 const KEY = 'sinimart-lang'
-export const getLang = () => { try { return localStorage.getItem(KEY) || 'en' } catch { return 'en' } }
-export const setLang = (l) => { try { localStorage.setItem(KEY, l) } catch { /* */ } }
+export const getLang = () => readText(KEY, 'en')
+export const setLang = (l) => writeText(KEY, l)
 
 export function tr(text, lang = getLang()) {
   if (lang !== 'ms' || text == null) return text

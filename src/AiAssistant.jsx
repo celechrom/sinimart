@@ -10,6 +10,7 @@ import { summarizeShift } from './extras'
 import { nameScore } from './ocr/match'
 import { aiCall, aiReady, photoForAi, myDayStart, ymd } from './ai'
 import { UsageMeter } from './AiTools'
+import { readJson, writeJson } from './device'
 
 const DAY = 86400000
 const FN_URL = 'https://github.com/celechrom/sinimart/blob/main/supabase/functions/ai/index.ts'
@@ -87,11 +88,11 @@ export function AiHome({ db, setDb, cloud, go }) {
 const ASKQ = 'sinimart-ask'
 const EXAMPLES = ['How much did each shop sell yesterday?', 'Which items will run out this week?', 'Compare this month with last month', 'Who gave the most discounts and refunds this week?', 'Berapa jualan Milo bulan ini?', 'What were my biggest expenses last month?']
 export function AskAi({ cloud }) {
-  const [msgs, setMsgs] = useState(() => { try { return JSON.parse(localStorage.getItem(ASKQ) || '[]') } catch { return [] } })
+  const [msgs, setMsgs] = useState(() => readJson(ASKQ, []))
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
   const end = useRef()
-  const keep = (list) => { setMsgs(list); try { localStorage.setItem(ASKQ, JSON.stringify(list.slice(-30))) } catch { /* */ } setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth' }), 50) }
+  const keep = (list) => { setMsgs(list); writeJson(ASKQ, list.slice(-30)); setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth' }), 50) }
   const send = async (text) => {
     const question = (text ?? q).trim(); if (!question || busy) return
     const before = msgs, list = [...msgs, { role: 'user', text: question }]

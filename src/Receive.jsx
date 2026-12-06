@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { ScanLine, Camera, FilePlus2, ArrowLeft, Check, X, Trash2, Plus, Search, AlertTriangle, CircleCheck, Images, Pencil, Sparkles } from 'lucide-react'
-import { money, r2, uid, fmtDT } from './lib'
+import { money, r2, uid, autoSkus, fmtDT } from './lib'
 import { Modal, Field, toast, askConfirm } from './ui'
 import { normText } from './ocr/parse'
 import { draftFromRows, makeRow, nameScore, MATCH_OK } from './ocr/match'
@@ -216,7 +216,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
     const made = todo.map((r) => ({ r, it: newItemFor(r) }))
     if (!(await askConfirm(<><b>Create {made.length} new item{made.length === 1 ? '' : 's'}?</b><p>{made.map(({ it }) => `${it.name} — cost ${it.cost === '' ? '?' : m(it.cost)} each, selling ${it.price === '' ? 'price not set' : m(it.price)}`).join(' · ')}</p><p className="small">Selling price is cost + 25%, rounded up. Change it later under Item list.</p></>, { ok: 'Create' }))) return
     const ids = made.map(() => uid('i_'))
-    setDb((db2) => { made.forEach(({ it }, i) => db2.items.push({ ...it, id: ids[i], price: it.price === '' ? null : r2(Number(it.price)), cost: r2(Number(it.cost) || 0), stockBy: {}, lowStock: 5 })); return db2 })
+    setDb((db2) => { made.forEach(({ it }, i) => db2.items.push({ ...it, id: ids[i], price: it.price === '' ? null : r2(Number(it.price)), cost: r2(Number(it.cost) || 0), stockBy: {}, lowStock: 5 })); autoSkus(db2); return db2 })
     made.forEach(({ r }, i) => upd(r.key, { itemId: ids[i], confirmed: true, score: 1, how: 'new' }))
     toast(`${made.length} item${made.length === 1 ? '' : 's'} created`)
   }
@@ -394,7 +394,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
         onClose={() => setNewItem(null)}
         onSave={(it) => {
           const id = it.id
-          setDb((db2) => { db2.items.push({ ...it, id, price: it.price === '' || it.price == null ? null : r2(Number(it.price)), cost: r2(Number(it.cost) || 0), stockBy: {}, priceBy: Object.fromEntries(Object.entries(it.priceBy || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, r2(Number(v))])), lowStock: Number(it.lowStock) || 0 }); return db2 })
+          setDb((db2) => { db2.items.push({ ...it, id, price: it.price === '' || it.price == null ? null : r2(Number(it.price)), cost: r2(Number(it.cost) || 0), stockBy: {}, priceBy: Object.fromEntries(Object.entries(it.priceBy || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, r2(Number(v))])), lowStock: Number(it.lowStock) || 0 }); autoSkus(db2); return db2 })
           upd(newItem.key, { itemId: id, confirmed: true, score: 1, how: 'new' }); setNewItem(null); toast('Item created')
         }} />}
     </div>

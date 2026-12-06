@@ -101,3 +101,29 @@ test('queued alerts are sent later, and one that arrives meanwhile is kept', asy
   await flushAlerts(db)
   assert.deepEqual(queued().map((x) => x.msg), ['second'])
 })
+
+test('changes waiting for the cloud survive the app closing', async () => {
+  let kept = [{ coll: 'receipts', id: 'old', data: { id: 'old' } }]
+  const keep = { read: async () => kept, write: async (list) => { kept = list; return true } }
+  const client = { from: () => ({ upsert: async () => ({ error: { message: 'Service unavailable' } }) }) }
+  const a = new Cloud({ orgId: 'o1' }, { client, keep, onStatus: () => {} }); a.stopped = true
+  a.enqueue([change('new')]) // made before the saved list was read: must not replace it
+  await a.loadOutbox()
+  await a.saving
+  assert.deepEqual(kept.map((c) => c.id).sort(), ['new', 'old'])
+  const b = new Cloud({ orgId: 'o1' }, { client, keep, onStatus: () => {} }); b.stopped = true
+  await b.loadOutbox()
+  assert.equal(b.outbox.size, 2, 'the next start still has both')
+})
+
+test('a device too full to keep waiting changes says so', async () => {
+  let status
+  const keep = { read: async () => [], write: async () => false }
+  const client = { from: () => ({ upsert: async () => ({ error: { message: 'Service unavailable' } }) }) }
+  const c = new Cloud({ orgId: 'o1' }, { client, keep, onStatus: (s) => { status = s } }); c.stopped = true
+  await c.loadOutbox()
+  c.enqueue([change('a')])
+  await c.saving
+  assert.equal(status.state, 'error')
+  assert.match(status.error, /device is full/)
+})

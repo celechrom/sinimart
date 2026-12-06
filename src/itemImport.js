@@ -9,7 +9,7 @@
 //   and how much every other size holds, in the import check. A "Holds" column (Sini Mart export, or a
 //   converted Loyverse file) fills these in: 1 on the stock unit, then "72" or "12 BUNGKUS" on the other
 //   sizes; the owner still sees and can change every answer. "Pack note" is shown beside the item.
-import { r2, uid, TILE_COLORS } from './lib'
+import { r2, uid, TILE_COLORS, autoSkus } from './lib'
 import { nameCase, stockOf, setStock } from './model'
 import { parseCodes, levelsOf } from './extras'
 
@@ -297,6 +297,7 @@ export function runItemImport(d, rows, target, packs = {}, opts = {}) {
       else { d.items = d.items.filter((i) => i.id !== old.id); byId.delete(old.id) }
     }
   }
+  autoSkus(d)
   return { added, updated, merged, problems, warnings, stockRows, rows: data.length, changes }
 }
 

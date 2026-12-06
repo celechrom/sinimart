@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useMore } from './more'
 import { matchOrder } from './sorted'
 import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste, Sparkles, ScanLine } from 'lucide-react'
-import { money, r2, uid, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, phoneMsg, emailOk } from './lib'
+import { money, r2, uid, autoSkus, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, phoneMsg, emailOk } from './lib'
 import { Modal, Field, SwitchRow, toast, initials, askConfirm, textOn } from './ui'
 import { stockOf, setStock, addStock, priceOf, storeName, nameCase, can, ALL, roleOf } from './model'
 import { askManagerPin, bigMoneyOk, bigLimit, askReason } from './ManagerPin'
@@ -214,6 +214,7 @@ export function Items({ db, setDb, user, cloud }) {
         }
         d.items = d.items.filter((x) => x.parentId !== parent.id || keep.has(x.id))
       }
+      autoSkus(d)
       return d
     })
     setEdit(null); toast('Item saved')

@@ -12,26 +12,28 @@ import { unitsOf, findCode, fmtQty, lowLevel, logAudit, balanceOf, promoPriceFor
 import { cdsSend } from './cds'
 import { openDrawer as kickDrawer } from './printer'
 import { codesOf, isBundle, bundleAvail, levelsOf, levelPrice, notify } from './extras'
+import { latestDb, setPaymentOpen } from './live'
 import { withLog, withLogs, TicketHistory, CreditHistory, addedNote } from './TicketLog'
 import { pagesFor, shelfSize, sizeFor, resizeTiles, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS, TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
 import { printBill } from './printer'
 import { ScanButton } from './Scanner'
 import { askReason, askManagerPin, isManagerUser, bigMoneyOk, bigLimit } from './ManagerPin'
 import { uniqueName, clip, TICKET_NAME_MAX, NAME_MAX, cashOk } from './valid'
+import { readJson, writeJson, readText, writeText, forget } from './device'
 
 export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
 const DRAFT = (storeId) => 'sinimart-draft-' + storeId
 export function loadDraft(storeId) {
   try {
-    const { paidAs, ...t } = JSON.parse(localStorage.getItem(DRAFT(storeId)) || 'null') || {}
+    const { paidAs, ...t } = readJson(DRAFT(storeId), {})
     // already paid (the app closed on the "Sale complete" screen): never offer it for payment again.
     // If the receipt did not reach the device, the ticket stays so it can be rung up.
-    if (!t.lines || (paidAs && window.__smDb?.()?.receipts.some((r) => r.id === paidAs))) return null
+    if (!t.lines || (paidAs && latestDb()?.receipts.some((r) => r.id === paidAs))) return null
     return { ...emptyTicket(), ...t }
   } catch { return null }
 }
-export function saveDraft(storeId, t) { try { if (!t || (!t.lines.length && !t.customerId && !t.openId)) localStorage.removeItem(DRAFT(storeId)); else localStorage.setItem(DRAFT(storeId), JSON.stringify(t)) } catch { /* */ } }
+export function saveDraft(storeId, t) { if (!t || (!t.lines.length && !t.customerId && !t.openId)) forget(DRAFT(storeId)); else writeJson(DRAFT(storeId), t) }
 
 export default function POS({ db, setDb, user, openDrawer, completeSale, currentShift, goShift, training }) {
   const s = db.settings
@@ -71,8 +73,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const [paying, setPaying] = useState(false)
   const [mobileTicket, setMobileTicket] = useState(false)
   const [menu, setMenu] = useState(false)
-  const [showAdder, setShowAdderS] = useState(() => { try { return localStorage.getItem('sm.showAdder') === '1' } catch { return false } })
-  const setShowAdder = (v) => { setShowAdderS(v); try { localStorage.setItem('sm.showAdder', v ? '1' : '0') } catch { /* private mode */ } }
+  const [showAdder, setShowAdderS] = useState(() => readText('sinimart-show-adder') === '1')
+  const setShowAdder = (v) => { setShowAdderS(v); writeText('sinimart-show-adder', v ? '1' : '0') }
   useEffect(() => { if (!menu && !shelfMenu) return; const k = (e) => { if (e.key === 'Escape') { setMenu(false); setShelfMenu(false) } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [menu, shelfMenu])
   useEffect(() => { if (modal) { setMenu(false); setShelfMenu(false) } }, [modal])
 
@@ -239,7 +241,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     setTicket(withLog({ ...emptyTicket(), lines: t.lines, discountIds: t.discountIds || [], customerId: t.customerId, custBy: user.id, name: t.name, comment: t.comment || '', openId: t.id, priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk, log: t.log || [] }, user, { type: 'open', name: t.name })); setModal(null)
   }
 
-  useEffect(() => { window.__smBusy = paying; return () => { window.__smBusy = false } }, [paying])
+  useEffect(() => { setPaymentOpen(paying); return () => setPaymentOpen(false) }, [paying])
   const startCharge = async () => {
     if (!ticket.lines.length) return
     if (s.requireShift !== false && !currentShift && !training && !roleOf(db, user).fixed) { toast('Open a shift before taking payments'); goShift(); return }

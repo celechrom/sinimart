@@ -171,21 +171,27 @@ export function ReceiptPaper({ receipt, db }) {
 export function printReceipt(receipt, db) {
   let host = document.getElementById('print-root')
   if (!host) { host = document.createElement('div'); host.id = 'print-root'; document.body.appendChild(host) }
-  PrintBus.set?.({ receipt, db })
-  setTimeout(() => window.print(), 80)
+  PrintBus.set?.({ receipt, db, print: true })
 }
 // print any slip (shift report, voucher) on the receipt-sized page
 export function printNode(node) {
   let host = document.getElementById('print-root')
   if (!host) { host = document.createElement('div'); host.id = 'print-root'; document.body.appendChild(host) }
-  PrintBus.set?.({ node })
-  setTimeout(() => window.print(), 80)
+  PrintBus.set?.({ node, print: true })
+}
+// print once the slip is on the page with its pictures (shop logo, QR) and letters loaded
+export async function printWhenDrawn(root) {
+  const waiting = [...(root?.querySelectorAll('img') || [])].filter((i) => !i.complete)
+  await Promise.all(waiting.map((i) => new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }) })))
+  try { await document.fonts?.ready } catch { /* old browser */ }
+  window.print()
 }
 export const PrintBus = { set: null }
 export function PrintHost() {
   const [data, setData] = useState(null)
   useEffect(() => { PrintBus.set = setData; const done = () => setData(null); window.addEventListener('afterprint', done); return () => { PrintBus.set = null; window.removeEventListener('afterprint', done) } }, [])
   const host = typeof document !== 'undefined' && document.getElementById('print-root')
+  useEffect(() => { if (data?.print && host) printWhenDrawn(host) }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || !host) return null
   return createPortal(data.node ? <div className="receipt-paper">{data.node}</div> : <ReceiptPaper receipt={data.receipt} db={data.db} />, host)
 }

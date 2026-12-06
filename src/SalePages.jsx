@@ -6,6 +6,7 @@ import { Search, Tag, Layers, Package } from 'lucide-react'
 import { Modal } from './ui'
 import { money } from './lib'
 import { codesOf } from './extras'
+import { readText, writeText } from './device'
 
 // Shelves: the sales screen's front page. Each shelf is a cols × rows grid
 // that is stretched to fill the screen; tiles are keyed by square number
@@ -40,10 +41,10 @@ export function resizeTiles(tiles = {}, from, to) {
 export const pagesFor = (db, storeId) => (db.salePages || []).filter((p) => !p.storeId || p.storeId === storeId).sort((a, b) => (a.order || 0) - (b.order || 0))
 
 const LAYOUT = 'sinimart-item-layout', TAB = 'sinimart-pos-tab'
-export const getItemLayout = () => { try { return localStorage.getItem(LAYOUT) || 'grid' } catch { return 'grid' } }
-export const setItemLayout = (v) => { try { localStorage.setItem(LAYOUT, v) } catch { /* */ } }
-export const getLastTab = () => { try { return localStorage.getItem(TAB) || 'all' } catch { return 'all' } }
-export const setLastTab = (v) => { try { localStorage.setItem(TAB, v) } catch { /* */ } }
+export const getItemLayout = () => readText(LAYOUT, 'grid')
+export const setItemLayout = (v) => writeText(LAYOUT, v)
+export const getLastTab = () => readText(TAB, 'all')
+export const setLastTab = (v) => writeText(TAB, v)
 
 // Choose what goes on a square
 export function TilePicker({ db, items, onPick, onClose }) {

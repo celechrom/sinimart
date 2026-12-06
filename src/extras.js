@@ -4,6 +4,8 @@ import { r2, uid, money, fmtDT, fmtDate, isoDay, startOfDay, addDays, toCsv } fr
 import { addStock, stockOf, storeName } from './model'
 import { fetchT } from './net'
 import { isCash, lowLevel } from './retail'
+import { latestDb } from './live'
+import { readJson, writeJson, savedNames, forget } from './device'
 
 // ----- barcodes: main + extra barcodes (same product, different packaging / supplier) -----
 export const codesOf = (item) => [item?.barcode, ...(item?.barcodes || [])].filter(Boolean)
@@ -171,8 +173,8 @@ async function sendOne(s, item) {
   const ch = typeof item === 'string' ? 'tg' : item.ch, msg = typeof item === 'string' ? item : item.msg
   if (ch === 'wa') { if (waOn(s)) await sendWhatsApp(s.whatsapp.phone, s.whatsapp.apikey, msg) } else if (tgOn(s)) await sendTelegram(s.telegram.token, s.telegram.chatId, msg)
 }
-function queue() { try { return JSON.parse(localStorage.getItem(TGQ) || '[]') } catch { return [] } }
-function saveQueue(q) { try { localStorage.setItem(TGQ, JSON.stringify(q.slice(-50))) } catch { /* */ } }
+const queue = () => readJson(TGQ, [])
+const saveQueue = (q) => writeJson(TGQ, q.slice(-50))
 let flushingAlerts = false
 export async function flushAlerts(db) {
   const s = db?.settings; if (flushingAlerts || (!tgOn(s) && !waOn(s))) return
@@ -187,6 +189,11 @@ export async function flushAlerts(db) {
     }
   } finally { flushingAlerts = false }
 }
+// the data store could not reach the cloud for a while
+export function tellSyncStalled(app, { db, pending, minutes, why, device, shopId }) {
+  const shop = app === 'pos' ? db?.stores?.find((s) => s.id === shopId)?.name : null
+  notify(db, 'sync', `☁️ ${app === 'pos' ? 'Till' : 'Back Office'} ${device}${shop ? ' at ' + shop : ''}: ${pending} change${pending > 1 ? 's' : ''} not saved to the cloud for ${minutes} minutes${why ? ` (${why})` : ''}. They are safe on the device. Open it and check the internet, then Settings → Cloud sync.`)
+}
 export function notify(db, kind, text) {
   if (!alertsOn(db, kind)) return
   const s = db.settings
@@ -197,7 +204,7 @@ export function notify(db, kind, text) {
 }
 // retry waiting alerts when the internet returns, and every few minutes (a send can fail while "online")
 if (typeof window !== 'undefined') {
-  const retry = () => { try { const db = window.__smDb?.(); if (db) flushAlerts(db) } catch { /* */ } }
+  const retry = () => { try { const db = latestDb(); if (db) flushAlerts(db) } catch { /* */ } }
   window.addEventListener('online', retry)
   setInterval(retry, 5 * 60000)
 }
@@ -205,7 +212,7 @@ if (typeof window !== 'undefined') {
 export function lowStockAlert(db, itemIds, storeId) {
   if (!alertsOn(db, 'lowStock') || !itemIds.length) return
   const key = 'sinimart-low-sent-' + isoDay(Date.now())
-  let sent = {}; try { sent = JSON.parse(localStorage.getItem(key) || '{}') } catch { /* */ }
+  const sent = readJson(key, {})
   const rows = []
   for (const id of new Set(itemIds)) {
     const it = db.items.find((i) => i.id === id)
@@ -216,7 +223,8 @@ export function lowStockAlert(db, itemIds, storeId) {
     rows.push(`• ${it.name}: ${q <= 0 ? 'OUT OF STOCK' : q + ' left'}`)
   }
   if (!rows.length) return
-  try { localStorage.setItem(key, JSON.stringify(sent)) } catch { /* */ }
+  writeJson(key, sent)
+  for (const k of savedNames()) if (/low-sent-/.test(k) && !k.endsWith(isoDay(Date.now()))) forget(k) // earlier days
   notify(db, 'lowStock', `📦 Low stock at ${storeName(db, storeId)}\n${rows.join('\n')}`)
 }
 export function daySummaryText(db, storeIds, day = Date.now()) {

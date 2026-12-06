@@ -13,6 +13,7 @@ import { fetchT } from './net'
 import { describeQr, withAmount, qrDataUrl } from './duitnow'
 import { hashPin, WEAK_PINS } from './pins'
 import { skey, ownKey, CHANNEL } from './channel'
+import { readText, writeText, forget, savedNames } from './device'
 
 // ---------------- Go live ----------------
 const HISTORY = ['receipts', 'shifts', 'stockMoves', 'receivings', 'openTickets', 'timecards', 'purchaseOrders', 'transfers', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'expenses']
@@ -40,7 +41,7 @@ export function GoLive({ db, setDb, user }) {
       d.ocrAliases = {}
       return d
     })
-    try { for (const k of Object.keys(localStorage)) if (k.startsWith(skey('sinimart-draft-')) || k === skey('sinimart-cds-last')) localStorage.removeItem(k) } catch { /* */ }
+    for (const k of savedNames()) if (k.startsWith(skey('sinimart-draft-')) || k === skey('sinimart-cds-last')) forget(k)
     setDone(true)
   }
   if (done || !db.settings.demo) return (
@@ -116,18 +117,19 @@ export function useDeviceHeartbeat(db, setDb, cloud, app, storeId) {
     ;(async () => {
       try { await cloud.disconnect() } catch { /* */ }
       try { indexedDB.deleteDatabase('sinimart-data') } catch { /* */ }
-      try { for (const k of Object.keys(localStorage)) if (ownKey(k)) localStorage.removeItem(k); localStorage.setItem(REMOVED, String(Date.now())) } catch { /* */ }
+      for (const k of savedNames()) if (ownKey(k)) forget(k)
+      writeText(REMOVED, Date.now())
       location.reload()
     })()
   }, [me?.revoked]) // eslint-disable-line
 }
-export const wasRemoved = () => { try { return !!localStorage.getItem(REMOVED) } catch { return false } }
+export const wasRemoved = () => !!readText(REMOVED)
 export function RemovedScreen() {
   return <div className="login"><div className="login-card">
     <LogOut size={40} color="var(--danger)" />
     <h2>This device was removed</h2>
     <p className="muted">The owner removed this device from Sini Mart, so it was signed out and its shop data was deleted.</p>
-    <button className="btn primary block" onClick={() => { try { localStorage.removeItem(REMOVED) } catch { /* */ } location.reload() }}>Set up this device again</button>
+    <button className="btn primary block" onClick={() => { forget(REMOVED); location.reload() }}>Set up this device again</button>
   </div></div>
 }
 // ---------------- the app's private address, for staff phones, iPads and new tills ----------------

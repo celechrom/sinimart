@@ -2,11 +2,12 @@
 import { useCameraScanning } from './Scanner'
 import { useEffect, useState } from 'react'
 import { Lock, ExternalLink } from 'lucide-react'
-import { ToastHost, PrintHost, ConfirmHost, Modal } from './ui'
+import { ToastHost, PrintHost, ConfirmHost, Modal, toast } from './ui'
 import { ManagerPinHost, ReasonHost } from './ManagerPin'
 import { UpdateBanner, Outdated } from './Update'
 import { BUILD_TIME, minBuildOf, noteBuild, isOutdated } from './channel'
 import { useSharedDb } from './useSharedDb'
+import { tellSyncStalled } from './extras'
 import Login from './Login'
 import BackOffice, { BO_SECTION_KEYS } from './BackOffice'
 import { ALL, canBackOffice, roleOf, userStores, lockMinutes } from './model'
@@ -18,7 +19,7 @@ import { useSessionUser } from './session'
 const fromHash = () => { const h = location.hash.slice(1); return BO_SECTION_KEYS.includes(h) ? h : 'dashboard' }
 
 export default function BoApp() {
-  const [db, setDb, cloud] = useSharedDb('bo')
+  const [db, setDb, cloud] = useSharedDb('bo', { say: toast, onStalled: (s) => tellSyncStalled('bo', s) })
   const [user, setUser, setPaused] = useSessionUser(db, 'bo')
   // M5 (round 4): auto-lock covers the screen instead of closing it; the same person's PIN brings it back as it was
   const [locked, setLockedRaw] = useState(false)

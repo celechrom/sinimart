@@ -6,10 +6,11 @@ import { printReceipt as browserPrint, toast, printNode } from './ui'
 import { summarizeShift, DENOMS } from './extras'
 import { tr, getLang } from './i18n'
 import { clip } from './valid'
+import { readJson, writeJson } from './device'
 
 const KEY = 'sinimart-printer'
-export function printerCfg() { try { return { mode: 'auto', width: 48, autoPrint: false, drawerOnCash: true, copies: 1, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return { mode: 'auto', width: 48, autoPrint: false, drawerOnCash: true, copies: 1 } } }
-export function savePrinterCfg(c) { try { localStorage.setItem(KEY, JSON.stringify(c)) } catch { /* */ } }
+export const printerCfg = () => ({ mode: 'auto', width: 48, autoPrint: false, drawerOnCash: true, copies: 1, ...readJson(KEY, {}) })
+export const savePrinterCfg = (c) => writeJson(KEY, c)
 const native = () => window.SiniMartNative
 export const isNativeApp = () => !!native()
 function mode() { const c = printerCfg(); if (c.mode !== 'auto') return c.mode; return native() ? 'native' : 'browser' }
@@ -205,8 +206,8 @@ export async function connectPrinter(kind) {
 // modes: browser (print dialog) · app (Bluetooth printer paired with the Android phone/till) · serial (PC, USB or Bluetooth COM) · usb (PC)
 // languages: tspl (Xprinter, TSC, Gprinter …) or escpos (Phomemo, many 58 mm thermal printers)
 const LKEY = 'sinimart-label-printer'
-export function labelCfg() { try { return { mode: 'browser', lang: 'tspl', dpi: 203, gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true, ...JSON.parse(localStorage.getItem(LKEY) || '{}') } } catch { return { mode: 'browser', lang: 'tspl', dpi: 203, gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true } } }
-export function saveLabelCfg(c) { try { localStorage.setItem(LKEY, JSON.stringify(c)) } catch { /* */ } }
+export const labelCfg = () => ({ mode: 'browser', lang: 'tspl', dpi: 203, gap: 2, density: 8, address: '', name: '', baud: 9600, formFeed: true, ...readJson(LKEY, {}) })
+export const saveLabelCfg = (c) => writeJson(LKEY, c)
 export const labelPrinterOn = () => { const c = labelCfg(); return c.mode !== 'browser' && (c.mode !== 'app' || !!c.address) && (c.mode !== 'receipt' || printerReady()) }
 // paired Bluetooth printers on this Android device (Sini Mart app only)
 export function scanBle() { return new Promise((r) => setTimeout(() => { try { r(JSON.parse(native()?.bleScan?.() || '[]')) } catch { r([]) } }, 50)) }

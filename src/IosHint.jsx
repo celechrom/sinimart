@@ -2,15 +2,16 @@
 // Safari can't print to Bluetooth/USB receipt printers, so receipts go through AirPrint (the print dialog).
 import { useState } from 'react'
 import { Share, X } from 'lucide-react'
+import { readText, writeText } from './device'
 
 export const isIOS = () => typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
 export const isStandalone = () => typeof window !== 'undefined' && (window.navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches)
 const KEY = 'sinimart-ios-hint'
 
 export function IosHint() {
-  const [show, setShow] = useState(() => { try { return isIOS() && !isStandalone() && !localStorage.getItem(KEY) } catch { return false } })
+  const [show, setShow] = useState(() => isIOS() && !isStandalone() && !readText(KEY))
   if (!show) return null
-  const close = () => { try { localStorage.setItem(KEY, '1') } catch { /* private mode */ } setShow(false) }
+  const close = () => { writeText(KEY, '1'); setShow(false) }
   return (
     <div className="ios-hint" role="note">
       <Share size={22} />

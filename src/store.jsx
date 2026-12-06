@@ -1,14 +1,15 @@
 import { createContext, useContext } from 'react'
 import { Store } from 'lucide-react'
 import { ALL, storeName } from './model'
+import { readText, writeText } from './device'
 
 // The shop this screen works on. POS: the device's shop. Back Office: chosen shop or "all".
 export const StoreCtx = createContext({ storeId: null, setStoreId: () => {} })
 export const useStore = () => useContext(StoreCtx)
 
 const KEY = (app) => 'sinimart-' + app + '-store'
-export function loadDeviceStore(app) { try { return localStorage.getItem(KEY(app)) } catch { return null } }
-export function saveDeviceStore(app, id) { try { localStorage.setItem(KEY(app), id) } catch { /* ignore */ } }
+export const loadDeviceStore = (app) => readText(KEY(app))
+export const saveDeviceStore = (app, id) => writeText(KEY(app), id)
 
 export function StorePicker({ db, stores, onPick, title = 'Which shop is this device in?', footer }) {
   return (

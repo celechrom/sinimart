@@ -1,4 +1,5 @@
 import { skey } from './channel'
+import { readJson, writeJson } from './device'
 // Customer-facing display: the POS publishes what the customer should see.
 // Same device: BroadcastChannel (+ last message in localStorage for late joiners).
 // Sini Mart Android app: forwarded to the second screen by the native bridge.
@@ -6,12 +7,12 @@ let chan = null
 try { chan = new BroadcastChannel('sinimart-cds') } catch { /* old browser */ }
 export function cdsSend(msg) {
   const m = { ...msg, at: Date.now() }
-  try { localStorage.setItem('sinimart-cds-last', JSON.stringify(m)) } catch { /* */ }
+  writeJson('sinimart-cds-last', m)
   try { chan?.postMessage(m) } catch { /* */ }
   try { window.SiniMartNative?.sendToDisplay?.(JSON.stringify(m)) } catch { /* */ }
 }
 export function cdsListen(cb) {
-  try { const last = JSON.parse(localStorage.getItem('sinimart-cds-last') || 'null'); if (last) cb(last) } catch { /* */ }
+  const last = readJson('sinimart-cds-last'); if (last) cb(last)
   const h = (e) => cb(e.data)
   chan?.addEventListener('message', h)
   window.__cds = (json) => { try { cb(typeof json === 'string' ? JSON.parse(json) : json) } catch { /* */ } }

@@ -8,6 +8,8 @@ import { createClient } from '@supabase/supabase-js'
 import { addStock, ALL } from './model'
 import { migrate, seedDb, r2, uid } from './lib'
 import { fetchT, cloudLimit } from './net'
+import { readText, writeText, readJson, writeJson, forget } from './device'
+import { readOutbox, writeOutbox } from './persist'
 
 export const DEFAULT_URL = 'https://pspmhzseebgskmmxdvkh.supabase.co'
 export const DEFAULT_KEY = 'sb_publishable_wDts5Dor3ya0Mv0s1aN38A_A9Rfnf_g'
@@ -19,17 +21,19 @@ const HEAVY = { receipts: 'date', stockMoves: 'date', timecards: 'in', shifts: '
 const LOCAL_ONLY_SETTINGS = ['nextReceiptNo']
 
 // ----- config (per device) -----
-const CFG = 'sinimart-cloud', OUT = 'sinimart-outbox'
+const CFG = 'sinimart-cloud'
 // "stuck": changes waiting and none accepted for this long. SINCE / TOLD are kept so a restart doesn't hide it.
 export const STALL_MS = 30 * 60000
 const TELL_AGAIN_MS = 6 * 3600000
 const SINCE = 'sinimart-outbox-since', TOLD = 'sinimart-outbox-told'
-const readTime = (k) => { try { return Number(localStorage.getItem(k)) || 0 } catch { return 0 } }
-const writeTime = (k, v) => { try { if (v) localStorage.setItem(k, String(v)); else localStorage.removeItem(k) } catch { /* */ } }
+const readTime = (k) => Number(readText(k)) || 0
+const writeTime = (k, v) => writeText(k, v || null)
 // the database itself says a record is badly formed (data or constraint error): sending it again won't help
 const refusedByDatabase = (error) => /^(22|23)/.test(String(error?.code || ''))
-export function loadCfg() { try { return JSON.parse(localStorage.getItem(CFG)) || null } catch { return null } }
-export function saveCfg(c) { try { if (c) localStorage.setItem(CFG, JSON.stringify(c)); else localStorage.removeItem(CFG) } catch { /* */ } }
+export const loadCfg = () => readJson(CFG)
+export const saveCfg = (c) => writeJson(CFG, c || null)
+// signing out of the cloud: nothing is left waiting for it
+export async function forgetWaiting() { await writeOutbox([]); forget(SINCE); forget(TOLD) }
 export function deviceCode() {
   const c = loadCfg() || {}
   if (c.device) return c.device
@@ -107,16 +111,39 @@ export function prune(d, days, storeId) {
 // ----- the engine -----
 export class Cloud {
   constructor(cfg, h) {
-    this.cfg = cfg; this.h = h // h: { getDb, applyRows(rows), setStock(levels), onStatus(s) }
+    this.cfg = cfg; this.h = h // h: { getDb, applyRows(rows), setStock(levels), onStatus(s), onStalled(s), keep: { read, write } }
     this.client = h.client || makeClient(cfg.url, cfg.key)
+    this.keep = h.keep || { read: readOutbox, write: writeOutbox }
     this.outbox = new Map()
-    try { for (const r of JSON.parse(localStorage.getItem(OUT) || '[]')) this.outbox.set(r.coll + '/' + r.id, r) } catch { /* */ }
-    this.status = { state: 'starting', pending: this.outbox.size, last: null, error: null }
+    this.status = { state: 'starting', pending: 0, last: null, error: null }
     this.timer = null; this.busy = false; this.stopped = false
     this.refused = new WeakMap() // change -> why the database refused it (kept, and tried again after a restart or an edit)
   }
   setStatus(p) { this.status = { ...this.status, ...p, pending: this.outbox.size }; this.h.onStatus?.(this.status) }
-  saveOutbox() { try { localStorage.setItem(OUT, JSON.stringify([...this.outbox.values()])) } catch { /* full */ } }
+  // changes left waiting when the app last closed; anything changed since is newer and stays
+  // (nothing is saved before they are read, or the saved list would be replaced by the new changes alone)
+  async loadOutbox() {
+    try {
+      for (const r of await this.keep.read()) { const k = r.coll + '/' + r.id; if (!this.outbox.has(k)) this.outbox.set(k, r) }
+    } finally {
+      this.loaded = true
+      this.setStatus({})
+      if (this.saveAgain) this.saveOutbox()
+    }
+  }
+  // one save at a time, always of the newest list; a device that is full is shown, not hidden
+  saveOutbox() {
+    if (!this.loaded || this.saving) { this.saveAgain = true; return this.saving }
+    this.saving = (async () => {
+      do {
+        this.saveAgain = false
+        const ok = await this.keep.write([...this.outbox.values()])
+        if (!ok) this.setStatus({ state: 'error', error: 'This device is full: changes waiting for the cloud may be lost if the app closes. Clear old data in Settings.' })
+      } while (this.saveAgain)
+      this.saving = null
+    })()
+    return this.saving
+  }
   enqueue(changes) {
     if (!changes.length) return
     for (const c of changes) this.outbox.set(c.coll + '/' + c.id, c)
@@ -135,6 +162,7 @@ export class Cloud {
     this.h.onStalled?.({ pending: this.outbox.size, minutes: Math.round((now - since) / 60000), why })
   }
   async start() {
+    await this.loadOutbox()
     this.watch = setInterval(() => this.checkStall(), 5 * 60000)
     const { data } = await this.client.auth.getSession()
     if (!data.session) { this.setStatus({ state: 'signed-out' }); return false }

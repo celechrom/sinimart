@@ -13,6 +13,7 @@ import { nameScore } from './ocr/match'
 import { incomingOf } from './Purchasing'
 import { aiCall, aiReady, photoForAi } from './ai'
 import { putImage, photoToDataUrl } from './images'
+import { readJson, writeJson } from './device'
 
 const copy = (text) => { navigator.clipboard?.writeText(text); toast('Copied') }
 const pad4 = (n) => String(n).padStart(4, '0')
@@ -377,10 +378,10 @@ export function ExpiryPhoto({ db, setDb, cloud }) {
 const HELPQ = 'sinimart-help'
 const HELP_EXAMPLES = ['How do I do a refund?', 'Macam mana nak tutup shift?', 'How do I receive stock from an invoice?', '怎么用二维码收款?', 'The cash is short — what do I do?']
 export function HelpBox({ db, user, cloud }) {
-  const [msgs, setMsgs] = useState(() => { try { return JSON.parse(localStorage.getItem(HELPQ) || '[]') } catch { return [] } })
+  const [msgs, setMsgs] = useState(() => readJson(HELPQ, []))
   const [q, setQ] = useState(''), [busy, setBusy] = useState(false)
   const end = useRef()
-  const keep = (list) => { setMsgs(list); try { localStorage.setItem(HELPQ, JSON.stringify(list.slice(-20))) } catch { /* */ } setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth' }), 50) }
+  const keep = (list) => { setMsgs(list); writeJson(HELPQ, list.slice(-20)); setTimeout(() => end.current?.scrollIntoView({ behavior: 'smooth' }), 50) }
   const send = async (text) => {
     const question = (text ?? q).trim(); if (!question || busy) return
     const before = msgs, list = [...msgs, { role: 'user', text: question }]

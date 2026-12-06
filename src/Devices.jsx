@@ -149,7 +149,7 @@ export function DeviceSettings({ db, pos }) {
       <h4 style={{ marginTop: 22 }}><MonitorSmartphone size={16} /> Customer display</h4>
       {native ? <div className="small">{hasNativeDisplay() ? 'Second screen found — the customer display opens on it automatically.' : 'No second screen on this device.'}</div>
         : <><div className="small muted" style={{ marginBottom: 8 }}>PC with a second monitor: open the display, then drag or full-screen it on the customer monitor. Android POS with a second screen: use the Sini Mart Android app — it opens there automatically.</div>
-          <button className="btn" onClick={async () => { await openCdsWindow(); setTimeout(() => cdsSend({ type: 'idle', store: db.stores?.[0]?.name }), 800) }}><MonitorSmartphone size={16} />Open customer display</button></>}
+          <button className="btn" onClick={() => { cdsSend({ type: 'idle', store: db.stores?.[0]?.name }); openCdsWindow() }}><MonitorSmartphone size={16} />Open customer display</button></>}
     </div>
   )
 }

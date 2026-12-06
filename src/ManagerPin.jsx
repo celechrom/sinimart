@@ -7,11 +7,12 @@ import { findByPin } from './pins'
 import { roleOf, can } from './model'
 import { notify } from './extras'
 import { money } from './lib'
+import { readJson, writeJson } from './device'
 
 // ---------- lockout: 5 wrong PINs → 30 s, 10 → 5 min (and the owner hears about it) ----------
 const GK = 'sinimart-pin-guard'
-const load = () => { try { return JSON.parse(localStorage.getItem(GK)) || { fails: 0, until: 0 } } catch { return { fails: 0, until: 0 } } }
-const save = (g) => { try { localStorage.setItem(GK, JSON.stringify(g)) } catch { /* */ } }
+const load = () => readJson(GK, { fails: 0, until: 0 })
+const save = (g) => writeJson(GK, g)
 export const lockLeft = () => Math.max(0, Math.ceil((load().until - Date.now()) / 1000))
 export function pinOk() { save({ fails: 0, until: 0 }) }
 export function pinWrong(db, where = 'POS') {

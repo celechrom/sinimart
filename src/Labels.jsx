@@ -6,11 +6,12 @@ import { createPortal } from 'react-dom'
 import JsBarcode from 'jsbarcode'
 import { Printer, Search, Plus, Trash2, Tags, X, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
 import { money, fmtDate } from './lib'
-import { Modal, toast, askConfirm, PrintBus } from './ui'
+import { Modal, toast, askConfirm, PrintBus, printWhenDrawn } from './ui'
 import { priceOf, storeName, ALL } from './model'
 import { useStore } from './store'
 import { promoPriceFor, unitsOf, activePromos, findCode } from './retail'
 import { printerReady, sendBytes, rasterBytes, printerCfg, labelPrinterOn, labelCfg, sendLabel } from './printer'
+import { readText, writeText } from './device'
 
 export const SIZES = {
   'tag-50x30': { label: 'Label roll 50 × 30 mm', w: 50, h: 30 },
@@ -114,8 +115,8 @@ function TagDesigner({ db, setDb, onClose }) {
           <div className="row" style={{ gap: 8, marginTop: 10 }}><button className="btn" onClick={addText}><Plus size={15} />Add a text line</button><button className="btn" onClick={addField}><Plus size={15} />Add item information</button></div>
         </div>
         <div style={{ flex: '0 0 auto' }}>
-          <div className="small muted" style={{ marginBottom: 6 }}>Preview ({SIZES[localStorage.getItem('sm-label-size') || 'tag-50x30']?.label || ''})</div>
-          {(() => { const z = SIZES[localStorage.getItem('sm-label-size') || 'tag-50x30'] || SIZES['tag-50x30']; return <div className="lb-preview" style={{ zoom: 1.6 }}><div className="lb-cell" style={{ width: z.w + 'mm', height: z.h + 'mm', background: '#fff', color: '#000', boxShadow: 'var(--shadow)', borderRadius: 3 }}><LabelBody l={sample} kind="tag" s={s2} /></div></div> })()}
+          <div className="small muted" style={{ marginBottom: 6 }}>Preview ({SIZES[readText('sinimart-label-size', 'tag-50x30')]?.label || ''})</div>
+          {(() => { const z = SIZES[readText('sinimart-label-size', 'tag-50x30')] || SIZES['tag-50x30']; return <div className="lb-preview" style={{ zoom: 1.6 }}><div className="lb-cell" style={{ width: z.w + 'mm', height: z.h + 'mm', background: '#fff', color: '#000', boxShadow: 'var(--shadow)', borderRadius: 3 }}><LabelBody l={sample} kind="tag" s={s2} /></div></div> })()}
           <div className="small muted" style={{ marginTop: 8, maxWidth: 260 }}>If the tag looks full, hide a section or make the sizes smaller — what you see here is what prints.</div>
         </div>
       </div>
@@ -127,14 +128,14 @@ export function LabelsPage({ db, setDb }) {
   const s = db.settings
   const { storeId: ctxStore } = useStore()
   const [shop, setShop] = useState(ctxStore && ctxStore !== ALL ? ctxStore : db.stores[0].id)
-  const [kind, setKind] = useState(() => localStorage.getItem('sm-label-kind') || 'tag')
-  const [size, setSize] = useState(() => localStorage.getItem('sm-label-size') || 'tag-50x30')
+  const [kind, setKind] = useState(() => readText('sinimart-label-kind', 'tag'))
+  const [size, setSize] = useState(() => readText('sinimart-label-size', 'tag-50x30'))
   const [list, setList] = useState([]) // { key, itemId, unitId, copies }
   const [q, setQ] = useState('')
   const [printing, setPrinting] = useState(false)
   const [sending, setSending] = useState(false) // a second tap must not print the labels twice
   const [design, setDesign] = useState(false)
-  useEffect(() => { try { localStorage.setItem('sm-label-kind', kind); localStorage.setItem('sm-label-size', size) } catch { /* */ } }, [kind, size])
+  useEffect(() => { writeText('sinimart-label-kind', kind); writeText('sinimart-label-size', size) }, [kind, size])
 
   const sellable = db.items.filter((i) => !i.hasVariants)
   const matches = q ? sellable.filter((i) => (i.name + ' ' + (i.sku || '') + ' ' + (i.barcode || '')).toLowerCase().includes(q.toLowerCase())).sort(matchOrder(q)).slice(0, 8) : []
@@ -185,8 +186,8 @@ export function LabelsPage({ db, setDb }) {
     document.head.appendChild(style)
     const done = () => { setPrinting(false); style.remove() }
     window.addEventListener('afterprint', done, { once: true })
-    const t = setTimeout(() => { try { window.print() } catch { done() } }, 150)
-    return () => { clearTimeout(t); window.removeEventListener('afterprint', done) }
+    printWhenDrawn(document.getElementById('print-root')).catch(done)
+    return () => window.removeEventListener('afterprint', done)
   }, [printing]) // eslint-disable-line
 
   const host = document.getElementById('print-root')
