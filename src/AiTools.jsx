@@ -14,6 +14,7 @@ import { incomingOf } from './Purchasing'
 import { aiCall, aiReady, photoForAi } from './ai'
 import { putImage, photoToDataUrl } from './images'
 import { readJson, writeJson } from './device'
+import { findBarcode } from './catalog'
 
 const copy = (text) => { navigator.clipboard?.writeText(text); toast('Copied') }
 const pad4 = (n) => String(n).padStart(4, '0')
@@ -413,7 +414,7 @@ export function PhotoMatch({ db, setDb, cloud }) {
   const ref = useRef()
   const matchOf = (r) => {
     const bc = String(r.barcode || '').replace(/\D/g, '')
-    if (bc.length >= 6) { const it = db.items.find((i) => i.barcode === bc || (i.barcodes || []).includes(bc)); if (it) return { itemId: it.id, how: 'barcode' } }
+    if (bc.length >= 6) { const it = findBarcode(db.items, bc)?.item; if (it) return { itemId: it.id, how: 'barcode' } }
     const id = bestMatch(db, [r.name, r.size].filter(Boolean).join(' '), 0.6)
     return { itemId: id, how: id ? 'name' : '' }
   }

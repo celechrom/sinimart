@@ -8,7 +8,7 @@ import { latestDb } from './live'
 import { readJson, writeJson, savedNames, forget } from './device'
 
 // ----- barcodes: main + extra barcodes (same product, different packaging / supplier) -----
-export const codesOf = (item) => [item?.barcode, ...(item?.barcodes || [])].filter(Boolean)
+export { codesOf } from './catalog'
 export const parseCodes = (text) => [...new Set(String(text || '').split(/[\s,;|]+/).map((x) => x.trim()).filter(Boolean))]
 
 // ----- bundles / hampers: selling one takes each component out of stock -----
@@ -56,11 +56,7 @@ export function stockForLine(d, l, storeId, { date = Date.now(), note = '', by =
 
 // ----- price levels (e.g. WHOLESALE): customers or a ticket can use their own price list -----
 export const levelsOf = (db) => db.settings.priceLevels || []
-export function levelPrice(item, levelId) {
-  if (!levelId || !item) return null
-  const v = item.levelPrices?.[levelId]
-  return v === undefined || v === null || v === '' ? null : Number(v)
-}
+export { levelPrice } from './catalog'
 
 // ----- gift vouchers: balance = value + sum of the voucher ledger (redemptions are negative) -----
 export const VOUCHER = 'Voucher'

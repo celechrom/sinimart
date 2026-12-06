@@ -10,6 +10,7 @@ import { addStock, stockOf, storeName, nameCase, ALL } from './model'
 import { useStore } from './store'
 import { receiveOnPO } from './Purchasing'
 import { addBatch, recordPrice, costAlert } from './retail'
+import { matchesText, findBarcode } from './catalog'
 
 const STATUS = { pending: ['Waiting for approval', 'badge'], accepted: ['Accepted', 'badge green'], rejected: ['Rejected', 'badge red'] }
 const FLAG = {
@@ -51,7 +52,7 @@ export function applyReceiving(d, rec, user, updateCost) {
     }
     if (row.code) { it.supplierCodes = [...new Set([...(it.supplierCodes || []), row.code])] }
     // learn the barcode: first one becomes the main barcode, others are kept as extra barcodes
-    if (row.barcode && !d.items.some((x) => x.barcode === row.barcode || x.barcodes?.includes(row.barcode))) { if (!it.barcode) it.barcode = row.barcode; else it.barcodes = [...(it.barcodes || []), row.barcode] }
+    if (row.barcode && !findBarcode(d.items, row.barcode)) { if (!it.barcode) it.barcode = row.barcode; else it.barcodes = [...(it.barcodes || []), row.barcode] }
   }
   const a = rec.ai || {}
   let sp = sup ? d.suppliers.find((s) => normText(s.name) === normText(sup)) : null
@@ -410,7 +411,7 @@ function Conf({ r }) {
 function ItemPicker({ db, row, isManager, onClose, onPick, onCreate }) {
   const [q, setQ] = useState('')
   const list = useMemo(() => {
-    if (q.trim()) return db.items.map((i) => ({ i, s: (i.name + ' ' + i.sku + ' ' + i.barcode).toLowerCase().includes(q.toLowerCase()) ? 1 : nameScore(q, i.name) })).filter((x) => x.s > 0.3).sort((a, b) => b.s - a.s).slice(0, 30)
+    if (q.trim()) return db.items.map((i) => ({ i, s: matchesText(i, q) ? 1 : nameScore(q, i.name) })).filter((x) => x.s > 0.3).sort((a, b) => b.s - a.s).slice(0, 30)
     return (row.candidates || []).map((c) => ({ i: db.items.find((x) => x.id === c.itemId), s: c.score })).filter((x) => x.i)
   }, [q, db.items, row])
   return (

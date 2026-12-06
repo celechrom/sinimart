@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMore } from './more'
-import { matchOrder } from './sorted'
 import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History, Pencil, Check, ChevronLeft, ChevronDown, ChevronUp, Layers, MessageSquare, Rows3, Columns3, Settings2 } from 'lucide-react'
 import { calcTicket, money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, phoneMsg, emailOk, TILE_COLORS } from './lib'
 import { Modal, Field, initials, toast, askConfirm, rowButton } from './ui'
@@ -11,7 +10,7 @@ import { useImage } from './images'
 import { unitsOf, findCode, fmtQty, lowLevel, logAudit, balanceOf, promoPriceFor, addCredit, isCash } from './retail'
 import { cdsSend } from './cds'
 import { openDrawer as kickDrawer } from './printer'
-import { codesOf, isBundle, bundleAvail, levelsOf, levelPrice, notify } from './extras'
+import { isBundle, bundleAvail, levelsOf, levelPrice, notify } from './extras'
 import { latestDb, setPaymentOpen } from './live'
 import { withLog, withLogs, TicketHistory, CreditHistory, addedNote } from './TicketLog'
 import { pagesFor, shelfSize, sizeFor, resizeTiles, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS, TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
@@ -20,6 +19,7 @@ import { ScanButton } from './Scanner'
 import { askReason, askManagerPin, isManagerUser, bigMoneyOk, bigLimit } from './ManagerPin'
 import { uniqueName, clip, TICKET_NAME_MAX, NAME_MAX, cashOk } from './valid'
 import { readJson, writeJson, readText, writeText, forget } from './device'
+import { searchItems } from './catalog'
 
 export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
@@ -97,7 +97,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     if (cat !== 'all' && cat !== 'discounts' && db.categories.some((c) => c.id === cat)) list = list.filter((i) => i.categoryId === cat)
     if (q.trim()) {
       const t = q.toLowerCase()
-      list = shopItems.filter((i) => !i.hasVariants && i.available !== false && (i.name.toLowerCase().includes(t) || (i.sku || '').toLowerCase().includes(t) || codesOf(i).some((c) => c.includes(t)))).sort(matchOrder(t))
+      list = searchItems(shopItems.filter((i) => !i.hasVariants && i.available !== false), t)
     }
     return list
   }, [shopItems, cat, q])

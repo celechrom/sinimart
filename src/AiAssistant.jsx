@@ -11,6 +11,7 @@ import { nameScore } from './ocr/match'
 import { aiCall, aiReady, photoForAi, myDayStart, ymd } from './ai'
 import { UsageMeter } from './AiTools'
 import { readJson, writeJson } from './device'
+import { findBarcode } from './catalog'
 
 const DAY = 86400000
 const FN_URL = 'https://github.com/celechrom/sinimart/blob/main/supabase/functions/ai/index.ts'
@@ -375,7 +376,7 @@ export function NewItemFromPhoto({ db, cloud, onClose, onUse }) {
     if (!res?.name) return []
     return db.items.filter((i) => !i.hasVariants).map((i) => ({ i, s: nameScore(res.name, i.name) })).filter((x) => x.s >= 0.45).sort((a, b) => b.s - a.s).slice(0, 6).map((x) => x.i)
   }, [res]) // eslint-disable-line
-  const dupe = res?.barcode && db.items.find((i) => i.barcode === res.barcode || i.barcodes?.includes(res.barcode))
+  const dupe = res?.barcode && findBarcode(db.items, res.barcode)?.item
   const use = () => {
     const cat = db.categories.find((c) => c.name === res.category)
     const prices = similar.map((i) => Number(i.price)).filter((p) => p > 0).sort((a, b) => a - b)

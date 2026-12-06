@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { matchOrder } from './sorted'
 import { Plus, Trash2, Wand2, Send, PackageCheck, Copy, ArrowLeft, Truck, ArrowRight } from 'lucide-react'
 import { money, r2, uid, fmtDate, fmtDT, isoDay } from './lib'
 import { Modal, Field, toast, askConfirm } from './ui'
@@ -9,6 +8,7 @@ import { normText } from './ocr/parse'
 import { recordPrice, costAlert, addBatch, unitsOf, fmtQty, findCode, lowLevel, logAudit } from './retail'
 import { soldQty } from './extras'
 import { bigMoneyOk } from './ManagerPin'
+import { searchItems } from './catalog'
 
 const PO_STATUS = { draft: ['Draft', 'badge gray'], ordered: ['Ordered', 'badge'], partial: ['Partly received', 'badge amber'], received: ['Received', 'badge green'], closed: ['Closed', 'badge gray'] }
 const pad = (n) => String(n).padStart(4, '0')
@@ -108,7 +108,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
   const [q, setQ] = useState('')
   const locked = !['draft'].includes(p.status)
   const items = db.items.filter((i) => !i.hasVariants)
-  const matches = q ? items.filter((i) => (i.name + ' ' + i.sku + ' ' + i.barcode).toLowerCase().includes(q.toLowerCase()) && !p.lines.some((l) => l.itemId === i.id)).sort(matchOrder(q)).slice(0, 8) : []
+  const matches = searchItems(items.filter((i) => !p.lines.some((l) => l.itemId === i.id)), q, 8)
   const add = (i, qty = 1) => { const big = [...(i.units || [])].sort((a, b) => b.qty - a.qty)[0]; const u = big || null; setP((x) => ({ ...x, lines: [...x.lines, { itemId: i.id, qty, unitId: u?.id || 'base', unitQty: u?.qty || 1, cost: u ? (u.cost ?? r2(i.cost * u.qty)) : i.cost, received: 0 }] })); setQ('') }
   const setUnit = (k, unitId) => { const l = p.lines[k]; const it = db.items.find((i) => i.id === l.itemId); const u = unitsOf(it).find((x) => x.id === unitId); upd(k, { unitId, unitQty: u.qty, cost: u.id === 'base' ? it.cost : (u.cost ?? r2(it.cost * u.qty)) }) }
   const upd = (k, patch) => setP({ ...p, lines: p.lines.map((l, j) => (j === k ? { ...l, ...patch } : l)) })
@@ -291,7 +291,7 @@ function TransferEditor({ db, user, t: init, onClose, onSend }) {
   const [t, setT] = useState(init)
   const [q, setQ] = useState('')
   const items = db.items.filter((i) => i.trackStock && !i.hasVariants)
-  const matches = q ? items.filter((i) => (i.name + ' ' + i.sku + ' ' + i.barcode).toLowerCase().includes(q.toLowerCase()) && !t.lines.some((l) => l.itemId === i.id)).sort(matchOrder(q)).slice(0, 8) : []
+  const matches = searchItems(items.filter((i) => !t.lines.some((l) => l.itemId === i.id)), q, 8)
   const add = (i) => { setT({ ...t, lines: [...t.lines, { itemId: i.id, qty: 1 }] }); setQ('') }
   // H4: whole numbers for pieces, at least 1, never more than the source shop has
   const lineErr = (l) => { const it = db.items.find((i) => i.id === l.itemId); const n = Number(l.qty); const src = stockOf(it, t.from)

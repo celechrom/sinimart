@@ -1,5 +1,7 @@
 // ---------- Multi-shop, permissions and item helpers ----------
 import { r2 } from './lib'
+import { priceOf } from './catalog'
+export { priceOf }
 
 // ----- shops -----
 export const DEFAULT_STORES = [
@@ -22,11 +24,6 @@ export function addStock(item, storeId, delta) {
 export function setStock(item, storeId, qty) {
   item.stockBy = item.stockBy || {}
   item.stockBy[storeId] = r2(qty)
-}
-export function priceOf(item, storeId) {
-  if (!item) return null
-  const o = item.priceBy?.[storeId]
-  return o !== undefined && o !== null && o !== '' ? Number(o) : item.price
 }
 // Items as one shop sees them: stock + price resolved for that shop.
 // Read-only view for display/selling; write stock through addStock().

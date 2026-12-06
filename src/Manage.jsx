@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMore } from './more'
-import { matchOrder } from './sorted'
 import { Plus, Download, Upload, Trash2, Search, AlertTriangle, ChevronRight, ChevronDown, ImagePlus, X, ClipboardPaste, Sparkles, ScanLine } from 'lucide-react'
 import { money, r2, uid, autoSkus, fmtDT, toCsv, parseCsv, parseTable, downloadFile, TILE_COLORS, migrate, phoneOk, phoneMsg, emailOk } from './lib'
 import { Modal, Field, SwitchRow, toast, initials, askConfirm, textOn } from './ui'
@@ -12,13 +11,14 @@ import { useImage, putImage, deleteImage, photoToDataUrl } from './images'
 import { recordPrice, queueTag, fmtQty, lowLevel, addBatch, findCode, baseUnit, isCash, logAudit } from './retail'
 import { NAME_MAX, ITEM_NAME_MAX, TICKET_NAME_MAX, sameName, clip, RESERVED_PAY } from './valid'
 const RECEIPT_LINE_MAX = 120
-import { codesOf, parseCodes, bundleCost, levelsOf } from './extras'
+import { parseCodes, bundleCost, levelsOf } from './extras'
 import { CloudSync } from './Cloud'
 import { hashPin, hasPin, pinInUse, WEAK_PINS } from './pins'
 import { DeviceSettings } from './Devices'
 import { DuitNowCard, PriceLevelsCard, AlertsCard, PosOptionsCard } from './Setup'
 import { NewItemFromPhoto } from './AiAssistant'
 import { mapHeaders, previewItemImport, importItemRows, warningGroups, packGroups, packFactors, sureSizes } from './itemImport'
+import { matchesText, searchItems, findBarcode } from './catalog'
 
 const Toolbar = ({ children }) => <div className="toolbar">{children}</div>
 const SearchBox = ({ value, onChange, ph = 'Search' }) => (
@@ -110,7 +110,7 @@ export function Items({ db, setDb, user, cloud }) {
   const fileRef = useRef()
   const st = (i) => stockOf(i, storeId)
   const kids = (id) => db.items.filter((x) => x.parentId === id)
-  const matchQ = (i) => !q || (i.name + ' ' + (i.sku || '') + ' ' + codesOf(i).join(' ')).toLowerCase().includes(q.toLowerCase())
+  const matchQ = (i) => matchesText(i, q)
   const lowOf = (i) => i.trackStock && st(i) <= (storeId === ALL ? i.lowStock : lowLevel(i, storeId)) && st(i) > 0
   const outOf = (i) => i.trackStock && st(i) <= 0
   const rows = db.items.filter((i) => !i.parentId).filter((i) => {
@@ -164,10 +164,10 @@ export function Items({ db, setDb, user, cloud }) {
   const scanCheck = async () => {
     const code = await askScan(); if (!code) return
     const c = String(code).trim()
-    const it = db.items.find((x) => x.barcode === c || (x.barcodes || []).includes(c)) || db.items.find((x) => x.sku && x.sku === c)
+    const hit = findCode(db.items, c), it = hit?.item
     if (it) {
       const p = it.parentId ? db.items.find((x) => x.id === it.parentId) || it : it
-      toast(`Found: ${it.name} · ${money(it.price ?? p.price, db.settings)}${it.trackStock ? ' · stock ' + stockOf(it, storeId) : ''}`)
+      toast(`Found: ${it.name}${hit.unit ? ` (${hit.unit.name})` : ''} · ${money(hit.unit?.price ?? it.price ?? p.price, db.settings)}${it.trackStock ? ' · stock ' + fmtQty(it, stockOf(it, storeId)) : ''}`)
       if (canEdit) setEdit({ ...p, price: p.price ?? '' }); return
     }
     if (!canEdit) return toast(`Barcode ${c} is not in the system`)
@@ -349,7 +349,10 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
     other: [...Object.values(f.levelPrices || {}), ...(f.units || []).flatMap((u) => [u.price, u.cost]), ...(vOn ? vars.flatMap((v) => [v.price, v.cost]) : [])].some(neg) ? 'Pack, variant and price-level prices can\'t be negative' : '',
   }
   // M4: pack sizes — 2 or more inside, each barcode belongs to one thing only
-  const ownCodes = [f.barcode, ...parseCodes(f.barcodesText || '')].filter(Boolean)
+  const ownCodes = [f.barcode, ...parseCodes(f.barcodesText || '')].map((c) => String(c).trim()).filter(Boolean)
+  const others = db.items.filter((i) => i.id !== f.id && i.parentId !== f.id)
+  const taken = ownCodes.map((c) => ({ c, hit: findBarcode(others, c) })).find((x) => x.hit)
+  errs.barcode = taken ? `${taken.c} is already the barcode of ${taken.hit.item.name}${taken.hit.unit ? ' (' + taken.hit.unit.name + ')' : ''}` : ''
   errs.packs = (f.units || []).map((u, k) => {
     const q = Number(u.qty), code = String(u.barcode || '').trim()
     if (!String(u.name || '').trim()) return 'Type the unit name, e.g. CARTON'
@@ -357,7 +360,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
     if (f.soldBy !== 'weight' && !Number.isInteger(q)) return 'Whole number inside'
     if (code && ownCodes.includes(code)) return 'Same barcode as the item itself'
     if (code && (f.units || []).some((x, j) => j !== k && String(x.barcode || '').trim() === code)) return 'Two pack sizes have this barcode'
-    const other = code && findCode(db.items.filter((i) => i.id !== f.id && i.parentId !== f.id), code)
+    const other = code && findCode(others, code)
     if (other) return `Barcode already used by ${other.item.name}${other.unit ? ' (' + other.unit.name + ')' : ''}`
     return ''
   })
@@ -368,7 +371,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
     if (cost && p < cost) return `${u.name || 'Pack'} ${money(p, db.settings)} is below its cost ${money(cost, db.settings)}`
     return ''
   })
-  const priceErr = errs.price || errs.cost || Object.values(errs.shopPrice).find(Boolean) || Object.values(errs.shopStock).find(Boolean) || errs.other || (errs.packs.find(Boolean) ? 'Pack sizes: ' + errs.packs.find(Boolean) : '')
+  const priceErr = errs.barcode || errs.price || errs.cost || Object.values(errs.shopPrice).find(Boolean) || Object.values(errs.shopStock).find(Boolean) || errs.other || (errs.packs.find(Boolean) ? 'Pack sizes: ' + errs.packs.find(Boolean) : '')
   const itemWhy = !f.name.trim() ? 'Type the item name' : vOn && !vars.length ? 'Add at least one variant value' : priceErr ? 'Fix the field marked in red' + (errs.other ? ': ' + errs.other : '') : ''
   const valid = !itemWhy
   return (
@@ -415,7 +418,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
           <Field label={`Price (${db.settings.currency}) — empty = ask at sale`}><input className="input" type="number" step="0.01" min="0" value={f.price ?? ''} onChange={set('price')} placeholder="Variable" />{errs.price && <span className="field-err">{errs.price}</span>}</Field>
           {showCost && <Field label="Cost" error={errs.cost}><input className="input" type="number" step="0.01" value={f.cost} onChange={set('cost')} /></Field>}
           <Field label="SKU"><input className="input" value={f.sku} onChange={set('sku')} placeholder="Automatic when saved" /></Field>
-          <Field label="Barcode"><div className="row"><input aria-label="Barcode" className="input grow" value={f.barcode} onChange={set('barcode')} inputMode="numeric" /><ScanButton onCode={(c) => setF((x) => ({ ...x, barcode: c }))} /><button className="btn sm" onClick={() => setF({ ...f, barcode: genBarcode() })}>Generate</button></div></Field>
+          <Field label="Barcode" error={errs.barcode}><div className="row"><input aria-label="Barcode" className="input grow" value={f.barcode} onChange={set('barcode')} inputMode="numeric" /><ScanButton onCode={(c) => setF((x) => ({ ...x, barcode: c }))} /><button className="btn sm" onClick={() => setF({ ...f, barcode: genBarcode() })}>Generate</button></div></Field>
           <Field label="Other barcodes (same product, other packaging) — separate with commas"><div className="row"><input aria-label="Other barcodes" className="input grow" value={f.barcodesText} onChange={set('barcodesText')} placeholder="e.g. 9556001000011, 9300601000011" /><ScanButton onCode={(c) => setF((x) => ({ ...x, barcodesText: [x.barcodesText, c].filter((t) => t && t.trim()).join(', ') }))} /></div></Field>
           {f.trackStock && <Field label="Low stock alert at"><input className="input" type="number" step="any" value={f.lowStock} onChange={set('lowStock')} /></Field>}
         </div>
@@ -430,7 +433,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
               {!f.bundle.length && <tr><td colSpan={8} className="muted">Add the items that go inside</td></tr>}</tbody></table>
           <div style={{ position: 'relative', marginTop: 8 }}>
             <input className="input" placeholder="Add item — search or scan barcode" value={bq} onChange={(e) => setBq(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const hit = findCode(db.items.filter((i) => !i.hasVariants && !i.bundle?.length), bq); if (hit) { setF({ ...f, bundle: [...f.bundle.filter((c) => c.itemId !== hit.item.id), { itemId: hit.item.id, qty: hit.unit?.qty || 1 }] }); setBq('') } } }} />
-            {bq && <div className="card" style={{ position: 'absolute', left: 0, right: 0, top: 46, zIndex: 5, padding: '4px 0' }}>{db.items.filter((i) => !i.hasVariants && !i.bundle?.length && i.id !== id && (i.name + ' ' + codesOf(i).join(' ')).toLowerCase().includes(bq.toLowerCase())).slice(0, 8).map((i) => <div key={i.id} className="list-item" style={{ padding: '10px 12px' }} onClick={() => { setF({ ...f, bundle: [...f.bundle.filter((c) => c.itemId !== i.id), { itemId: i.id, qty: 1 }] }); setBq('') }}><span className="grow">{i.name}</span><span className="muted small">{money(i.price, db.settings)}</span></div>)}</div>}
+            {bq && <div className="card" style={{ position: 'absolute', left: 0, right: 0, top: 46, zIndex: 5, padding: '4px 0' }}>{searchItems(db.items.filter((i) => !i.hasVariants && !i.bundle?.length && i.id !== id), bq, 8).map((i) => <div key={i.id} className="list-item" style={{ padding: '10px 12px' }} onClick={() => { setF({ ...f, bundle: [...f.bundle.filter((c) => c.itemId !== i.id), { itemId: i.id, qty: 1 }] }); setBq('') }}><span className="grow">{i.name}</span><span className="muted small">{money(i.price, db.settings)}</span></div>)}</div>}
           </div>
           {showCost && <div className="muted small" style={{ marginTop: 6 }}>Cost of the bundle: <b>{money(bundleCost(db, f), db.settings)}</b> · items bought separately: {money(f.bundle.reduce((a, c) => a + (db.items.find((i) => i.id === c.itemId)?.price || 0) * (Number(c.qty) || 0), 0), db.settings)}</div>}
         </Field>}
@@ -660,7 +663,7 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
   const [a, setA] = useState(adj)
   const [q, setQ] = useState('')
   const tracked = db.items.filter((i) => i.trackStock && !i.hasVariants)
-  const matches = q ? tracked.filter((i) => (i.name + i.sku + codesOf(i).join(' ')).toLowerCase().includes(q.toLowerCase()) && !a.lines.some((l) => l.itemId === i.id)).sort(matchOrder(q)).slice(0, 6) : []
+  const matches = searchItems(tracked.filter((i) => !a.lines.some((l) => l.itemId === i.id)), q, 6)
   const add = (i) => { setA({ ...a, lines: [...a.lines, { itemId: i.id, qty: '', cost: '' }] }); setQ('') }
   const count = a.reason === 'Inventory count'
   const qtyLabel = count ? 'Counted' : a.reason === 'Receive items' ? 'Add qty' : 'Remove qty'

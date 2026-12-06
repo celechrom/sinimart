@@ -1,6 +1,5 @@
 // Back Office screens: promotions, suppliers, bulk pricing, customer credit, expiry, void log
 import { useMemo, useState } from 'react'
-import { matchOrder } from './sorted'
 import { CreditHistory } from './TicketLog'
 import { Plus, Trash2, Download, Send, Copy, AlertTriangle, TrendingUp, CalendarClock, Percent, PackageX, Sparkles } from 'lucide-react'
 import { money, r2, uid, fmtDT, fmtDate, isoDay, toCsv, downloadFile, addDays, MAX_PRICE } from './lib'
@@ -12,6 +11,7 @@ import { normText } from './ocr/parse'
 import { askReason, bigMoneyOk } from './ManagerPin'
 import { aiReady } from './ai'
 import { suggestClearance } from './AiAssistant'
+import { searchItems, matchesText } from './catalog'
 
 const Toolbar = ({ children }) => <div className="toolbar">{children}</div>
 const STATE = { active: ['Active', 'badge green'], scheduled: ['Scheduled', 'badge'], ended: ['Ended', 'badge gray'], off: ['Off', 'badge gray'], 'not today': ['Not today', 'badge amber'] }
@@ -42,7 +42,7 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
   const [p, setP] = useState(init)
   const [q, setQ] = useState('')
   const items = db.items.filter((i) => !i.parentId)
-  const matches = q ? items.filter((i) => i.name.toLowerCase().includes(q.toLowerCase()) && !p.itemIds.includes(i.id)).sort(matchOrder(q)).slice(0, 6) : []
+  const matches = searchItems(items.filter((i) => !p.itemIds.includes(i.id)), q, 6)
   // M8: say what is missing, and stop deals that give stock away
   const qn = Number(p.qty), pr = Number(p.price), pc = Number(p.percent)
   const why = !p.name.trim() ? 'Type the name' : !(p.itemIds.length || p.categoryIds.length) ? 'Add items or tick a category' : p.type === 'multibuy' && !(Number.isInteger(qn) && qn >= 2 && qn <= 100) ? 'Buy 2 to 100 items' : p.type !== 'percent' && !(pr > 0) ? 'Type the price' : p.type !== 'percent' && pr > 99999 ? 'Price too high' : p.type === 'percent' && !(pc >= 1 && pc <= 90) ? 'Percent off from 1 to 90' : p.end && p.start && p.end < p.start ? 'The end date is before the start' : ''
@@ -145,7 +145,7 @@ export function BulkPricing({ db, setDb, user }) {
   const [target, setTarget] = useState(storeId === ALL ? 'base' : storeId)
   const [picked, setPicked] = useState({})
   const alerts = (db.priceAlerts || []).filter((a) => db.items.some((i) => i.id === a.id))
-  const items = db.items.filter((i) => !i.hasVariants && i.price != null && (cat === 'all' || i.categoryId === cat || db.items.find((p) => p.id === i.parentId)?.categoryId === cat) && (sup === 'all' || i.supplierId === sup) && (!q || i.name.toLowerCase().includes(q.toLowerCase())))
+  const items = db.items.filter((i) => !i.hasVariants && i.price != null && (cat === 'all' || i.categoryId === cat || db.items.find((p) => p.id === i.parentId)?.categoryId === cat) && (sup === 'all' || i.supplierId === sup) && matchesText(i, q))
   const cur = (i) => (target === 'base' ? i.price : priceOf(i, target))
   // H6: the number is checked first; a price never becomes 0, negative, NaN or endless
   const v = Number(val)

@@ -7,8 +7,8 @@ import { money, r2, uid, isoDay } from './lib'
 import { Field, toast, printNode } from './ui'
 import { priceOf, nameCase } from './model'
 import { getImage } from './images'
-import { matchOrder } from './sorted'
 import { aiCall, aiReady } from './ai'
+import { searchItems } from './catalog'
 
 const ORANGE = '#c65000', BRIGHT = '#ff7518', YELLOW = '#ffd400', INK = '#1f1f1f'
 const FONT = "'Arial Black','Arial Bold','Noto Sans SC','Noto Sans Arabic','Microsoft YaHei','PingFang SC',Arial,Helvetica,sans-serif"
@@ -166,7 +166,7 @@ export function Posters({ db, setDb, cloud }) {
   const refs = useRef([])
   const set = (patch) => setSpec((x) => ({ ...x, ...patch }))
   const items = useMemo(() => Object.fromEntries(db.items.map((i) => [i.id, i])), [db.items])
-  const results = useMemo(() => { const t = q.trim().toLowerCase(); if (t.length < 2) return []; return db.items.filter((i) => !i.hasVariants && (i.name.toLowerCase().includes(t) || i.barcode === t)).sort(matchOrder(t)).slice(0, 12) }, [q, db.items])
+  const results = useMemo(() => { const t = q.trim().toLowerCase(); if (t.length < 2) return []; return searchItems(db.items.filter((i) => !i.hasVariants), t, 12) }, [q, db.items])
   const shop0 = spec.shops[0] || db.stores[0]?.id
   useEffect(() => { let alive = true; (async () => { const out = {}; for (const r of list) { const it = items[r.id]; if (it?.image && !(it.image in imgs)) out[it.image] = await getImage(it.image).catch(() => null) } if (alive && Object.keys(out).length) setImgs((x) => ({ ...x, ...out })) })(); return () => { alive = false } }, [list]) // eslint-disable-line
 

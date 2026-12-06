@@ -5,8 +5,8 @@ import { matchOrder } from './sorted'
 import { Search, Tag, Layers, Package } from 'lucide-react'
 import { Modal } from './ui'
 import { money } from './lib'
-import { codesOf } from './extras'
 import { readText, writeText } from './device'
+import { matchesText } from './catalog'
 
 // Shelves: the sales screen's front page. Each shelf is a cols × rows grid
 // that is stretched to fill the screen; tiles are keyed by square number
@@ -53,7 +53,7 @@ export function TilePicker({ db, items, onPick, onClose }) {
   const m = (n) => money(n, db.settings)
   const ql = q.trim().toLowerCase()
   const list = tab === 'items'
-    ? items.filter((i) => !i.parentId && i.available !== false && (!ql || (i.name + ' ' + (i.sku || '') + ' ' + codesOf(i).join(' ')).toLowerCase().includes(ql))).sort(matchOrder(ql)).slice(0, 60).map((i) => ({ kind: 'item', id: i.id, name: i.name, sub: i.hasVariants ? 'variants' : i.price == null ? 'Variable' : m(i.price) }))
+    ? items.filter((i) => !i.parentId && i.available !== false && matchesText(i, ql)).sort(matchOrder(ql)).slice(0, 60).map((i) => ({ kind: 'item', id: i.id, name: i.name, sub: i.hasVariants ? 'variants' : i.price == null ? 'Variable' : m(i.price) }))
     : tab === 'categories' ? db.categories.filter((c) => !ql || c.name.toLowerCase().includes(ql)).map((c) => ({ kind: 'category', id: c.id, name: c.name, sub: `${db.items.filter((i) => i.categoryId === c.id).length} items`, color: c.color }))
     : db.discounts.filter((d) => !ql || d.name.toLowerCase().includes(ql)).map((d) => ({ kind: 'discount', id: d.id, name: d.name, sub: d.type === 'percent' ? d.value + '%' : m(d.value) }))
   return (

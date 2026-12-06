@@ -16,17 +16,7 @@ export function fmtQty(item, qty) {
   const a = Math.abs(q), n = Math.floor(a / big.qty), rest = r2(a - n * big.qty)
   return `${sign}${n} ${big.name}${rest ? ` + ${rest} ${baseUnit(item)}` : ''}`
 }
-// barcode / SKU lookup across items and their carton/pack units
-export function findCode(items, code) {
-  const c = String(code || '').trim(); if (!c) return null
-  for (const it of items) {
-    if ((it.barcode && it.barcode === c) || it.barcodes?.includes(c)) return { item: it, unit: null }
-    for (const u of it.units || []) if (u.barcode && u.barcode === c) return { item: it, unit: u }
-  }
-  const lc = c.toLowerCase()
-  const bySku = items.find((i) => i.sku && i.sku.toLowerCase() === lc)
-  return bySku ? { item: bySku, unit: null } : null
-}
+export { findCode } from './catalog'
 
 // ----- low stock per shop -----
 export const lowLevel = (item, storeId) => (item.lowBy?.[storeId] ?? '') !== '' && item.lowBy?.[storeId] != null ? Number(item.lowBy[storeId]) : Number(item.lowStock) || 0
