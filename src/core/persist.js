@@ -5,7 +5,7 @@ import { skey } from './channel'
 import { STORAGE_KEY } from './data'
 import { readJson, writeJson, forget } from './device'
 
-const DBN = 'sinimart-data', OS = 'kv', KEY = 'db'
+const DBN = 'sinimart-data', OS = 'kv', KEY = 'db', STAMP = 'stamp'
 let idbp = null
 function idb() {
   if (!idbp) idbp = new Promise((res, rej) => {
@@ -30,13 +30,50 @@ export async function readRaw() {
   try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw) } catch { /* none */ }
   return null
 }
+const announce = (db) => { try { channel()?.postMessage({ from: tabId, stamp: db._stamp }) } catch { /* */ } }
 export async function writeRaw(db) {
   let ok = false
-  try { await tx('readwrite', (s) => s.put(db, KEY)); ok = true; try { localStorage.removeItem(STORAGE_KEY) } catch { /* */ } } catch { /* fall back */ }
+  try { await tx('readwrite', (s) => { s.put(db._stamp, STAMP); s.put(db, KEY) }); ok = true; try { localStorage.removeItem(STORAGE_KEY) } catch { /* */ } } catch { /* fall back */ }
   if (!ok) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); ok = true } catch { /* full */ } }
-  try { channel()?.postMessage({ from: tabId, stamp: db._stamp }) } catch { /* */ }
+  announce(db)
   if (!ok) window.dispatchEvent(new CustomEvent('sinimart-storage-full'))
   return ok
+}
+
+// Save our changes on top of whatever is stored, as ONE IndexedDB transaction: read what is saved, work out what to
+// write, write it. IndexedDB lets one read-write transaction at a time through, so another tab (or the Back Office
+// app) saving at the same moment cannot slip in between our read and our write and have its sale overwritten.
+//   ourStamp   the stamp of the copy we last read or wrote
+//   merge(raw) called with the saved copy (only when somebody else saved since ourStamp) and returns what to write
+//   plain()    returns what to write when nobody else saved (our own copy as it is now)
+// The saved stamp is kept as its own small record, so when nobody else saved, the (large) database is not read at all.
+// Returns true when saved. Without IndexedDB it falls back to reading and writing separately.
+export async function updateRaw(ourStamp, plain, merge) {
+  try {
+    const d = await idb()
+    const out = await new Promise((res, rej) => {
+      let next = null, failed = null
+      const t = d.transaction(OS, 'readwrite'), s = t.objectStore(OS)
+      const write = (v) => { next = v; s.put(v._stamp, STAMP); s.put(v, KEY) }
+      const guard = (fn) => { try { fn() } catch (e) { failed = e; try { t.abort() } catch { /* */ } } }
+      const g = s.get(STAMP)
+      g.onsuccess = () => guard(() => {
+        if (g.result && g.result === ourStamp) return write(plain())
+        const r = s.get(KEY)   // a stamp we do not know (another tab saved), or none stored yet: read the copy and merge
+        r.onsuccess = () => guard(() => write(merge(r.result || null)))
+      })
+      t.oncomplete = () => res(next)
+      t.onerror = () => rej(failed || t.error)
+      t.onabort = () => rej(failed || t.error || new Error('aborted'))
+    })
+    try { localStorage.removeItem(STORAGE_KEY) } catch { /* */ }
+    announce(out)
+    return true
+  } catch {
+    // no IndexedDB, or it refused: read and write separately (the old way)
+    const raw = await readRaw()
+    return writeRaw(raw && raw._stamp && raw._stamp !== ourStamp ? merge(raw) : plain())
+  }
 }
 // Changes waiting to go to the cloud. Kept next to the data, where there is room for thousands
 // (a big item import made offline). Older versions kept them in localStorage; those are taken over.

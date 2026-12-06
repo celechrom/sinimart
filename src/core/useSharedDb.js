@@ -4,7 +4,7 @@ import { migrate, seedDb, autoSkus } from './data'
 import { uid } from './format'
 import { demoDb } from './demo'
 import { plainPins, applyPinHashes } from './pins'
-import { readRaw, writeRaw, onOtherTabChange } from './persist'
+import { readRaw, writeRaw, updateRaw, onOtherTabChange } from './persist'
 import { Cloud, loadCfg, saveCfg, forgetWaiting, diffDb, applyRow, applyStockLevels, prune, deviceCode } from './cloud'
 import { setLatestDb } from './live'
 import { sortedView } from './sorted'
@@ -25,6 +25,7 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
   const stamp = useRef(null)   // stamp of the copy we last read or wrote
   const timer = useRef(null)
   const flushing = useRef(false)
+  const saves = useRef(0)      // how many saves we have made (a change of this number while reading means our copy moved on)
   const [cloudStatus, setCloudStatus] = useState(null)
 
   const show = (next) => { cur.current = next; setLatestDb(next); setDbRaw(next) }
@@ -35,18 +36,20 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
     flushing.current = true
     try {
       const mine = pending.current; pending.current = []
-      let out = cur.current
-      const raw = await readRaw()
-      if (raw && raw._stamp && stamp.current && raw._stamp !== stamp.current) {
-        out = produce(migrate(raw), (d) => { for (const c of mine) applyRow(d, asRow(c)) })
+      const ours = stamp.current   // the copy we last read or wrote, when this save began
+      const done = (out) => { const st = uid('s'); const next = { ...out, _stamp: st }; stamp.current = st; saves.current++; show(next); return next }
+      // nobody else saved: what we have now
+      const plain = () => done(cur.current)
+      // another tab or app saved since we last looked: their copy, with our changes laid on top
+      const merge = (raw) => {
+        if (!raw || !raw._stamp || !ours || raw._stamp === ours) return plain()
+        let out = produce(migrate(raw), (d) => { for (const c of mine) applyRow(d, asRow(c)) })
+        // changes made while we were reading go on top as well
+        if (pending.current.length) out = produce(out, (d) => { for (const c of pending.current) applyRow(d, asRow(c)) })
+        return done(out)
       }
-      // changes made while we were reading go on top as well
-      if (pending.current.length && out !== cur.current) out = produce(out, (d) => { for (const c of pending.current) applyRow(d, asRow(c)) })
-      const st = uid('s')
-      out = { ...out, _stamp: st }
-      stamp.current = st
-      show(out)
-      await writeRaw(out)
+      // read and write in one go, so a save by another tab at the same moment cannot be overwritten
+      if (!(await updateRaw(ours, plain, merge))) return
     } finally {
       flushing.current = false
       if (pending.current.length) timer.current = setTimeout(flush, 50)
@@ -111,8 +114,10 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
     const off = onOtherTabChange(async (st) => {
       if (st && st === stamp.current) return
       if (pending.current.length || flushing.current) return
+      const saves0 = saves.current
       const raw = await readRaw()
-      if (raw && raw._stamp !== stamp.current && !pending.current.length) { stamp.current = raw._stamp; show(migrate(raw)) }
+      // not if we started saving or saved while reading: their copy is older than ours, and our save lays our changes on top of theirs
+      if (raw && raw._stamp !== stamp.current && !pending.current.length && !flushing.current && saves.current === saves0) { stamp.current = raw._stamp; show(migrate(raw)) }
     })
     const full = () => hooks.current.say('Storage on this device is full — back up and clear old data in Settings')
     window.addEventListener('sinimart-storage-full', full)
