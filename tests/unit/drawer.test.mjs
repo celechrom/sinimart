@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 
 const { seedDb } = await import('../../src/core/data.js')
 const { summarizeShift } = await import('../../src/money/shiftSummary.js')
-const { receiveCreditPayment, reverseCreditPayment, sellVouchers, saveExpense, openShiftOf, payInOut } = await import('../../src/money/money.js')
+const { receiveCreditPayment, reverseCreditPayment, sellVouchers, saveExpense, payInOut } = await import('../../src/money/money.js')
+const { openShiftOf, setTill } = await import('../../src/core/shifts.js')
 const { balanceOf } = await import('../../src/customers/credit.js')
 
 const user = { id: 'e1', name: 'Alieya' }

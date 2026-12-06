@@ -7,7 +7,8 @@ import { ALL, storeName } from '../core/model'
 import { useStore } from '../core/store'
 import { toast, askConfirm, Modal, Field } from '../core/ui'
 import { monthRange, expensesIn, expenseCats, expensesCsv, profitLoss, plCsv } from './expenses'
-import { saveExpense, openShiftOf } from './money'
+import { saveExpense } from './money'
+import { openShiftOf, severalOpen, manyTills } from '../core/shifts'
 import { useDaily } from '../reports/Insights'
 import { bigLimit, bigMoneyOk } from '../staff/ManagerPin'
 
@@ -94,7 +95,7 @@ export function expenseErrors(f, db) {
     tax: isNaN(tax) || tax < 0 ? "Tax can't be negative" : tax > amt ? 'Tax can\'t be more than the amount' : '',
     date: !f.date ? 'Choose the date' : f.date > Date.now() + 86400000 * 31 ? 'This date is more than a month ahead — check the year' : f.date < new Date(2000, 0, 1).getTime() ? 'Before the year 2000 — check the year' : '',
     // cash from the till must say which shop's drawer, and that shop needs an open shift
-    method: f.method !== 'Cash drawer' ? '' : !f.storeId ? 'Choose the shop whose drawer paid' : db && !f.payoutShiftId && !openShiftOf(db, f.storeId) ? `No shift is open at ${storeName(db, f.storeId)} — open one, or choose Cash` : '',
+    method: f.method !== 'Cash drawer' ? '' : !f.storeId ? 'Choose the shop whose drawer paid' : db && !f.payoutShiftId && !openShiftOf(db, f.storeId) ? (severalOpen(db, f.storeId) ? manyTills(db, f.storeId) + ', or choose Cash' : `No shift is open at ${storeName(db, f.storeId)} — open one, or choose Cash`) : '',
   }
   e.any = !!(e.amount || e.tax || e.date || e.method)
   return e

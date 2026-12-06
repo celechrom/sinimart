@@ -88,7 +88,7 @@ The browser tests need Chromium once: `npx playwright install chromium`. GitHub 
 
 ## Source map (src/)
 - `PosApp.jsx`, `BoApp.jsx`, `CdsApp.jsx` — the till, the Back Office and the customer display · `BackOffice.jsx` — the Back Office menu (one list: page, menu entry, permission)
-- `core/` — shop data on the device (`useSharedDb.js`, `persist.js`, `data.js`), cloud sync (`cloud.js`), shops / roles / permissions (`model.js`), formats (`format.js`), device-only settings (`device.js`), the Android app link (`native.js`), owner alerts, translations, shared screen parts (`ui.jsx`)
+- `core/` — shop data on the device (`useSharedDb.js`, `persist.js`, `data.js`), cloud sync (`cloud.js`), shops / roles / permissions (`model.js`), formats (`format.js`), device-only settings (`device.js`), which shift a till or Back Office works in (`shifts.js`), the Android app link (`native.js`), owner alerts, translations, shared screen parts (`ui.jsx`)
 - `items/` — item list and editor, catalogue (scans, search, prices), units, price history, price tags, posters, promotions, bulk pricing
 - `sales/` — the till (`POS.jsx`, `Payment.jsx`), ticket totals and receipts (`ticket.js`), promotions, refunds, receipts screen, customer display link
 - `money/` — every money write (`money.js`), payment kinds, shifts and the cash drawer, vouchers, expenses and profit & loss, quotations / invoices / bills

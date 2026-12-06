@@ -198,7 +198,7 @@ export const MS = {
   "Vouchers can't be sold in training mode": 'Baucar tidak boleh dijual dalam mod latihan', 'Open a shift first — cash for vouchers is counted in the drawer': 'Buka syif dahulu — tunai baucar dikira dalam laci',
   'Cash vouchers go in 5 sen steps (e.g. 10.55)': 'Baucar tunai ikut gandaan 5 sen (cth. 10.55)', 'A whole number, 1 or more': 'Nombor bulat, 1 atau lebih', 'At most 50 at a time': 'Paling banyak 50 sekali', 'Enter a value above 0': 'Masukkan nilai lebih dari 0',
   // shift, pay in / out
-  'Pay in': 'Bayar masuk', 'Pay out': 'Bayar keluar', 'CLOSE SHIFT': 'TUTUP SYIF', 'OPEN SHIFT': 'BUKA SYIF', 'Current shift': 'Syif semasa', 'Open shift': 'Buka syif', 'Close shift': 'Tutup syif', Comment: 'Komen',
+  'Pay in': 'Bayar masuk', 'Pay out': 'Bayar keluar', 'CLOSE SHIFT': 'TUTUP SYIF', 'OPEN SHIFT': 'BUKA SYIF', 'Current shift': 'Syif semasa', 'Open shift': 'Buka syif', 'Open shift on this till': 'Buka syif di kaunter ini', 'Close shift': 'Tutup syif', Comment: 'Komen',
   'e.g. Change float from the office': 'cth. Duit kecil dari pejabat', 'e.g. Supplier payment': 'cth. Bayaran pembekal', 'Cash rounding': 'Pembundaran tunai', 'Close the shift?': 'Tutup syif?', 'Shift closed': 'Syif ditutup', 'Shift opened': 'Syif dibuka',
   'Training mode: practice only — nothing saved': 'Mod latihan: latihan sahaja — tiada yang disimpan', 'Training mode: practice only — the shift is not opened': 'Mod latihan: latihan sahaja — syif tidak dibuka',
   'Training mode: practice only — turn training off to close the real shift': 'Mod latihan: latihan sahaja — matikan latihan untuk menutup syif sebenar',
@@ -313,7 +313,7 @@ export const MS_PATTERNS = [
   [/^Give back (.+) by (.+)\?$/, 'Pulangkan $1 melalui $2?'], [/^This finishes the (return|exchange) and can't be undone\.$/, 'Ini menamatkan transaksi dan tidak boleh dibatalkan.'],
   [/^Put (.+) on (.+)'s account\?$/, 'Masukkan $1 ke akaun $2?'], [/^Sell (\d+) vouchers of (.+)\?$/, 'Jual $1 baucar bernilai $2?'], [/^Sell a (.+) voucher\?$/, 'Jual baucar $1?'],
   [/^Take (.+) by (.+) first\. The voucher codes? (is|are) printed next\.$/, 'Ambil $1 melalui $2 dahulu. Kod baucar dicetak selepas ini.'],
-  [/^No shift is open at (.+)\.$/, 'Tiada syif dibuka di $1.'], [/^Category: (.+)$/, 'Kategori: $1'], [/^Tiket \((\d+)\)$/, 'Tiket ($1)'], [/^(\d+) returned$/, '$1 dipulangkan'],
+  [/^No shift is open at (.+)\.$/, 'Tiada syif dibuka di $1.'], [/^No shift is open on this till at (.+)\.$/, 'Tiada syif dibuka di kaunter ini di $1.'], [/^Current shift · (.+)$/, 'Syif semasa · $1'], [/^Category: (.+)$/, 'Kategori: $1'], [/^Tiket \((\d+)\)$/, 'Tiket ($1)'], [/^(\d+) returned$/, '$1 dipulangkan'],
   [/^\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})(.*)$/, (_, d, mo, y, rest) => `${d} ${MONTH_MS[mo]} ${y}${rest}`],
 
 ]

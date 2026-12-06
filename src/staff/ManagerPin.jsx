@@ -8,7 +8,7 @@ import { roleOf, can } from '../core/model'
 import { notify } from '../core/alerts'
 import { money } from '../core/format'
 import { readJson, writeJson } from '../core/device'
-import { openShiftOf } from '../money/money'
+import { openShiftOf } from '../core/shifts'
 
 // Lockout: 5 wrong PINs → 30 s, 10 → 5 min (and the owner hears about it)
 const GK = 'sinimart-pin-guard'

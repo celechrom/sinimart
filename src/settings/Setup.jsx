@@ -123,6 +123,11 @@ export function useDeviceHeartbeat(db, setDb, cloud, app, storeId) {
     })()
   }, [me?.revoked]) // eslint-disable-line
 }
+// the shop the owner set for this device in Back Office → Devices (none when not set or no longer a shop)
+export const deviceShop = (db) => {
+  const x = db?.devices?.find((v) => v.id === deviceCode())
+  return x?.assignedStoreId && db.stores?.some((s) => s.id === x.assignedStoreId) ? x.assignedStoreId : null
+}
 export const wasRemoved = () => !!readText(REMOVED)
 export function RemovedScreen() {
   return <div className="login"><div className="login-card">
@@ -173,7 +178,7 @@ export function DevicesPage({ db, setDb, cloud }) {
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Device</th><th className="hide-sm">Type</th><th>Shop</th><th className="hide-sm">Apps</th><th className="num">Last seen</th><th /></tr></thead>
         <tbody>{list.map((x) => <tr key={x.id} className={x.revoked ? '' : 'click'} onClick={() => !x.revoked && setEdit({ ...x })}>
           <td><b>{x.name}</b>{x.id === deviceCode() && <span className="badge green" style={{ marginLeft: 6 }}>this device</span>}<div className="small muted">code {x.id}</div></td>
-          <td className="hide-sm">{x.kind || '—'}</td><td>{x.storeId ? storeName(db, x.storeId) : '—'}</td>
+          <td className="hide-sm">{x.kind || '—'}</td><td>{x.storeId ? storeName(db, x.storeId) : '—'}{x.assignedStoreId && x.assignedStoreId !== x.storeId && db.stores.some((s) => s.id === x.assignedStoreId) && <div className="small muted">set to {storeName(db, x.assignedStoreId)}</div>}</td>
           <td className="hide-sm small">{Object.keys(x.apps || {}).map((a) => (a === 'pos' ? 'POS' : 'Back Office')).join(', ')}</td>
           <td className="num">{x.revoked ? <span className="badge red">removed</span> : ago(x.lastSeen)}</td>
           <td className="right">{x.revoked && <button className="btn sm" onClick={(e) => { e.stopPropagation(); setDb((d) => { d.devices = d.devices.filter((v) => v.id !== x.id); return d }) }}><Trash2 size={14} /></button>}</td></tr>)}
@@ -181,8 +186,9 @@ export function DevicesPage({ db, setDb, cloud }) {
       <div className="muted small">Lost or stolen device? Open it here and choose <b>Remove device</b>: next time it goes online it is signed out of the cloud and its shop data is deleted. Also change the cloud account password if it may know it.</div>
       {edit && <Modal title={edit.name} onClose={() => setEdit(null)} footer={<>
         {edit.id !== deviceCode() && <button className="btn danger" onClick={async () => { if (await askConfirm(`Remove ${edit.name}? It will be signed out and its data deleted the next time it is online.`)) { setDb((d) => { const v = d.devices.find((y) => y.id === edit.id); v.revoked = true; v.revokedAt = Date.now(); return d }); setEdit(null) } }}><LogOut size={16} />Remove device</button>}
-        <div style={{ flex: 1 }} /><button className="btn primary" onClick={() => { setDb((d) => { d.devices.find((y) => y.id === edit.id).name = edit.name.trim() || edit.name; return d }); setEdit(null) }}>SAVE</button></>}>
+        <div style={{ flex: 1 }} /><button className="btn primary" onClick={() => { setDb((d) => { const v = d.devices.find((y) => y.id === edit.id); v.name = edit.name.trim() || edit.name; if (edit.assignedStoreId) v.assignedStoreId = edit.assignedStoreId; else delete v.assignedStoreId; return d }); setEdit(null) }}>SAVE</button></>}>
         <Field label="Name (e.g. Counter 1 Riana Green, Owner's phone)"><input className="input" autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+        <Field label="Default shop" hint="This device uses this shop without asking. A till that is in the middle of a shift, or has tickets open, moves when it is free and nobody is signed in."><select className="input" value={edit.assignedStoreId || ''} onChange={(e) => setEdit({ ...edit, assignedStoreId: e.target.value })}><option value="">Ask on the device</option>{db.stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
         <div className="small muted">Code {edit.id} · {edit.kind} · first seen {fmtDT(edit.createdAt)}</div>
       </Modal>}
     </>

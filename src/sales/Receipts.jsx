@@ -8,7 +8,8 @@ import { can, storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { toast, Modal, askConfirm } from '../core/ui'
 import { printReceiptDirect } from '../devices/printer'
-import { cashNeedsShift, recordRefund } from '../money/money'
+import { refundNeedsShift, recordRefund } from '../money/money'
+import { severalOpen, manyTills } from '../core/shifts'
 import { isCashPay } from '../money/payKinds'
 import { useRange, filterReceipts } from '../reports/reportkit'
 import { receiptText } from './Payment'
@@ -70,7 +71,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
     const amount = r2(parts.reduce((a, x) => a + x.amount, 0))
     if (Math.abs(amount - p.amount) > 0.001) { toast('The refund split must add up to ' + m(p.amount)); return }
     // cash given back comes out of an open shift's drawer
-    if (parts.some((x) => isCashPay(s, x.type)) && cashNeedsShift(db, orig.storeId)) { toast(`Open a shift at ${storeName(db, orig.storeId)} first — cash given back is counted in the shift`); return }
+    if (parts.some((x) => isCashPay(s, x.type)) && refundNeedsShift(db, orig)) { toast(severalOpen(db, orig.storeId) ? `${manyTills(db, orig.storeId)} — or give the refund another way` : `Open a shift at ${storeName(db, orig.storeId)} first — cash given back is counted in the shift`); return }
     const pts = pointsForRefund(orig, amount, p.final)
     const rec = buildReceipt({
       no: loadCfg()?.orgId ? nextDeviceNo('receipt') : s.nextReceiptNo, date: Date.now(), lines: p.rl,

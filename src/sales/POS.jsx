@@ -29,7 +29,8 @@ import { uniqueName, clip, TICKET_NAME_MAX, NAME_MAX, cashOk } from '../core/val
 import { readJson, writeJson, readText, writeText, forget } from '../core/device'
 import { searchItems } from '../items/catalog'
 import { isCashPay } from '../money/payKinds'
-import { reverseCreditPayment, receiveCreditPayment, openShiftOf, mustOpenShift, ownerWithoutShift } from '../money/money'
+import { reverseCreditPayment, receiveCreditPayment, mustOpenShift, ownerWithoutShift } from '../money/money'
+import { openShiftOf } from '../core/shifts'
 
 export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
@@ -195,7 +196,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       if (paying || modal) return
       const tag = document.activeElement?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      const now = Date.now()
+      // when the key was pressed, not when this till got round to it: a busy moment (saving the last sale) must not cut a scan in two
+      const now = e.timeStamp || Date.now()
       if (now - buf.current.t > 80) buf.current.s = ''
       buf.current.t = now
       if (e.key === 'Enter') {

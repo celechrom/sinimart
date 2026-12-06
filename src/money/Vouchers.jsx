@@ -13,7 +13,8 @@ import { newVoucherCode, voucherBalance, voucherState } from './vouchers'
 import { printerReady, sendBytes, voucherBytes, printerCfg } from '../devices/printer'
 import { Barcode } from '../items/Labels'
 import { isCashPay } from './payKinds'
-import { sellVouchers, openShiftOf } from './money'
+import { sellVouchers } from './money'
+import { openShiftOf } from '../core/shifts'
 
 const expiryFrom = (db, from = Date.now()) => { const months = Number(db.settings.voucherMonths) || 0; if (!months) return null; const d = new Date(from); d.setMonth(d.getMonth() + months); return isoDay(d) }
 

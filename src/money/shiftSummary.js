@@ -1,6 +1,7 @@
 // The cash drawer of a shift: expected cash and the shift report.
 import { r2, money, fmtDT } from '../core/format'
 import { storeName } from '../core/model'
+import { tillName } from '../core/shifts'
 import { isCashPay } from './payKinds'
 
 // Shift summary (cash drawer)
@@ -27,7 +28,7 @@ export function summarizeShift(db, sh) {
 export function shiftText(db, sh) {
   const s = db.settings, m = (n) => money(n, s), x = summarizeShift(db, sh)
   const emp = (id) => db.employees.find((e) => e.id === id)?.name || '-'
-  const L = [`${storeName(db, sh.storeId)} — shift ${sh.closedAt ? 'closed' : 'report'}`, `${fmtDT(sh.openedAt)}${sh.closedAt ? ' → ' + fmtDT(sh.closedAt) : ''} · ${emp(sh.closedBy || sh.openedBy)}`, '',
+  const L = [`${storeName(db, sh.storeId)}${sh.deviceId ? ' · ' + tillName(db, sh.deviceId) : ''} — shift ${sh.closedAt ? 'closed' : 'report'}`, `${fmtDT(sh.openedAt)}${sh.closedAt ? ' → ' + fmtDT(sh.closedAt) : ''} · ${emp(sh.closedBy || sh.openedBy)}`, '',
     `Net sales: ${m(x.net)} (${x.count} receipts)`, ...Object.entries(x.byPay).map(([k, v]) => `  ${k}: ${m(v)}`), '',
     `Expected cash: ${m(x.expected)}`]
   if (sh.closedAt) { const diff = r2(sh.actualCash - x.expected); L.push(`Counted cash: ${m(sh.actualCash)}`, `Difference: ${diff > 0 ? '+' : ''}${m(diff)}${Math.abs(diff) >= 0.01 ? ' ⚠️' : ' ✅'}`) }

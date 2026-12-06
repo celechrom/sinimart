@@ -7,9 +7,13 @@ import './index.css'
 import { IosHint, keepData } from './core/IosHint'
 import { startFit } from './core/fit'
 import App from './PosApp'
+import { setTill } from './core/shifts'
+import { deviceCode } from './core/cloud'
 import { startTranslator } from './core/i18n'
 
 watchErrors()
+// this device is a till: its shift is its own, like a cash drawer
+setTill(deviceCode())
 createRoot(document.getElementById('root')).render(<StrictMode><CrashGuard><App /><IosHint /></CrashGuard></StrictMode>)
 // Bahasa Melayu screens (chosen per device in Printer & display)
 startTranslator(document.body)

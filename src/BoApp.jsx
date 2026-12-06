@@ -13,7 +13,8 @@ import BackOffice, { BO_SECTION_KEYS } from './BackOffice'
 import { ALL, canBackOffice, roleOf, userStores, lockMinutes } from './core/model'
 import { StoreCtx, StoreSwitch, loadDeviceStore, saveDeviceStore } from './core/store'
 import { SyncDot, CloudSync } from './settings/Cloud'
-import { useDeviceHeartbeat, wasRemoved, RemovedScreen } from './settings/Setup'
+import { useDeviceHeartbeat, deviceShop, wasRemoved, RemovedScreen } from './settings/Setup'
+import { readText, writeText } from './core/device'
 import { useSessionUser } from './core/session'
 
 const fromHash = () => { const h = location.hash.slice(1); return BO_SECTION_KEYS.includes(h) ? h : 'dashboard' }
@@ -34,6 +35,12 @@ export default function BoApp() {
   // this build is the newest the data has seen → record it; an older build is stopped below
   useEffect(() => { if (db && BUILD_TIME > minBuildOf(db)) setDb((d) => { noteBuild(d); return d }) }, [!!db]) // eslint-disable-line react-hooks/exhaustive-deps
   useDeviceHeartbeat(db, setDb, cloud, 'bo', null)
+  // a device the owner gave a default shop starts on it, once for each change (the person can still pick another shop afterwards)
+  const assignedShop = deviceShop(db)
+  useEffect(() => {
+    if (!assignedShop || readText('sinimart-bo-assigned') === assignedShop) return
+    writeText('sinimart-bo-assigned', assignedShop); setStoreId(assignedShop)
+  }, [assignedShop]) // eslint-disable-line react-hooks/exhaustive-deps
   useCameraScanning(db)
   // auto-lock (same setting as the POS)
   useEffect(() => {

@@ -1,6 +1,6 @@
 // Sini Mart POS — the counter app (sales, receipts, shift, receive stock)
 import { useCameraScanning } from './devices/Scanner'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MessageCircle, ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X } from 'lucide-react'
 import { askManagerPin, ManagerPinHost, ReasonHost } from './staff/ManagerPin'
 import { LangToggle } from './core/LangToggle'
@@ -35,9 +35,10 @@ import { withLog, withLogs } from './sales/TicketLog'
 import { refundableLeft, returnCredit } from './sales/refunds'
 import { SellVoucher } from './money/Vouchers'
 import { Modal } from './core/ui'
-import { useDeviceHeartbeat, wasRemoved, RemovedScreen } from './settings/Setup'
+import { useDeviceHeartbeat, deviceShop, wasRemoved, RemovedScreen } from './settings/Setup'
 import { useSessionUser } from './core/session'
-import { recordSale, openShiftOf, mustOpenShift } from './money/money'
+import { recordSale, mustOpenShift } from './money/money'
+import { openShiftOf } from './core/shifts'
 
 const TRAIN = 'sinimart-training'
 
@@ -67,6 +68,21 @@ export default function PosApp() {
   // this build is the newest the data has seen → record it; an older build is stopped below
   useEffect(() => { if (db && BUILD_TIME > minBuildOf(db)) setDb((d) => { noteBuild(d); return d }) }, [!!db]) // eslint-disable-line react-hooks/exhaustive-deps
   useDeviceHeartbeat(db, setDb, cloud, 'pos', storeId)
+  // the shop the owner set for this device (Back Office → Devices): a new device uses it without asking; a device in another
+  // shop moves to it when nobody is signed in and nothing is open (shift, parked tickets, a half-done ticket)
+  const assigned = deviceShop(db)
+  const moved = useRef('')
+  useEffect(() => {
+    if (!assigned || assigned === storeId) return
+    if (!storeId) { setStoreId(assigned); return }
+    if (user || shopMoveBlockers(db, storeId).length || moved.current === storeId + '>' + assigned) return
+    moved.current = storeId + '>' + assigned
+    const from = storeId
+    setDb((d) => { logAudit(d, { type: 'change_shop', storeId: from, employeeId: null, detail: `${storeName(d, from)} → ${storeName(d, assigned)} (shop set for this device in Back Office)`, amount: 0 }); return d })
+    notify(db, 'pinFail', `🏪 A till was moved from ${storeName(db, from)} to ${storeName(db, assigned)}, as set in Back Office → Devices`)
+    toast(`This till now works at ${storeName(db, assigned)}`)
+    setStoreId(assigned)
+  }) // eslint-disable-line react-hooks/exhaustive-deps
   useCameraScanning(db)
   // lock the POS after a few idle minutes (never in the middle of a payment)
   useEffect(() => {
@@ -160,7 +176,7 @@ export default function PosApp() {
           <button className="btn sm" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.6)' }} onClick={() => setUser(null)}><Lock size={16} />Lock</button>
         </div>
         <main className="bo-main">
-          <div className="rv-warn" style={{ maxWidth: 620 }}><Clock size={16} /><span>{`No shift is open at ${storeName(db, storeId)}.`}</span> <span>{can(db, user, 'pos.shift') ? 'Count the cash in the drawer and open the shift to start selling.' : 'Ask a manager or the owner to open the shift.'}</span></div>
+          <div className="rv-warn" style={{ maxWidth: 620 }}><Clock size={16} /><span>{`No shift is open on this till at ${storeName(db, storeId)}.`}</span> <span>{can(db, user, 'pos.shift') ? 'Count the cash in the drawer and open the shift to start selling.' : 'Ask a manager or the owner to open the shift.'}</span></div>
           {can(db, user, 'pos.shift') && <Shifts db={db} setDb={setDb} user={user} isManager={isManager} posMode training={training} />}
         </main>
       </div>
@@ -250,15 +266,19 @@ export default function PosApp() {
 
 // Moving a till to another shop: manager PIN first (asked before this opens), current shop shown,
 // Cancel, and blocked while this shop still has an open shift, parked tickets or a ticket in progress.
-function ChangeShop({ db, storeId, by, onPick, onCancel }) {
+// what stops this till moving to another shop: its own open shift, parked tickets, a ticket being rung up
+function shopMoveBlockers(db, storeId) {
   const shift = openShiftOf(db, storeId)
   const parked = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
   const draft = loadDraft(storeId)
-  const blockers = [
+  return [
     shift && `The shift at ${storeName(db, storeId)} is still open — close it first (Shift → Close shift).`,
     parked.length > 0 && `${parked.length} parked ticket${parked.length === 1 ? '' : 's'} at ${storeName(db, storeId)} — finish or delete ${parked.length === 1 ? 'it' : 'them'} first.`,
     draft?.lines?.length > 0 && `The ticket on the sales screen has ${draft.lines.length} item${draft.lines.length === 1 ? '' : 's'} — charge, save or clear it first.`,
   ].filter(Boolean)
+}
+function ChangeShop({ db, storeId, by, onPick, onCancel }) {
+  const blockers = shopMoveBlockers(db, storeId)
   return (
     <Modal title="Change shop" onClose={onCancel} footer={<button className="btn" onClick={onCancel}><X size={16} />Cancel</button>}>
       <div className="small" style={{ marginBottom: 10 }}>This till is now at <b>{storeName(db, storeId)}</b>. Approved by {by.name}.</div>

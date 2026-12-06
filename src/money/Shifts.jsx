@@ -10,7 +10,8 @@ import { useStore } from '../core/store'
 import { toast, printNode, Field, askConfirm, Modal } from '../core/ui'
 import { clip, cashOk } from '../core/valid'
 import { printerReady, sendBytes, shiftBytes, printerCfg } from '../devices/printer'
-import { openShiftOf, payInOut } from './money'
+import { openShiftOf, openShiftsOf, thisTill, tillName } from '../core/shifts'
+import { payInOut } from './money'
 import { summarizeShift, DENOMS, shiftText } from './shiftSummary'
 import { minus, signed } from '../reports/Dashboard'
 import { isManagerUser, askManagerPin, bigMoneyOk, askReason } from '../staff/ManagerPin'
@@ -27,7 +28,7 @@ function ShiftSlip({ db, sh }) {
   const emp = (id) => db.employees.find((e) => e.id === id)?.name || '-'
   return <>
     <div className="c" style={{ fontWeight: 700, fontSize: 15 }}>{s.storeName}</div>
-    <div className="c">{storeName(db, sh.storeId)}</div>
+    <div className="c">{storeName(db, sh.storeId)}{sh.deviceId ? ' · ' + tillName(db, sh.deviceId) : ''}</div>
     <div className="c" style={{ fontWeight: 700, marginTop: 6 }}>{sh.closedAt ? 'SHIFT CLOSED (Z)' : 'SHIFT REPORT (X)'}</div>
     <hr /><div className="clip">Opened {fmtDT(sh.openedAt)} · {clip(emp(sh.openedBy) || '', 24)}</div>{sh.closedAt && <div className="clip">Closed {fmtDT(sh.closedAt)} · {clip(emp(sh.closedBy) || '', 24)}</div>}<hr />
     <R l="Starting cash" v={m(sh.startCash)} /><R l="Cash payments" v={m(x.cashSales)} /><R l="Cash refunds" v={minus(m, x.cashRefunds)} /><R l="Paid in" v={m(x.payIn)} /><R l="Paid out" v={minus(m, x.payOut)} />
@@ -47,7 +48,11 @@ export function Shifts({ db, setDb, user, cloud, training }) {
   const m = (n) => money(n, s)
   const { storeId } = useStore()
   const one = storeId && storeId !== ALL
-  const cur = one ? openShiftOf(db, storeId) : null
+  // a till works in its own shift; Back Office looks at the shop's open shifts and picks one when there are several
+  const till = thisTill()
+  const openHere = one ? openShiftsOf(db, storeId) : []
+  const [pickId, setPickId] = useState(null)
+  const cur = !one ? null : till ? openShiftOf(db, storeId) : openHere.find((x) => x.id === pickId) || (openHere.length === 1 ? openHere[0] : null)
   const openElsewhere = !one ? db.shifts.filter((x) => !x.closedAt) : []
   const [start, setStart] = useState('')
   const [mv, setMv] = useState(null)
@@ -63,7 +68,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
     const Row = ({ l, v, b }) => <div className="row" style={{ padding: '7px 0', borderBottom: '1px solid var(--line)', fontWeight: b ? 700 : 400 }}><span className="grow">{l}</span><span className="tnum">{v}</span></div>
     return (
       <>
-        <div className="muted small clip" style={{ marginBottom: 10 }}>Opened {fmtDT(sh.openedAt)} by {clip(db.employees.find((e) => e.id === sh.openedBy)?.name || '', 24)}{sh.closedAt ? ` · closed ${fmtDT(sh.closedAt)}` : ''}</div>
+        <div className="muted small clip" style={{ marginBottom: 10 }}>Opened {fmtDT(sh.openedAt)} by {clip(db.employees.find((e) => e.id === sh.openedBy)?.name || '', 24)}{sh.deviceId ? ` on ${clip(tillName(db, sh.deviceId), 24)}` : ''}{sh.closedAt ? ` · closed ${fmtDT(sh.closedAt)}` : ''}</div>
         <h4>Cash drawer</h4>
         <Row l="Starting cash" v={m(sh.startCash)} />{!hide && <><Row l="Cash payments" v={m(x.cashSales)} /><Row l="Cash refunds" v={minus(m, x.cashRefunds)} /></>}
         <Row l="Paid in" v={m(x.payIn)} /><Row l="Paid out" v={minus(m, x.payOut)} />{hide ? <div className="small muted" style={{ padding: '7px 0' }}>Blind count: the expected cash is shown to managers only.</div> : <Row l="Expected cash amount" v={m(x.expected)} b />}
@@ -96,31 +101,38 @@ export function Shifts({ db, setDb, user, cloud, training }) {
       {!one ? (
         <div className="card card-pad" style={{ maxWidth: 620 }}>
           <h4>Open shifts</h4>
-          {openElsewhere.map((x) => <div key={x.id} className="list-item" onClick={() => setView(x)}><span className="grow">{storeName(db, x.storeId)}</span><span className="muted small">since {fmtDT(x.openedAt)}</span><b>{m(summarize(x).expected)}</b></div>)}
+          {openElsewhere.map((x) => <div key={x.id} className="list-item" onClick={() => setView(x)}><span className="grow">{storeName(db, x.storeId)}{x.deviceId ? ' · ' + clip(tillName(db, x.deviceId), 24) : ''}</span><span className="muted small">since {fmtDT(x.openedAt)}</span><b>{m(summarize(x).expected)}</b></div>)}
           {!openElsewhere.length && <div className="muted">No shift is open in any shop.</div>}
           <div className="muted small" style={{ marginTop: 10 }}>Choose one shop at the top to open, close or move cash.</div>
         </div>
+      ) : !cur && !till ? (
+        <div className="card card-pad" style={{ maxWidth: 620 }}>
+          <h4>{openHere.length > 1 ? `${openHere.length} tills are open at ${storeName(db, storeId)}` : 'Open shift'}</h4>
+          {openHere.map((x) => <div key={x.id} className="list-item" onClick={() => setPickId(x.id)}><span className="grow">{clip(tillName(db, x.deviceId) || 'Till', 24)}</span><span className="muted small">since {fmtDT(x.openedAt)}</span><b>{m(summarize(x).expected)}</b></div>)}
+          <div className="muted small" style={{ marginTop: 10 }}>{openHere.length ? 'Choose a till to see its drawer, move cash or close its shift.' : `No shift is open at ${storeName(db, storeId)}. A shift is opened on the till itself — each till has its own cash drawer.`}</div>
+        </div>
       ) : !cur ? (
         <div className="card card-pad" style={{ maxWidth: 520 }}>
-          <h4>Open shift</h4>
+          <h4>Open shift on this till</h4>
           <Field label={`Starting cash in drawer (${s.currency})`} error={cashErr(start, 'Starting cash')}><input className="input" type="number" step={cashStep} min="0" value={start} onChange={(e) => setStart(e.target.value)} placeholder="0.00" />{Number(start) < 0 && <span className="small" style={{ color: 'var(--danger)' }}>Starting cash can't be negative</span>}</Field>
           <button className="btn primary block" disabled={!!cashErr(start)} onClick={async () => {
             if (training) { toast('Training mode: practice only — the shift is not opened'); setStart(''); return }
             // the starting cash should be what the last shift counted — a different float needs a manager and is logged
-            const lastSh = db.shifts.filter((x) => x.closedAt && x.storeId === storeId).sort((a, b) => b.closedAt - a.closedAt)[0]
+            const lastSh = db.shifts.filter((x) => x.closedAt && x.storeId === storeId && (!x.deviceId || x.deviceId === till)).sort((a, b) => b.closedAt - a.closedAt)[0]
             const fd = lastSh ? r2((Number(start) || 0) - (lastSh.actualCash || 0)) : 0
             if (Math.abs(fd) > 2 && !isManagerUser(db, user)) {
               const by = await askManagerPin({ db, title: 'Manager approval', why: `The last shift here was closed with ${m(lastSh.actualCash || 0)} counted, but the new shift starts with ${m(Number(start) || 0)}. A manager or the owner approves a different starting cash.` })
               if (!by) return
             }
-            setDb((d) => { if (Math.abs(fd) > 2) logAudit(d, { type: 'float_differs', storeId, employeeId: user.id, detail: `Shift opened with ${m(Number(start) || 0)}; the last count was ${m(lastSh.actualCash || 0)}`, amount: Math.abs(fd) }); d.shifts.push({ id: uid('sh_'), storeId, openedAt: Date.now(), openedBy: user.id, startCash: r2(Number(start) || 0), moves: [] }); return d })
+            setDb((d) => { if (Math.abs(fd) > 2) logAudit(d, { type: 'float_differs', storeId, employeeId: user.id, detail: `Shift opened with ${m(Number(start) || 0)}; the last count was ${m(lastSh.actualCash || 0)}`, amount: Math.abs(fd) }); d.shifts.push({ id: uid('sh_'), storeId, deviceId: till, openedAt: Date.now(), openedBy: user.id, startCash: r2(Number(start) || 0), moves: [] }); return d })
             setStart(''); toast('Shift opened')
           }}>OPEN SHIFT</button>
         </div>
       ) : (
         <div className="card card-pad" style={{ maxWidth: 620 }}>
           <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
-            <h4 className="grow" style={{ margin: 0 }}>Current shift</h4>
+            <h4 className="grow" style={{ margin: 0 }}>Current shift{cur.deviceId && openHere.length > 0 ? ' · ' + clip(tillName(db, cur.deviceId), 24) : ''}</h4>
+            {!till && openHere.length > 1 && <button className="btn" onClick={() => setPickId(null)}>All tills</button>}
             <button className="btn" onClick={() => setMv({ kind: 'in', amount: '', note: '' })}>Pay in</button>
             <button className="btn" onClick={() => setMv({ kind: 'out', amount: '', note: '' })}>Pay out</button>
             <button className="btn primary" onClick={() => setClosing({ actual: '', counts: {} })}>CLOSE SHIFT</button>
@@ -131,10 +143,10 @@ export function Shifts({ db, setDb, user, cloud, training }) {
       )}
       <h2 style={{ marginTop: 24, fontSize: 17 }}>Shift history</h2>
       <div className="card tbl-wrap">
-        <table className="tbl"><thead><tr>{!one && <th>Shop</th>}<th>Opened</th><th>Closed</th><th className="num">Expected</th><th className="num">Actual</th><th className="num">Difference</th></tr></thead>
-          <tbody>{[...db.shifts].filter((x) => x.closedAt && (!one || x.storeId === storeId)).reverse().map((x) => { const e = summarize(x).expected; return (
-            <tr key={x.id} className="click" onClick={() => setView(x)}>{!one && <td>{storeName(db, x.storeId)}</td>}<td>{fmtDT(x.openedAt)}</td><td>{fmtDT(x.closedAt)}</td><td className="num">{m(e)}</td><td className="num">{m(x.actualCash)}</td><td className="num" style={{ color: x.actualCash - e < -0.009 ? 'var(--danger)' : x.actualCash - e > 0.009 ? 'var(--warn)' : undefined }}>{signed(m, r2(x.actualCash - e))}</td></tr>) })}
-            {!db.shifts.some((x) => x.closedAt) && <tr><td colSpan={5} className="muted">No closed shifts yet</td></tr>}</tbody></table>
+        <table className="tbl"><thead><tr>{!one && <th>Shop</th>}{!till && <th>Till</th>}<th>Opened</th><th>Closed</th><th className="num">Expected</th><th className="num">Actual</th><th className="num">Difference</th></tr></thead>
+          <tbody>{[...db.shifts].filter((x) => x.closedAt && (!one || x.storeId === storeId) && (!till || !x.deviceId || x.deviceId === till)).reverse().map((x) => { const e = summarize(x).expected; return (
+            <tr key={x.id} className="click" onClick={() => setView(x)}>{!one && <td>{storeName(db, x.storeId)}</td>}{!till && <td>{x.deviceId ? clip(tillName(db, x.deviceId), 24) : '—'}</td>}<td>{fmtDT(x.openedAt)}</td><td>{fmtDT(x.closedAt)}</td><td className="num">{m(e)}</td><td className="num">{m(x.actualCash)}</td><td className="num" style={{ color: x.actualCash - e < -0.009 ? 'var(--danger)' : x.actualCash - e > 0.009 ? 'var(--warn)' : undefined }}>{signed(m, r2(x.actualCash - e))}</td></tr>) })}
+            {!db.shifts.some((x) => x.closedAt) && <tr><td colSpan={6} className="muted">No closed shifts yet</td></tr>}</tbody></table>
       </div>
       {mv && (() => {
         const over = !blind && mv.kind === 'out' && Number(mv.amount) > summarize(cur).expected + 0.004

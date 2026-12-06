@@ -6,6 +6,7 @@ import { printReceipt as browserPrint, toast, printNode } from '../core/ui'
 import { summarizeShift, DENOMS } from '../money/shiftSummary'
 import { tr, getLang } from '../core/i18n'
 import { clip } from '../core/valid'
+import { tillName } from '../core/shifts'
 import { readJson, writeJson } from '../core/device'
 import { inApp, ask, tell } from '../core/native'
 
@@ -129,6 +130,7 @@ export function shiftBytes(db, sh, width = printerCfg().width) {
   const emp = (id) => db.employees.find((e) => e.id === id)?.name || '-'
   const e = new Esc(width)
   e.align('center').bold(true).line(s.storeName).bold(false).line(db.stores?.find((st) => st.id === sh.storeId)?.name || '')
+  if (sh.deviceId) e.line(tillName(db, sh.deviceId))
   e.bold(true).line(sh.closedAt ? 'SHIFT CLOSED (Z)' : 'SHIFT REPORT (X)').bold(false).align('left').hr()
   e.line('Opened ' + fmtDT(sh.openedAt) + ' ' + emp(sh.openedBy))
   if (sh.closedAt) e.line('Closed ' + fmtDT(sh.closedAt) + ' ' + emp(sh.closedBy))

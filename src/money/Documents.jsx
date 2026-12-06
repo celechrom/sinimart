@@ -9,6 +9,7 @@ import { useStore } from '../core/store'
 import { askReason } from '../staff/ManagerPin'
 import { searchItems, findCode } from '../items/catalog'
 import { isCashPay } from './payKinds'
+import { severalOpen, manyTills } from '../core/shifts'
 import { KINDS, STATUS, docSettings, docTotals, docProblems, docTo, docText, saveDoc, issueInvoice, payInvoice, payBill, billFromQuote, billCashBlocked, cancelDoc, creditAfter } from './documents'
 
 export const Quotations = (p) => <DocumentsPage {...p} kind="quote" />
@@ -191,7 +192,7 @@ function DocView({ db, setDb, user, doc, onClose, onEdit, onOpen }) {
   const unpaid = ['unpaid', 'part'].includes(doc.status)
   const left = r2((doc.total || 0) - (doc.paid || 0))
   const methods = doc.kind === 'invoice' ? [...new Set([...s.paymentTypes, 'Bank transfer', 'Cheque'])] : s.paymentTypes
-  const payErr = !pay ? '' : doc.kind === 'invoice' && !(Number(pay.amount) > 0) ? 'Type the amount' : doc.kind === 'invoice' && Number(pay.amount) > left + 0.004 ? `At most ${m(left)} (what is left)` : doc.kind === 'bill' && billCashBlocked(db, doc, pay.method) ? `Open a shift at ${storeName(db, doc.storeId)} first — cash is counted in the shift. Or choose another way to pay.` : ''
+  const payErr = !pay ? '' : doc.kind === 'invoice' && !(Number(pay.amount) > 0) ? 'Type the amount' : doc.kind === 'invoice' && Number(pay.amount) > left + 0.004 ? `At most ${m(left)} (what is left)` : doc.kind === 'bill' && billCashBlocked(db, doc, pay.method) ? (severalOpen(db, doc.storeId) ? manyTills(db, doc.storeId) + '. Or choose another way to pay.' : `Open a shift at ${storeName(db, doc.storeId)} first — cash is counted in the shift. Or choose another way to pay.`) : ''
   const savePay = async () => {
     if (payErr) return
     if (doc.kind === 'invoice') {

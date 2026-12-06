@@ -4,6 +4,7 @@
 // the void-log line. Questions to the cashier (confirm, manager PIN) stay on the screens; the writing happens here.
 import { r2, uid, money, roundCash } from '../core/format'
 import { ALL, roleOf, storeName } from '../core/model'
+import { openShiftOf, refundShiftOf } from '../core/shifts'
 import { logAudit } from '../core/audit'
 import { addCredit, balanceOf } from '../customers/credit'
 import { addVoucherTx, newVoucherCode } from './vouchers'
@@ -12,12 +13,13 @@ import { pointsForRefund, applyRefundPoints, addRefunded } from '../sales/refund
 import { CREDIT, isCashPay } from './payKinds'
 
 // Shifts and the cash drawer
-export const openShiftOf = (db, storeId) => (storeId && storeId !== ALL ? db.shifts.find((x) => !x.closedAt && x.storeId === storeId) || null : null)
 // cashiers and managers use the till only while a shift is open in their shop (Settings); the owner always can
 export const mustOpenShift = (db, user, shift, training) => db.settings.requireShift !== false && !roleOf(db, user).fixed && !shift && !training
 export const ownerWithoutShift = (db, user, shift, training) => db.settings.requireShift !== false && roleOf(db, user).fixed && !shift && !training
 // cash only goes in or out of a drawer while a shift is open in that shop (Settings can turn this off)
 export const cashNeedsShift = (db, storeId, training) => db.settings.cashNeedsShift !== false && !training && !openShiftOf(db, storeId)
+// the same for cash given back on a refund of this receipt
+export const refundNeedsShift = (db, orig, training) => db.settings.cashNeedsShift !== false && !training && !refundShiftOf(db, orig)
 // cash into or out of a drawer: the given shift, or the shop's open one. Returns the move, or null without a shift.
 export function drawerMove(d, { shift, storeId, kind, amount, note, by, ...extra }) {
   const sh = shift || openShiftOf(d, storeId)
@@ -91,7 +93,7 @@ export function recordRefund(d, { orig, rec, p, parts, pts, amount, user, number
   o.refunded = o.lines.every((l) => l.qty <= 0 || (l.refundedQty || 0) >= l.qty)
   addRefunded(d, orig.id, amount)
   // cash given back comes out of the drawer of the shop's open shift
-  rec.shiftId = openShiftOf(d, orig.storeId)?.id || null
+  rec.shiftId = refundShiftOf(d, orig)?.id || null
   for (const l of p.lines) stockForLine(d, { ...l, qty: l.rq }, orig.storeId, { date: rec.date, note: '#' + rec.no, by: user.id, sign: 1, reason: 'Refund' })
   for (const x of parts) {
     // a voucher gets back only what was spent from it
