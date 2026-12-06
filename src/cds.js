@@ -1,5 +1,6 @@
 import { skey } from './channel'
 import { readJson, writeJson } from './device'
+import { tell } from './native'
 // Customer-facing display: the POS publishes what the customer should see.
 // Same device: BroadcastChannel (+ last message in localStorage for late joiners).
 // Sini Mart Android app: forwarded to the second screen by the native bridge.
@@ -9,7 +10,7 @@ export function cdsSend(msg) {
   const m = { ...msg, at: Date.now() }
   writeJson('sinimart-cds-last', m)
   try { chan?.postMessage(m) } catch { /* */ }
-  try { window.SiniMartNative?.sendToDisplay?.(JSON.stringify(m)) } catch { /* */ }
+  tell('sendToDisplay', JSON.stringify(m))
 }
 export function cdsListen(cb) {
   const last = readJson('sinimart-cds-last'); if (last) cb(last)
@@ -20,7 +21,7 @@ export function cdsListen(cb) {
   window.addEventListener('storage', st)
   return () => { chan?.removeEventListener('message', h); window.removeEventListener('storage', st) }
 }
-export const hasNativeDisplay = () => !!window.SiniMartNative?.hasSecondScreen?.()
+export const hasNativeDisplay = () => !!tell('hasSecondScreen')
 // PC with two monitors (Chrome/Edge): open the display full-size on the other screen
 export async function openCdsWindow() {
   let feat = 'width=1024,height=600'

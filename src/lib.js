@@ -1,6 +1,7 @@
 // ---------- Data layer: persistence, seed data, calculations ----------
 import { migrateMulti } from './model'
 import { applyPromos } from './retail'
+import { ask, tell, appHas } from './native'
 export const STORAGE_KEY = 'sinimart-pos-v1'
 
 export const uid = (p = '') => p + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3)
@@ -133,7 +134,7 @@ export const isoDay = (d) => { const x = new Date(d); return `${x.getFullYear()}
 // ---------- CSV ----------
 export function downloadFile(name, text, type = 'text/csv') {
   // Inside the Sini Mart Android app: save straight to the device's Downloads folder
-  try { if (window.SiniMartNative?.saveFile) { window.SiniMartNative.saveFile(name, String(text), type); return } } catch { /* fall back */ }
+  if (appHas('saveFile')) { ask('saveFile', name, String(text), type).catch(() => {}); return }
   const blob = new Blob([text], { type })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob); a.download = name
@@ -145,7 +146,7 @@ export const waNumber = (phone) => String(phone || '').replace(/\D/g, '').replac
 export const waLink = (phone, text) => `https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`
 // open WhatsApp / email / maps outside the app (Android app: in their own apps)
 export function openExternal(url) {
-  try { if (window.SiniMartNative?.openUrl) { window.SiniMartNative.openUrl(url); return } } catch { /* fall back */ }
+  if (appHas('openUrl')) { tell('openUrl', url); return }
   const w = window.open(url, '_blank', 'noopener')
   if (!w) location.href = url
 }

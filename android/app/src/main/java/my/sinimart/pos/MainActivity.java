@@ -34,6 +34,10 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Sini Mart app for Android POS devices (Sunmi, iMin, ...).
@@ -310,10 +314,35 @@ public class MainActivity extends Activity {
     }
 
     // ---------- bridge used by the web app (window.SiniMartNative) ----------
+    // slow work for the page (printing, Bluetooth, files) runs here, one job at a time so two never share the printer
+    final ExecutorService work = Executors.newSingleThreadExecutor();
+
     class Bridge {
-        @JavascriptInterface public boolean isNative() { return true; }
-        @JavascriptInterface public String version() { return MainActivity.this.version(); }
-        @JavascriptInterface public String homeUrl() { String u = appUrl(); return u == null ? "" : u; }
+        // the page asks, the answer comes back later as window.__smReply(id, ok, text): the till never freezes
+        @JavascriptInterface public void call(String id, String method, String argsJson) {
+            work.execute(() -> {
+                boolean ok = true;
+                String out;
+                try { out = run(method, new JSONArray(argsJson == null ? "[]" : argsJson)); }
+                catch (Exception e) { ok = false; out = e.getMessage() == null ? e.toString() : e.getMessage(); }
+                String js = "window.__smReply&&window.__smReply(" + JSONObject.quote(id) + "," + ok + "," + JSONObject.quote(out) + ")";
+                ui.post(() -> web.evaluateJavascript(js, null));
+            });
+        }
+        String run(String m, JSONArray a) throws Exception {
+            switch (m) {
+                case "print": return String.valueOf(print(a.getString(0)));
+                case "printTo": return String.valueOf(printTo(a.getString(0), a.getString(1)));
+                case "openDrawer": return String.valueOf(printer.print(Printer.drawer()));
+                case "bleScan": return printer.bleScanJson();
+                case "btDevices": return printer.pairedJson();
+                case "labelLog": return printer.labelLog();
+                case "labelProbe": return printer.probe(a.getString(0));
+                case "saveFile": return String.valueOf(saveFile(a.getString(0), a.getString(1), a.optString(2, "")));
+                default: throw new IllegalArgumentException("Update the Sini Mart Android app to use this (" + m + ")");
+            }
+        }
+        // the calls below answer directly; pages from before Dec 2026 (and a rolled-back version) still use them
         @JavascriptInterface public void goHome() { ui.post(MainActivity.this::goHome); }
         // setup page: returns an error message, or "" when the link was saved
         @JavascriptInterface public String setShopLink(String raw) {
@@ -340,7 +369,6 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void openDrawer() { new Thread(() -> printer.print(Printer.drawer())).start(); }
         @JavascriptInterface public void openSettings() { ui.post(MainActivity.this::openSettings); }
-        @JavascriptInterface public String printerName() { return printer.name(); }
         @JavascriptInterface public boolean saveFile(String name, String text, String mime) {
             boolean ok = false;
             try {

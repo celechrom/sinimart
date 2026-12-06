@@ -7,6 +7,7 @@ import { openCdsWindow, cdsSend, hasNativeDisplay } from './cds'
 import { LangToggle } from './LangToggle'
 import { getItemLayout, setItemLayout } from './SalePages'
 import { isIOS } from './IosHint'
+import { appHas, tell } from './native'
 
 // Plain-language result from the Android connection log (the log itself stays under "Details").
 const RANK = { paired: 0, 'classic+BLE': 1, classic: 2, unknown: 3, BLE: 4 }
@@ -54,8 +55,8 @@ function LabelPrinterSettings({ native }) {
   const modes = [['browser', 'Print dialog'], ['receipt', 'Same printer as receipts'], ...(native ? [['app', 'Another Bluetooth printer']] : []), ['serial', 'Serial / Bluetooth (PC)'], ['usb', 'USB (PC)']]
   const test = async () => {
     setResult(null)
-    try { await testLabel(); if (c.mode === 'app') show(labelLog(), true); else toast('Test label sent') }
-    catch (e) { if (c.mode === 'app') show(labelLog() || String(e.message || e)); else toast('Label printer: ' + (e.message || e)) }
+    try { await testLabel(); if (c.mode === 'app') show(await labelLog(), true); else toast('Test label sent') }
+    catch (e) { if (c.mode === 'app') show(await labelLog() || String(e.message || e)); else toast('Label printer: ' + (e.message || e)) }
   }
   return (
     <>
@@ -143,7 +144,7 @@ export function DeviceSettings({ db, pos }) {
       <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
         <button className="btn" disabled={c.mode === 'browser' || (c.mode === 'auto' && !native)} onClick={test}><Printer size={16} />Test print</button>
         <button className="btn" disabled={c.mode === 'browser' || (c.mode === 'auto' && !native)} onClick={() => openDrawer()}><Wallet size={16} />Test cash drawer</button>
-        {native && window.SiniMartNative?.openSettings && <button className="btn" onClick={() => window.SiniMartNative.openSettings()}><Smartphone size={16} />App settings (printer, POS / Back Office)</button>}
+        {native && appHas('openSettings') && <button className="btn" onClick={() => tell('openSettings')}><Smartphone size={16} />App settings (printer, POS / Back Office)</button>}
       </div>
       <LabelPrinterSettings native={native} />
       <h4 style={{ marginTop: 22 }}><MonitorSmartphone size={16} /> Customer display</h4>

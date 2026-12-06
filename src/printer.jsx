@@ -7,13 +7,13 @@ import { summarizeShift, DENOMS } from './extras'
 import { tr, getLang } from './i18n'
 import { clip } from './valid'
 import { readJson, writeJson } from './device'
+import { inApp, ask, tell } from './native'
 
 const KEY = 'sinimart-printer'
 export const printerCfg = () => ({ mode: 'auto', width: 48, autoPrint: false, drawerOnCash: true, copies: 1, ...readJson(KEY, {}) })
 export const savePrinterCfg = (c) => writeJson(KEY, c)
-const native = () => window.SiniMartNative
-export const isNativeApp = () => !!native()
-function mode() { const c = printerCfg(); if (c.mode !== 'auto') return c.mode; return native() ? 'native' : 'browser' }
+export const isNativeApp = inApp
+function mode() { const c = printerCfg(); if (c.mode !== 'auto') return c.mode; return inApp() ? 'native' : 'browser' }
 export const printerReady = () => mode() !== 'browser'
 
 // ---- ESC/POS builder ----
@@ -178,7 +178,7 @@ async function sendSerial(bytes) {
 const b64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s) }
 export async function sendBytes(bytes) {
   const md = mode()
-  if (md === 'native') { const ok = native()?.print(b64(bytes)); if (ok === false) throw new Error('Printer not ready'); return }
+  if (md === 'native') { if (await ask('print', b64(bytes)) === 'false') throw new Error('Printer not ready'); return }
   if (md === 'usb') return sendUsb(bytes)
   if (md === 'serial') return sendSerial(bytes)
   throw new Error('No direct printer set up')
@@ -191,7 +191,7 @@ export async function printReceiptDirect(receipt, db) {
 export async function openDrawer() {
   const md = mode()
   try {
-    if (md === 'native') { native()?.openDrawer(); return true }
+    if (md === 'native') { await ask('openDrawer'); return true }
     if (md === 'usb' || md === 'serial') { await sendBytes(drawerBytes()); return true }
   } catch (e) { toast('Drawer: ' + (e.message || e)) }
   return false
@@ -210,10 +210,12 @@ export const labelCfg = () => ({ mode: 'browser', lang: 'tspl', dpi: 203, gap: 2
 export const saveLabelCfg = (c) => writeJson(LKEY, c)
 export const labelPrinterOn = () => { const c = labelCfg(); return c.mode !== 'browser' && (c.mode !== 'app' || !!c.address) && (c.mode !== 'receipt' || printerReady()) }
 // paired Bluetooth printers on this Android device (Sini Mart app only)
-export function scanBle() { return new Promise((r) => setTimeout(() => { try { r(JSON.parse(native()?.bleScan?.() || '[]')) } catch { r([]) } }, 50)) }
-export const labelLog = () => { try { return native()?.labelLog?.() || '' } catch { return '' } }
-export function probeLabelPrinter(address) { return new Promise((r) => setTimeout(() => { try { r(native()?.labelProbe ? native().labelProbe(address) : 'Update the Sini Mart Android app to use this check.') } catch (e) { r(String(e)) } }, 50)) }
-export function pairedPrinters() { try { return JSON.parse(native()?.btDevices?.() || '[]') } catch { return [] } }
+export async function scanBle() { try { return JSON.parse(await ask('bleScan') || '[]') } catch { return [] } }
+// what the app wrote while reaching the label printer (shown under Details)
+export async function labelLog() { try { return await ask('labelLog') } catch { return '' } }
+export async function probeLabelPrinter(address) { try { return await ask('labelProbe', address) } catch (e) { return String(e.message || e) } }
+// printers already paired with this device: a quick list, answered at once
+export function pairedPrinters() { try { return JSON.parse(tell('btDevices') || '[]') } catch { return [] } }
 let lUsb = null, lSerial = null
 export async function connectLabelPrinter() {
   const c = labelCfg()
@@ -223,7 +225,7 @@ export async function connectLabelPrinter() {
 async function labelSend(bytes) {
   const c = labelCfg()
   if (c.mode === 'receipt') return sendBytes(bytes)
-  if (c.mode === 'app') { if (!native()?.printTo) throw new Error('Update the Sini Mart Android app to print labels over Bluetooth'); if (native().printTo(c.address, b64(bytes)) === false) throw new Error('Label printer not reachable. Check it is on and paired, and close the Clabel app first (the printer takes only one Bluetooth connection at a time).'); return }
+  if (c.mode === 'app') { if (await ask('printTo', c.address, b64(bytes)) === 'false') throw new Error('Label printer not reachable. Check it is on and paired, and close the Clabel app first (the printer takes only one Bluetooth connection at a time).'); return }
   if (c.mode === 'usb') {
     if (!navigator.usb) throw new Error("This browser can't do USB printing")
     if (!lUsb) { const devs = await navigator.usb.getDevices(); lUsb = devs[0] || await navigator.usb.requestDevice({ filters: [{ classCode: 7 }] }) }
