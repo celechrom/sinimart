@@ -5,7 +5,7 @@ import { money, r2, uid, fmtDT, fmtDate, fmtTime, addDays, toCsv, downloadFile, 
 import { Modal, Field, printNode, toast, askConfirm } from './ui'
 import { ReceiptView } from './TicketLog'
 import { receiptText } from './Payment'
-import { summarizeShift, shiftText, DENOMS, stockForLine, addVoucherTx, notify } from './extras'
+import { summarizeShift, shiftText, DENOMS, notify } from './extras'
 import { printerReady, sendBytes, shiftBytes, printerCfg, printReceiptDirect } from './printer'
 import { MonthlyReport, SlowMovers, AccountingExport } from './Insights'
 import { VouchersPage } from './Vouchers'
@@ -25,11 +25,11 @@ import { LabelsPage } from './Labels'
 import { can, storeName, ALL } from './model'
 import { useStore, RequireStore } from './store'
 import { loadCfg, nextDeviceNo } from './cloud'
-import { CREDIT } from './Payment'
-import { addCredit, logAudit } from './retail'
-import { planRefund, refundableLeft, pointsForRefund, applyRefundPoints, addRefunded, returnCredit } from './refunds'
+import { logAudit } from './retail'
+import { planRefund, refundableLeft, pointsForRefund, returnCredit } from './refunds'
 import { readJson, writeJson } from './device'
 import { isCashPay } from './payKinds'
+import { recordRefund, cashNeedsShift, payInOut, openShiftOf } from './money'
 
 // [key, label, icon, permission]
 const SECTIONS = [
@@ -377,7 +377,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
     const amount = r2(parts.reduce((a, x) => a + x.amount, 0))
     if (Math.abs(amount - p.amount) > 0.001) { toast('The refund split must add up to ' + m(p.amount)); return }
     // H5 (round 4): cash given back comes out of an open shift's drawer
-    if (s.cashNeedsShift !== false && parts.some((x) => isCashPay(s, x.type)) && !db.shifts.some((x) => !x.closedAt && x.storeId === orig.storeId)) { toast(`Open a shift at ${storeName(db, orig.storeId)} first — cash given back is counted in the shift`); return }
+    if (parts.some((x) => isCashPay(s, x.type)) && cashNeedsShift(db, orig.storeId)) { toast(`Open a shift at ${storeName(db, orig.storeId)} first — cash given back is counted in the shift`); return }
     const pts = pointsForRefund(orig, amount, p.final)
     const rec = buildReceipt({
       no: loadCfg()?.orgId ? nextDeviceNo('receipt') : s.nextReceiptNo, date: Date.now(), lines: p.rl,
@@ -388,27 +388,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
       payments: parts.map((x) => ({ type: x.type, amount: -x.amount, tendered: -x.amount, ...(x.voucherId ? { voucherId: x.voucherId, voucherCode: x.voucherCode } : {}) })),
       extra: { refundOfNo: orig.no, ...(pts.back ? { pointsReversed: pts.back } : {}), ...(pts.restore ? { pointsRestored: pts.restore } : {}) },
     })
-    setDb((d) => {
-      if (!loadCfg()?.orgId) rec.no = takeReceiptNo(d)
-      const o = d.receipts.find((r) => r.id === orig.id)
-      p.lines.forEach((l, k) => { const ol = o.lines[l.idx]; ol.refundedNet = r2((ol.refundedNet ?? (ol.net ?? ol.gross) * (ol.refundedQty || 0) / ol.qty) - p.rl[k].net); ol.refundedQty = r2((ol.refundedQty || 0) + l.rq) })
-      o.refunded = o.lines.every((l) => l.qty <= 0 || (l.refundedQty || 0) >= l.qty)
-      addRefunded(d, orig.id, amount)
-      // cash given back comes out of the drawer of the shop's open shift
-      rec.shiftId = d.shifts.find((x) => !x.closedAt && x.storeId === orig.storeId)?.id || null
-      for (const l of p.lines) stockForLine(d, { ...l, qty: l.rq }, orig.storeId, { date: rec.date, note: '#' + rec.no, by: user.id, sign: 1, reason: 'Refund' })
-      for (const x of parts) {
-        // a voucher gets back only what was spent from it
-        if (x.voucherId) addVoucherTx(d, { voucherId: x.voucherId, amount: x.amount, receiptId: rec.id, receiptNo: rec.no, storeId: orig.storeId, employeeId: user.id })
-        // credit (hutang) / prepaid: the customer owes less, or gets the prepaid back
-        if (x.type === CREDIT && orig.customerId) addCredit(d, { customerId: orig.customerId, type: 'charge', amount: -x.amount, receiptId: rec.id, receiptNo: rec.no, storeId: orig.storeId, employeeId: user.id, note: 'Refund' })
-      }
-      if (orig.customerId) { const c = d.customers.find((x) => x.id === orig.customerId); if (c) { c.spent = r2(c.spent - amount); if (p.final) c.visits = Math.max(0, (c.visits || 0) - 1) } }
-      applyRefundPoints(d, orig, pts)
-      logAudit(d, { type: 'refund', storeId: orig.storeId, employeeId: user.id, detail: `#${orig.no} → #${rec.no} (${parts.map((x) => x.type + ' ' + m(x.amount)).join(', ')})`, amount: -amount })
-      d.receipts.push(rec)
-      return d
-    })
+    setDb((d) => { recordRefund(d, { orig, rec, p, parts, pts, amount, user, number: loadCfg()?.orgId ? null : takeReceiptNo }); return d })
     setRefunding(null); setSplit(null); setSel(rec.id); toast(`Refunded ${m(amount)}`)
     notify(db, 'refunds', `↩️ Refund ${m(amount)} at ${storeName(db, orig.storeId)} by ${user.name} (#${orig.no})`)
   }
@@ -524,7 +504,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
   const m = (n) => money(n, s)
   const { storeId } = useStore()
   const one = storeId && storeId !== ALL
-  const cur = one ? db.shifts.find((x) => !x.closedAt && x.storeId === storeId) : null
+  const cur = one ? openShiftOf(db, storeId) : null
   const openElsewhere = !one ? db.shifts.filter((x) => !x.closedAt) : []
   const [start, setStart] = useState('')
   const [mv, setMv] = useState(null)
@@ -626,7 +606,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
           // M4 (round 4): a pay out always says what it was for, and is confirmed with the amount
           if (mv.kind === 'out' && !(await askConfirm(<><b>Pay out {m(amt)} from the drawer?</b><p>For: {mv.note.trim()}. {blind ? '' : <> The drawer should then hold {m(r2(summarize(cur).expected - amt))}.</>}</p></>, { ok: 'YES, PAY OUT' }))) return
           const by = mv.kind === 'out' ? await bigMoneyOk(db, user, amt, `Paying out ${m(amt)}`, { storeId: cur.storeId, out: true }) : user; if (!by) return
-          setDb((d) => { d.shifts.find((x) => x.id === cur.id).moves.push({ id: uid(), kind: mv.kind, amount: amt, note: mv.note.trim(), at: Date.now(), by: user.id, ...(by.id !== user.id ? { approvedBy: by.id } : {}) }); if (mv.kind === 'out') logAudit(d, { type: 'payout', storeId: cur.storeId, employeeId: user.id, detail: mv.note.trim() + (by.id !== user.id ? ' (approved by ' + by.name + ')' : ''), amount: amt }); return d }); setMv(null)
+          setDb((d) => { payInOut(d, { shiftId: cur.id, kind: mv.kind, amount: amt, note: mv.note.trim(), user, approvedBy: by }); return d }); setMv(null)
           toast(`${mv.kind === 'in' ? 'Pay in' : 'Pay out'} ${m(amt)} saved`)
         }
         return (

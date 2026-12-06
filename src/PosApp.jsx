@@ -23,18 +23,17 @@ import { DeviceSettings } from './Devices'
 import { AuditLog } from './RetailScreens'
 import { CloudSync, SyncDot } from './Cloud'
 import { nextDeviceNo } from './cloud'
-import { CREDIT } from './Payment'
-import { addCredit, balanceOf, logAudit } from './retail'
-import { lineCost, stockForLine, levelsOf, addVoucherTx, lowStockAlert, notify, tellSyncStalled } from './extras'
+import { logAudit } from './retail'
+import { lineCost, levelsOf, lowStockAlert, notify, tellSyncStalled } from './extras'
 import { latestDb, paymentOpen } from './live'
 import { PriceCheck } from './PosExtras'
 import { withLog, withLogs } from './TicketLog'
-import { refundableLeft, pointsForRefund, applyRefundPoints, addRefunded, returnCredit } from './refunds'
+import { refundableLeft, returnCredit } from './refunds'
 import { SellVoucher } from './Vouchers'
 import { Modal } from './ui'
 import { useDeviceHeartbeat, wasRemoved, RemovedScreen } from './Setup'
 import { useSessionUser } from './session'
-import { isCashPay } from './payKinds'
+import { recordSale, openShiftOf, mustOpenShift } from './money'
 
 const TRAIN = 'sinimart-training'
 
@@ -51,7 +50,7 @@ export default function PosApp() {
   const [training, setTrainingRaw] = useState(() => { try { return sessionStorage.getItem(TRAIN) === '1' } catch { return false } })
   const setStoreId = (id) => { setStoreIdRaw(id); saveDeviceStore('pos', id) }
   const isManager = !!user && can(db, user, 'bo.approveStock')
-  const currentShift = db?.shifts.find((s) => !s.closedAt && s.storeId === storeId)
+  const currentShift = db ? openShiftOf(db, storeId) : null
 
   const setTraining = (on) => {
     setTrainingRaw(on)
@@ -95,51 +94,8 @@ export default function PosApp() {
     if (training) { receipt.no = 'TRAINING'; receipt.training = true; return receipt }
     if (ticket.returnReason) receipt.returnReason = ticket.returnReason
     let touched = []
-    setDb((d) => {
-      // receipt number taken from the freshest copy (back office may have issued refunds)
-      if (cloud.cfg?.orgId) receipt.no = nextDeviceNo('receipt')
-      else receipt.no = takeReceiptNo(d)
-      for (const l of lines) {
-        // M2 (round 4): faulty / expired returns go to the Damaged list, not back on the shelf
-        if (l.qty < 0 && l.damaged) { d.damaged = d.damaged || []; d.damaged.push({ id: uid('dm_'), at: receipt.date, itemId: l.itemId, storeId, qty: Math.abs(l.qty * (l.unitQty || 1)), reason: ticket.returnReason || 'Damaged', receiptNo: receipt.no, by: user.id }); d.stockMoves.push({ id: uid('m_'), date: receipt.date, itemId: l.itemId, storeId, qty: 0, reason: 'Returned damaged (kept apart)', note: '#' + receipt.no + ' · ' + Math.abs(l.qty) + ' pcs', by: user.id }); continue }
-        touched.push(...stockForLine(d, l, storeId, { date: receipt.date, note: '#' + receipt.no, by: user.id }))
-      }
-      // H2 (round 4): a big manual discount is written in the Void log
-      if (ticket.discountBy) logAudit(d, { type: 'big_discount', storeId, employeeId: user.id, detail: `#${receipt.no}: ${d.settings.currency} ${ticket.discountOk.toFixed(2)} off (${ticket.discountPct}%)` + (ticket.discountBy !== user.id ? ` — approved by ${d.employees.find((e) => e.id === ticket.discountBy)?.name || '?'}` : ''), amount: ticket.discountOk })
-      // items brought back from an earlier receipt (exchange)
-      const backBy = {}
-      for (const l of lines) {
-        if (!l.returnOf) continue
-        const o = d.receipts.find((r) => r.id === l.returnOf.receiptId)
-        const ol = o?.lines[l.returnOf.idx]
-        if (ol) { ol.refundedNet = r2((ol.refundedNet ?? (ol.net ?? ol.gross) * (ol.refundedQty || 0) / ol.qty) + Math.abs(l.price * l.qty)); ol.refundedQty = r2((ol.refundedQty || 0) + Math.abs(l.qty)); o.refunded = o.lines.every((x) => x.qty < 0 || (x.refundedQty || 0) >= x.qty) }
-        if (o) backBy[o.id] = r2((backBy[o.id] || 0) + Math.abs(l.net))
-      }
-      // the returned value counts against what the customer paid on that receipt; its points are taken back
-      for (const [id, amount] of Object.entries(backBy)) {
-        const o = d.receipts.find((r) => r.id === id)
-        const pts = pointsForRefund(o, amount, o.refunded)
-        applyRefundPoints(d, o, pts)
-        addRefunded(d, id, amount)
-      }
-      // returns without a receipt are the riskiest refunds: they go in the void log (M11)
-      const noRec = lines.filter((l) => l.qty < 0 && !l.returnOf)
-      if (noRec.length) logAudit(d, { type: 'return_no_receipt', storeId, employeeId: user.id, detail: `#${receipt.no}: ` + noRec.map((l) => `${Math.abs(l.qty)} × ${l.name}`).join(', ') + (ticket.returnReason ? ` — ${ticket.returnReason}` : '') + (ticket.returnApprovedBy && ticket.returnApprovedBy !== user.id ? ` (approved by ${d.employees.find((e) => e.id === ticket.returnApprovedBy)?.name || '?'})` : ''), amount: r2(noRec.reduce((a, l) => a + l.net, 0)) })
-      // round 5: takings by card / QR / e-wallet while no shift is open are listed for the owner
-      if (!d.shifts.some((x) => !x.closedAt && x.storeId === storeId)) { const nc = r2(payments.filter((p) => p.type !== CREDIT && !isCashPay(d.settings, p.type)).reduce((a, p) => a + p.amount, 0)); if (nc > 0) logAudit(d, { type: 'no_shift_sale', storeId, employeeId: user.id, detail: `#${receipt.no}: non-cash takings with no shift open`, amount: nc }) }
-      if (ticket.customerId) {
-        const c = d.customers.find((x) => x.id === ticket.customerId)
-        if (c) { c.points = Math.max(0, c.points - ptsUsed + pointsEarned); c.visits++; c.spent = r2(c.spent + receipt.total); c.lastVisit = receipt.date }
-      }
-      // credit (hutang) / prepaid part of the payment goes on the customer's account
-      const owed = r2(payments.filter((p) => p.type === CREDIT).reduce((a, p) => a + p.amount, 0))
-      if (owed !== 0 && ticket.customerId) { addCredit(d, { customerId: ticket.customerId, type: 'charge', amount: owed, receiptId: receipt.id, receiptNo: receipt.no, storeId, employeeId: user.id }); receipt.creditBalance = balanceOf(d, ticket.customerId) }
-      // gift vouchers used
-      for (const p of payments) if (p.voucherId) addVoucherTx(d, { voucherId: p.voucherId, amount: -p.amount, receiptId: receipt.id, receiptNo: receipt.no, storeId, employeeId: user.id })
-      if (ticket.openId) d.openTickets = d.openTickets.filter((t) => t.id !== ticket.openId)
-      d.receipts.push(receipt)
-      return d
-    })
+    const number = (d) => (cloud.cfg?.orgId ? nextDeviceNo('receipt') : takeReceiptNo(d))
+    setDb((d) => { touched = recordSale(d, { receipt, lines, ticket, payments, ptsUsed, pointsEarned, storeId, user, number }); return d })
     setTimeout(() => { // after the sale screen is shown
       const now = latestDb() || db
       lowStockAlert(now, touched, storeId)
@@ -191,7 +147,7 @@ export default function PosApp() {
   if (!myStores.some((s) => s.id === storeId)) return <><StorePicker db={db} stores={myStores} onPick={setStoreId} title={`${user.name} doesn't work at ${storeName(db, storeId)}. Switch this device to:`} /><ToastHost /></>
 
   // cashiers and managers use the POS only while a shift is open in this shop; the owner always can
-  const needShift = db.settings.requireShift !== false && !roleOf(db, user).fixed && !currentShift && !training
+  const needShift = mustOpenShift(db, user, currentShift, training)
   if (needShift) return (
     <StoreCtx.Provider value={{ storeId, setStoreId }}>
       <div className="app">

@@ -13,6 +13,7 @@ import { useStore } from './store'
 import { Modal } from './ui'
 import { pointsFor } from './refunds'
 import { CREDIT, VOUCHER, payKind, isCashPay } from './payKinds'
+import { cashNeedsShift } from './money'
 
 export { CREDIT }
 const ICON = { cash: Banknote, card: CreditCard, qr: QrCode, credit: BookUser, voucher: Gift }
@@ -36,7 +37,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const pureReturn = giveBack && !calc.lines.some((l) => l.qty > 0)
   const { storeId } = useStore()
   // H5 (round 4): cash only goes in or out of the drawer while a shift is open in this shop (every role)
-  const noShift = s.cashNeedsShift !== false && !training && !db.shifts.some((x) => !x.closedAt && x.storeId === storeId)
+  const noShift = cashNeedsShift(db, storeId, training)
   const shiftMsg = 'Open a shift first — cash is counted in the shift. Menu → Shift, or pay another way.'
   const qrImg = shopQr(db, storeId).image
   const qrText = giveBack ? null : saleQrText(db, storeId, remaining)

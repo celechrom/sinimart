@@ -7,7 +7,7 @@ import Payment from './Payment'
 import { viewItems, can, roleOf, canBackOffice } from './model'
 import { useStore } from './store'
 import { useImage } from './images'
-import { unitsOf, findCode, fmtQty, lowLevel, logAudit, balanceOf, promoPriceFor, addCredit } from './retail'
+import { unitsOf, findCode, fmtQty, lowLevel, logAudit, balanceOf, promoPriceFor } from './retail'
 import { cdsSend } from './cds'
 import { openDrawer as kickDrawer } from './printer'
 import { isBundle, bundleAvail, levelsOf, levelPrice, notify } from './extras'
@@ -21,6 +21,7 @@ import { uniqueName, clip, TICKET_NAME_MAX, NAME_MAX, cashOk } from './valid'
 import { readJson, writeJson, readText, writeText, forget } from './device'
 import { searchItems } from './catalog'
 import { isCashPay } from './payKinds'
+import { reverseCreditPayment, receiveCreditPayment, openShiftOf, mustOpenShift, ownerWithoutShift } from './money'
 
 export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
@@ -245,7 +246,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   useEffect(() => { setPaymentOpen(paying); return () => setPaymentOpen(false) }, [paying])
   const startCharge = async () => {
     if (!ticket.lines.length) return
-    if (s.requireShift !== false && !currentShift && !training && !roleOf(db, user).fixed) { toast('Open a shift before taking payments'); goShift(); return }
+    if (mustOpenShift(db, user, currentShift, training)) { toast('Open a shift before taking payments'); goShift(); return }
     let t = ticket
     // returns without a receipt: a reason always, and a manager's PIN above the limit (N14)
     const noRec = ticket.lines.filter((l) => l.qty < 0 && !l.returnOf)
@@ -377,7 +378,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
 
   return (
     <>
-      {!training && !currentShift && s.requireShift !== false && roleOf(db, user).fixed && <button type="button" className="noshift-bar" onClick={goShift}>No shift open — owner sales today are not in a shift's cash count. <u>Open a shift</u></button>}
+      {ownerWithoutShift(db, user, currentShift, training) && <button type="button" className="noshift-bar" onClick={goShift}>No shift open — owner sales today are not in a shift's cash count. <u>Open a shift</u></button>}
       {training && <div className="training-bar"><GraduationCap size={16} />TRAINING MODE — sales are not saved, stock doesn't change</div>}
       <div className="topbar">
         <button className="iconbtn" onClick={openDrawer} aria-label="Menu"><Menu size={24} /></button>
@@ -775,7 +776,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
     const all = (db.creditTx || []).filter((t) => t.customerId === cur.id).sort((a, b) => a.at - b.at)
     let run = 0, after = 0
     for (const t of all) { run = r2(run + (t.type === 'payment' ? -t.amount : t.amount)); if (t.id === lastTop.id) after = run }
-    const sh = db.shifts.find((x) => !x.closedAt && x.storeId === storeId)
+    const sh = openShiftOf(db, storeId)
     if (run > after + 0.004) return 'used since — give a refund instead'
     if (sh ? lastTop.at < sh.openedAt || lastTop.storeId !== storeId : Date.now() - lastTop.at > 30 * 60000) return 'too late — only in the same shift'
     return ''
@@ -784,15 +785,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
   const reverseTop = async (t) => {
     if (await askConfirm(<><b>Reverse {money(t.amount, s)} {t.note === 'Top up' ? 'top up' : 'payment'} at {new Date(t.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}?</b><p>{cur.name}'s balance goes back by {money(t.amount, s)}.{isCashPay(s, t.method) ? ' The cash is taken out of the drawer.' : ''}</p></>, { ok: 'REVERSE' }) !== true) return
     const by = isManagerUser(db, user) ? user : await askManagerPin({ db, title: 'Manager approval', why: 'Reversing a payment needs a manager or the owner.' }); if (!by) return
-    setDb((d) => {
-      const o = (d.creditTx || []).find((x) => x.id === t.id); if (!o || o.reversed) return d
-      o.reversed = true
-      addCredit(d, { customerId: cur.id, type: 'payment', amount: -t.amount, method: t.method, storeId, employeeId: user.id, note: 'Reversed', reversalOf: t.id })
-      const sh = d.shifts.find((x) => !x.closedAt && x.storeId === storeId)
-      if (sh && isCashPay(s, t.method)) sh.moves.push({ id: uid(), kind: 'out', amount: t.amount, note: 'Reversed top up: ' + cur.name, at: Date.now(), by: user.id })
-      logAudit(d, { type: 'topup_reverse', storeId, employeeId: user.id, detail: `${cur.name}: ${t.method}${by.id !== user.id ? ' (approved by ' + by.name + ')' : ''}`, amount: -t.amount })
-      return d
-    })
+    setDb((d) => { reverseCreditPayment(d, { tx: t, customer: cur, storeId, user, approvedBy: by }); return d })
     toast(`${money(t.amount, s)} reversed`)
   }
   if (cur && !adding) {
@@ -833,14 +826,8 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
                 const ok = await askConfirm(<><b>{bal > 0 ? 'Receive' : 'Top up'} {money(amt, s)} for {cur.name}?</b><p>Paid by {pay.type}. {after < 0 ? `Prepaid balance after this: ${money(-after, s)}.` : `Still owed after this: ${money(after, s)}.`}{bal > 0 && amt > bal ? ` ${money(amt - bal, s)} more than owed becomes prepaid.` : ''}</p></>, { ok: 'YES, PAID' })
                 if (!ok) return
                 const by = await bigMoneyOk(db, user, amt, (bal > 0 ? 'This payment' : 'This top up') + ' of ' + money(amt, s), { storeId, customerId: cur.id }); if (!by) return
-                setDb((d) => {
-                  addCredit(d, { customerId: cur.id, type: 'payment', amount: amt, method: pay.type, storeId, employeeId: user.id, note: bal > 0 ? '' : 'Top up', ...(by.id !== user.id ? { approvedBy: by.id } : {}) })
-                  // cash goes into this shop's open shift as a pay-in
-                  const sh = d.shifts.find((x) => !x.closedAt && x.storeId === storeId)
-                  if (sh && cash) sh.moves.push({ id: uid(), kind: 'in', amount: amt, note: (bal > 0 ? 'Credit repayment: ' : 'Prepaid top up: ') + cur.name, at: Date.now(), by: user.id })
-                  logAudit(d, { type: 'topup', storeId, employeeId: user.id, detail: `${cur.name}: ${pay.type}${by.id !== user.id ? ' (approved by ' + by.name + ')' : ''}`, amount: amt })
-                  return d
-                })
+                // cash goes into this shop's open shift as a pay-in
+                setDb((d) => { receiveCreditPayment(d, { customer: cur, amount: amt, method: pay.type, storeId, user, approvedBy: by }); return d })
                 setPay(null); toast(`${money(amt, s)} received`)
               }
               return <div style={{ marginTop: 10 }}><div className="row" style={{ flexWrap: 'wrap' }}>

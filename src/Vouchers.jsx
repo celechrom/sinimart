@@ -13,6 +13,7 @@ import { newVoucherCode, voucherBalance, voucherState } from './extras'
 import { printerReady, sendBytes, voucherBytes, printerCfg } from './printer'
 import { Barcode } from './Labels'
 import { isCashPay } from './payKinds'
+import { sellVouchers, openShiftOf } from './money'
 
 const expiryFrom = (db, from = Date.now()) => { const months = Number(db.settings.voucherMonths) || 0; if (!months) return null; const d = new Date(from); d.setMonth(d.getMonth() + months); return isoDay(d) }
 
@@ -42,7 +43,7 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
   const count = /^\d+$/.test(String(f.count).trim()) && Number(f.count) >= 1 && Number(f.count) <= 50 ? Number(f.count) : 1
   const step = Number(s.cashRounding) >= 0.05 ? 0.05 : 0.01
   // cash for vouchers is counted in the open shift's drawer, rounded to 5 sen like any cash sale (M10)
-  const shift = db.shifts.find((x) => !x.closedAt && x.storeId === storeId)
+  const shift = openShiftOf(db, storeId)
   const cash = isCashPay(s, f.method)
   const collect = cash ? roundCash(value * count, s.cashRounding) : r2(value * count)
   const blocked = cash && !shift
@@ -59,19 +60,8 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
     if (!(await askConfirm(<><b>Sell {count > 1 ? `${count} vouchers of ${m(value)}` : `a ${m(value)} voucher`}?</b><p>Take {m(collect)} by {f.method} first. The voucher code{count > 1 ? 's are' : ' is'} printed next.</p></>, { ok: 'SOLD — PRINT' }))) return
     // H3 (round 4): vouchers are money — the whole batch counts against the approval limit (with earlier ones this shift)
     const by = await bigMoneyOk(db, user, r2(value * count), `Vouchers worth ${m(r2(value * count))}`, { storeId }); if (!by) return
-    const list = []
-    setDb((d) => {
-      for (let i = 0; i < count; i++) {
-        const v = { id: uid('gv_'), code: newVoucherCode({ ...d, vouchers: [...(d.vouchers || []), ...list] }), value, issuedAt: Date.now(), expiry: expiryFrom(d), storeId, soldBy: user.id, method: f.method, buyer: f.buyer.trim(), phone: f.phone.trim(), note: f.note.trim(), paid: true }
-        list.push(v)
-      }
-      d.vouchers = [...(d.vouchers || []), ...list]
-      const total = r2(value * count)
-      const sh = d.shifts.find((x) => !x.closedAt && x.storeId === storeId)
-      if (sh && isCashPay(d.settings, f.method)) sh.moves.push({ id: uid(), kind: 'in', amount: roundCash(total, d.settings.cashRounding), note: 'Gift voucher ' + list.map((v) => v.code).join(', '), at: Date.now(), by: user.id })
-      logAudit(d, { type: 'voucher_sold', storeId, employeeId: user.id, detail: `${count} × ${m(value)} by ${f.method}` + (by.id !== user.id ? ` (approved by ${by.name})` : ''), amount: total })
-      return d
-    })
+    let list = []
+    setDb((d) => { list = sellVouchers(d, { count, value, method: f.method, storeId, user, approvedBy: by, expiry: expiryFrom(d), buyer: f.buyer.trim(), phone: f.phone.trim(), note: f.note.trim() }); return d })
     setMade(list)
     if (count > 1) notify(db, 'approvals', `🎁 ${count} gift vouchers (${m(r2(value * count))}) sold at ${storeName(db, storeId)} by ${user.name}`)
     // a few print straight away; a big batch is printed from the list (one tap each, or all)

@@ -12,6 +12,7 @@ import { askReason, bigMoneyOk } from './ManagerPin'
 import { aiReady } from './ai'
 import { suggestClearance } from './AiAssistant'
 import { searchItems, matchesText } from './catalog'
+import { receiveCreditPayment } from './money'
 
 const Toolbar = ({ children }) => <div className="toolbar">{children}</div>
 const STATE = { active: ['Active', 'badge green'], scheduled: ['Scheduled', 'badge'], ended: ['Ended', 'badge gray'], off: ['Off', 'badge gray'], 'not today': ['Not today', 'badge amber'] }
@@ -286,7 +287,7 @@ export function CreditAccounts({ db, setDb, user }) {
             const v = r2(Number(pay)), bal = balanceOf(db, cust.id)
             if (!(await askConfirm(<><b>Record {m(v)} paid by {cust.name}?</b><p>By {method}. {bal - v < 0 ? `Prepaid after this: ${m(v - bal)}.` : `Still owed after this: ${m(bal - v)}.`}</p></>, { ok: 'YES, PAID' }))) return
             const by = await bigMoneyOk(db, user, v, 'This payment of ' + m(v), { customerId: cust.id }); if (!by) return
-            setDb((d) => { addCredit(d, { customerId: cust.id, type: 'payment', amount: v, method, storeId: storeId === ALL ? null : storeId, employeeId: user.id, ...(by.id !== user.id ? { approvedBy: by.id } : {}) }); logAudit(d, { type: 'topup', employeeId: user.id, detail: `${cust.name}: ${method} (Back Office)`, amount: v }); return d }); toast('Payment recorded'); setPay('') }}>RECORD PAYMENT</button>
+            setDb((d) => { receiveCreditPayment(d, { customer: cust, amount: v, method, storeId, user, approvedBy: by, drawer: false }); return d }); toast('Payment recorded'); setPay('') }}>RECORD PAYMENT</button>
           <button className="btn ghost" disabled={!Number(pay)} onClick={async () => {
             // an adjustment always says why, and big ones need a manager
             const v = r2(Number(pay)); if (!v) return

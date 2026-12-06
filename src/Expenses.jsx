@@ -8,7 +8,7 @@ import { useStore } from './store'
 import { useDaily } from './Insights'
 import { aiCall, aiReady, photoForAi } from './ai'
 import { bigMoneyOk, bigLimit } from './ManagerPin'
-import { logAudit } from './retail'
+import { saveExpense, openShiftOf } from './money'
 
 export const EXPENSE_CATS = ['Rent', 'Electricity', 'Water', 'Internet & phone', 'Wages & EPF/SOCSO', 'Repairs & maintenance', 'Cleaning', 'Transport & fuel', 'Shop supplies', 'Bank & card fees', 'Licences & tax', 'Marketing', 'Other']
 export const expenseCats = (db) => [...new Set([...(db.settings.expenseCats || []), ...EXPENSE_CATS])]
@@ -54,17 +54,9 @@ export function Expenses({ db, setDb, user, cloud }) {
     if (drawer && amt > bigLimit(db) && !(f.id && db.expenses?.find((x) => x.id === f.id)?.amount === amt) && !(await bigMoneyOk(db, user, amt, `Taking ${money(amt, db.settings)} from the drawer`, { storeId: f.storeId, out: true }))) return
     let note = ''
     setDb((d) => {
-      d.expenses = d.expenses || []
       const row = { ...f, id: f.id || uid('ex_'), amount: amt, tax: f.tax === '' ? 0 : r2(Number(f.tax)), by: f.by || user.id, at: f.at || Date.now() }
       delete row.fromAi
-      const old = d.expenses.find((x) => x.id === row.id)
-      const sh = d.shifts.find((x) => x.id === old?.payoutShiftId) || (drawer ? d.shifts.find((x) => !x.closedAt && x.storeId === row.storeId) : null)
-      const mv = sh?.moves?.find((m) => m.expenseId === row.id)
-      if (mv && !sh.closedAt) { if (drawer) { mv.amount = amt; mv.note = 'Expense: ' + (row.vendor || row.category) } else { sh.moves = sh.moves.filter((m) => m !== mv); delete row.payoutShiftId } }
-      else if (!mv && drawer && sh && !sh.closedAt) { sh.moves.push({ id: uid(), kind: 'out', amount: amt, note: 'Expense: ' + (row.vendor || row.category), at: Date.now(), by: user.id, expenseId: row.id }); row.payoutShiftId = sh.id; logAudit(d, { type: 'payout', storeId: row.storeId, employeeId: user.id, detail: 'Expense: ' + (row.vendor || row.category), amount: amt }); note = ` — ${money(amt, d.settings)} paid out of the drawer at ${storeName(d, row.storeId)}` }
-      else if (mv && sh.closedAt && old && old.amount !== amt) note = ' — that shift is closed, so its drawer was not changed'
-      const i = d.expenses.findIndex((x) => x.id === row.id)
-      if (i >= 0) d.expenses[i] = row; else d.expenses.push(row)
+      note = saveExpense(d, { row, drawer, user })
       if (row.category && !expenseCats(d).includes(row.category)) d.settings.expenseCats = [...(d.settings.expenseCats || []), row.category]
       return d
     })
@@ -111,7 +103,7 @@ export function expenseErrors(f, db) {
     tax: isNaN(tax) || tax < 0 ? "Tax can't be negative" : tax > amt ? 'Tax can\'t be more than the amount' : '',
     date: !f.date ? 'Choose the date' : f.date > Date.now() + 86400000 * 31 ? 'This date is more than a month ahead — check the year' : f.date < new Date(2000, 0, 1).getTime() ? 'Before the year 2000 — check the year' : '',
     // cash from the till must say which shop's drawer, and that shop needs an open shift
-    method: f.method !== 'Cash drawer' ? '' : !f.storeId ? 'Choose the shop whose drawer paid' : db && !f.payoutShiftId && !db.shifts.some((x) => !x.closedAt && x.storeId === f.storeId) ? `No shift is open at ${storeName(db, f.storeId)} — open one, or choose Cash` : '',
+    method: f.method !== 'Cash drawer' ? '' : !f.storeId ? 'Choose the shop whose drawer paid' : db && !f.payoutShiftId && !openShiftOf(db, f.storeId) ? `No shift is open at ${storeName(db, f.storeId)} — open one, or choose Cash` : '',
   }
   e.any = !!(e.amount || e.tax || e.date || e.method)
   return e
