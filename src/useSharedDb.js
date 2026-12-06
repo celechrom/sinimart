@@ -10,7 +10,7 @@ import { sortedView } from './sorted'
 
 setAutoFreeze(false)
 // money records made on this device are written to it at once, so closing the app straight after can't lose them
-const URGENT = new Set(['receipts', 'shifts', 'creditTx', 'voucherTx', 'vouchers', 'expenses', 'openTickets', 'timecards', 'receivings'])
+const URGENT = new Set(['receipts', 'shifts', 'creditTx', 'voucherTx', 'vouchers', 'expenses', 'documents', 'openTickets', 'timecards', 'receivings'])
 const asRow = (c) => ({ coll: c.coll, id: c.id, data: c.data, deleted: !c.data })
 
 // One data store shared by the POS app and the Back Office app (and, with cloud

@@ -68,6 +68,7 @@ export const BO_PERMS = [
   ['settings', 'Change settings, shops, payment types, taxes'],
   ['expenses', 'Record expenses, see profit & loss'],
   ['ai', 'Use the AI assistant (ask, morning report)'],
+  ['documents', 'Make quotations, invoices and bills'],
 ]
 const allOn = (list) => Object.fromEntries(list.map(([k]) => [k, true]))
 export const DEFAULT_ROLES = [
@@ -126,7 +127,7 @@ export function migrateMulti(db) {
     delete e.role
     e.storeIds = e.storeIds || []
   }
-  for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses']) db[k] = db[k] || []
+  for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses', 'documents']) db[k] = db[k] || []
   // permissions added later: managers get them, cashiers can sell vouchers
   if (db.settings && !db.settings.permsV2) {
     for (const r of db.roles) {
@@ -139,6 +140,11 @@ export function migrateMulti(db) {
   if (db.settings && !db.settings.permsV3) {
     for (const r of db.roles) if (r.id === 'r_manager') { r.posPerms = r.posPerms || {}; r.posPerms.layout ??= true }
     db.settings.permsV3 = true
+  }
+  // Dec 2026: quotations, invoices and bills are for the owner and managers
+  if (db.settings && !db.settings.permsV4) {
+    for (const r of db.roles) if (r.id === 'r_manager') { r.boPerms = r.boPerms || {}; r.boPerms.documents ??= true }
+    db.settings.permsV4 = true
   }
   for (const sp of db.suppliers || []) { sp.contact = sp.contact || ''; sp.email = sp.email || ''; sp.address = sp.address || ''; sp.terms = sp.terms || '' }
   for (const c of db.customers) if (c.creditLimit === undefined) c.creditLimit = 0

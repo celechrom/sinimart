@@ -179,6 +179,12 @@ export function printNode(node) {
   if (!host) { host = document.createElement('div'); host.id = 'print-root'; document.body.appendChild(host) }
   PrintBus.set?.({ node, print: true })
 }
+// print a full A4 page (quotations, invoices, bills); the print dialog can also save it as a PDF
+export function printA4(node) {
+  let host = document.getElementById('print-root')
+  if (!host) { host = document.createElement('div'); host.id = 'print-root'; document.body.appendChild(host) }
+  PrintBus.set?.({ node, print: true, a4: true })
+}
 // print once the slip is on the page with its pictures (shop logo, QR) and letters loaded
 export async function printWhenDrawn(root) {
   const waiting = [...(root?.querySelectorAll('img') || [])].filter((i) => !i.complete)
@@ -191,9 +197,15 @@ export function PrintHost() {
   const [data, setData] = useState(null)
   useEffect(() => { PrintBus.set = setData; const done = () => setData(null); window.addEventListener('afterprint', done); return () => { PrintBus.set = null; window.removeEventListener('afterprint', done) } }, [])
   const host = typeof document !== 'undefined' && document.getElementById('print-root')
-  useEffect(() => { if (data?.print && host) printWhenDrawn(host) }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!data?.print || !host) return
+    // A4 pages need their own paper size while they print
+    const page = data.a4 ? document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '@media print{@page{size:A4;margin:12mm}}' })) : null
+    printWhenDrawn(host)
+    return () => page?.remove()
+  }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || !host) return null
-  return createPortal(data.node ? <div className="receipt-paper">{data.node}</div> : <ReceiptPaper receipt={data.receipt} db={data.db} />, host)
+  return createPortal(data.a4 ? <div className="a4-paper">{data.node}</div> : data.node ? <div className="receipt-paper">{data.node}</div> : <ReceiptPaper receipt={data.receipt} db={data.db} />, host)
 }
 
 export function initials(name) {

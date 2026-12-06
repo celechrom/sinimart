@@ -233,6 +233,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   #root { display: none !important; }
   #print-root { display: block !important; }
   #print-root .receipt-paper { box-shadow: none; width: 72mm; padding: 4mm 2mm; }
+  #print-root .a4-paper { width: auto; box-shadow: none; padding: 0; }
 }
 
 /* ---------- Responsive ---------- */
@@ -636,7 +637,8 @@ img, video, canvas { max-width: 100%; }
 
 @keyframes cdsFade { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
 @media (prefers-reduced-motion: reduce) { .cds-center { animation: none !important } }
-.badge.amber { background: #fff4e0; color: #b26a00; }
+.badge.amber { background: #fff4e0; color: #8a5200; }
+:root.dark .badge.amber { color: #ffc266; }
 
 /* Back Office allows zoom; 16px boxes stop iPhones zooming in by themselves when a box is tapped */
 @media (pointer: coarse) { html[data-app="bo"] input, html[data-app="bo"] select, html[data-app="bo"] textarea { font-size: 16px; } }
@@ -690,3 +692,32 @@ img, video, canvas { max-width: 100%; }
 .pay-kind { display: flex; align-items: center; gap: 10px; font-size: 15px; }
 .pay-kind > span { flex: 0 0 120px; overflow-wrap: anywhere; }
 .pay-kind select { flex: 0 1 280px; min-width: 0; }
+/* ---------- Quotations, invoices, bills (A4) ---------- */
+.doc-preview { background: var(--bg-soft, #f2f2f2); padding: 10px; border-radius: 10px; overflow: auto; }
+.doc-paper { position: relative; background: #fff; color: #111; max-width: 794px; margin: 0 auto; padding: 32px 36px; font-size: 13px; line-height: 1.45; box-shadow: var(--shadow); font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; }
+.doc-paper .small { font-size: 12px; color: #444; }
+.doc-paper .pre { white-space: pre-line; }
+.doc-head { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; border-bottom: 2px solid #111; padding-bottom: 14px; margin-bottom: 14px; }
+.doc-company { font-size: 20px; font-weight: 800; }
+.doc-title { text-align: right; }
+.doc-title table { margin-left: auto; border-collapse: collapse; }
+.doc-title td { padding: 1px 0 1px 12px; text-align: right; }
+.doc-kind { font-size: 22px; font-weight: 800; letter-spacing: .06em; margin-bottom: 4px; }
+.doc-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #555; margin-bottom: 2px; }
+.doc-to { margin-bottom: 14px; }
+.doc-lines { width: 100%; border-collapse: collapse; }
+.doc-lines th { text-align: left; border-bottom: 1px solid #111; padding: 6px 4px; font-size: 12px; }
+.doc-lines td { border-bottom: 1px solid #ddd; padding: 6px 4px; vertical-align: top; overflow-wrap: anywhere; }
+.doc-lines .num, .doc-sum .num { text-align: right; white-space: nowrap; }
+.doc-sum { margin: 10px 0 0 auto; border-collapse: collapse; min-width: 260px; }
+.doc-sum td { padding: 3px 4px; }
+.doc-sum .doc-total td { font-weight: 800; font-size: 15px; border-top: 1px solid #111; }
+.doc-notes { margin-top: 14px; font-size: 12.5px; }
+.doc-foot { margin-top: 24px; padding-top: 8px; border-top: 1px solid #ddd; font-size: 11px; color: #555; }
+.doc-stamp { position: absolute; top: 120px; right: 40px; transform: rotate(-12deg); border: 3px solid #1b7f3b; color: #1b7f3b; font-weight: 900; font-size: 26px; padding: 2px 12px; border-radius: 6px; opacity: .8; }
+.doc-stamp.void { border-color: #b3261e; color: #b3261e; }
+.doc-totals { display: flex; gap: 14px; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; margin-top: 4px; }
+.doc-totals b { font-size: 17px; }
+.doc-edit .input { min-width: 0; }
+@media (max-width: 600px) { .doc-paper { padding: 18px 14px; font-size: 12px; } .doc-company { font-size: 17px; } .doc-kind { font-size: 18px; } .doc-title { text-align: left; } .doc-title table { margin-left: 0; } .doc-title td { text-align: left; padding: 1px 12px 1px 0; } }
+@media print { #print-root .a4-paper .doc-paper { box-shadow: none; max-width: none; padding: 0; } }
