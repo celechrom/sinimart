@@ -31,14 +31,15 @@ import { readJson, writeJson } from './device'
 import { isCashPay } from './payKinds'
 import { recordRefund, cashNeedsShift, payInOut, openShiftOf } from './money'
 
-// [key, label, icon, permission]
+// [key, label, icon, permission, page] — the menu and the pages come from this one list
+const ReceivePage = (p) => <RequireStore db={p.db} label="receiving stock"><ReceiveStock {...p} /></RequireStore>
 const SECTIONS = [
-  ['Reports', [['dashboard', 'Sales summary', BarChart3, 'bo.reports'], ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports'], ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports'], ['discountsreport', 'Discounts & promos', Percent, 'bo.reports'], ['receipts', 'Receipts', ReceiptText, 'bo.reports'], ['shift', 'Shifts', Clock, 'bo.reports'], ['audit', 'Void log', ShieldAlert, 'bo.reports'], ['expenses', 'Expenses', Wallet, 'bo.expenses'], ['pl', 'Profit & loss', Scale, 'bo.expenses'], ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports'], ['monthend', 'Month-end pack (AI)', Sparkles, 'bo.reports']]],
-  ['AI assistant', [['ai', 'What AI can do', Sparkles, 'bo.ai'], ['ask', 'Ask AI', MessageCircle, 'bo.ai'], ['morning', 'Morning report', Sunrise, 'bo.ai'], ['checkup', 'Item check-up', ListChecks, 'bo.items'], ['help', 'Help box', MessageCircle, 'bo.ai']]],
-  ['Items', [['items', 'Item list', Package, 'bo.items'], ['categories', 'Categories', Layers, 'bo.items'], ['discounts', 'Discounts', Tag, 'bo.items'], ['promotions', 'Promotions', Megaphone, 'bo.promotions'], ['pricing', 'Bulk pricing', TrendingUp, 'bo.items'], ['labels', 'Price tags', Tags, 'bo.items'], ['posters', 'Posters', ImageIcon, 'bo.promotions'], ['promoai', 'Promotion ideas (AI)', Sparkles, 'bo.promotions'], ['photomatch', 'Item pictures (AI)', Camera, 'bo.items']]],
-  ['Inventory', [['receive', 'Receive stock', ScanLine, 'bo.approveStock'], ['purchase', 'Purchase orders', ClipboardList, 'bo.inventory'], ['transfers', 'Transfers', Truck, 'bo.inventory'], ['inventory', 'Stock & valuation', Boxes, 'bo.inventory'], ['expiry', 'Expiry dates', CalendarClock, 'bo.inventory'], ['slow', 'Slow-moving stock', Snail, 'bo.inventory'], ['suppliers', 'Suppliers', Factory, 'bo.inventory'], ['reorder', 'AI reorder', Sparkles, 'bo.inventory'], ['statement', 'Statement check (AI)', Sparkles, 'bo.inventory'], ['shelf', 'Shelf check (AI)', Camera, 'bo.inventory'], ['expiryphoto', 'Expiry from photo (AI)', Camera, 'bo.inventory']]],
-  ['People', [['customers', 'Customers', Users, 'bo.customers'], ['credit', 'Credit & prepaid', BookUser, 'bo.customers'], ['vouchers', 'Gift vouchers', Gift, 'bo.customers'], ['employees', 'Employees', UserCog, 'bo.employees'], ['roles', 'Roles & access', ShieldCheck, 'bo.employees'], ['timecards', 'Timecards', Timer, 'bo.employees']]],
-  ['Settings', [['settings', 'Settings', Settings, 'bo.settings'], ['shops', 'Shops', Store, 'bo.settings'], ['devices', 'Devices', MonitorSmartphone, 'bo.settings'], ['golive', 'Go live', Rocket, 'bo.settings']]],
+  ['Reports', [['dashboard', 'Sales summary', BarChart3, 'bo.reports', Dashboard], ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports', MonthlyReport], ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports', SalesByItem], ['discountsreport', 'Discounts & promos', Percent, 'bo.reports', DiscountsReport], ['receipts', 'Receipts', ReceiptText, 'bo.reports', Receipts], ['shift', 'Shifts', Clock, 'bo.reports', Shifts], ['audit', 'Void log', ShieldAlert, 'bo.reports', AuditLog], ['expenses', 'Expenses', Wallet, 'bo.expenses', Expenses], ['pl', 'Profit & loss', Scale, 'bo.expenses', ProfitLoss], ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports', AccountingExport], ['monthend', 'Month-end pack (AI)', Sparkles, 'bo.reports', MonthEnd]]],
+  ['AI assistant', [['ai', 'What AI can do', Sparkles, 'bo.ai', AiHome], ['ask', 'Ask AI', MessageCircle, 'bo.ai', AskAi], ['morning', 'Morning report', Sunrise, 'bo.ai', MorningReport], ['checkup', 'Item check-up', ListChecks, 'bo.items', ItemCheckup], ['help', 'Help box', MessageCircle, 'bo.ai', HelpBox]]],
+  ['Items', [['items', 'Item list', Package, 'bo.items', Items], ['categories', 'Categories', Layers, 'bo.items', Categories], ['discounts', 'Discounts', Tag, 'bo.items', Discounts], ['promotions', 'Promotions', Megaphone, 'bo.promotions', Promotions], ['pricing', 'Bulk pricing', TrendingUp, 'bo.items', BulkPricing], ['labels', 'Price tags', Tags, 'bo.items', LabelsPage], ['posters', 'Posters', ImageIcon, 'bo.promotions', Posters], ['promoai', 'Promotion ideas (AI)', Sparkles, 'bo.promotions', AiPromo], ['photomatch', 'Item pictures (AI)', Camera, 'bo.items', PhotoMatch]]],
+  ['Inventory', [['receive', 'Receive stock', ScanLine, 'bo.approveStock', ReceivePage], ['purchase', 'Purchase orders', ClipboardList, 'bo.inventory', PurchaseOrders], ['transfers', 'Transfers', Truck, 'bo.inventory', Transfers], ['inventory', 'Stock & valuation', Boxes, 'bo.inventory', Inventory], ['expiry', 'Expiry dates', CalendarClock, 'bo.inventory', Expiry], ['slow', 'Slow-moving stock', Snail, 'bo.inventory', SlowMovers], ['suppliers', 'Suppliers', Factory, 'bo.inventory', Suppliers], ['reorder', 'AI reorder', Sparkles, 'bo.inventory', AiReorder], ['statement', 'Statement check (AI)', Sparkles, 'bo.inventory', StatementCheck], ['shelf', 'Shelf check (AI)', Camera, 'bo.inventory', ShelfCheck], ['expiryphoto', 'Expiry from photo (AI)', Camera, 'bo.inventory', ExpiryPhoto]]],
+  ['People', [['customers', 'Customers', Users, 'bo.customers', Customers], ['credit', 'Credit & prepaid', BookUser, 'bo.customers', CreditAccounts], ['vouchers', 'Gift vouchers', Gift, 'bo.customers', VouchersPage], ['employees', 'Employees', UserCog, 'bo.employees', Employees], ['roles', 'Roles & access', ShieldCheck, 'bo.employees', Roles], ['timecards', 'Timecards', Timer, 'bo.employees', Timecards]]],
+  ['Settings', [['settings', 'Settings', Settings, 'bo.settings', SettingsPage], ['shops', 'Shops', Store, 'bo.settings', Shops], ['devices', 'Devices', MonitorSmartphone, 'bo.settings', DevicesPage], ['golive', 'Go live', Rocket, 'bo.settings', GoLive]]],
 ]
 export const BO_SECTION_KEYS = SECTIONS.flatMap(([, l]) => l.map((x) => x[0]))
 
@@ -54,7 +55,7 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
   const shut = (g, list) => closed.includes(g) && !list.some((x) => x[0] === cur?.[0])
   const toggleGrp = (g) => { const n = closed.includes(g) ? closed.filter((x) => x !== g) : [...closed, g]; setClosed(n); writeJson('sinimart-bo-groups', n) }
   const pending = db.receivings.filter((r) => r.status === 'pending').length
-  const sec = cur?.[0]
+  const sec = cur?.[0], Page = cur?.[4]
   return (
     <>
       <div className="topbar bo-top">
@@ -69,63 +70,14 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
             <div key={g || 'x'}>
               {g && <div role="button" tabIndex={0} className="grp grp-btn" aria-expanded={!shut(g, list)} onClick={() => toggleGrp(g)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleGrp(g) } }}>{shut(g, list) ? <ChevronRight size={14} /> : <ChevronDown size={14} />}{g}</div>}
               {!shut(g, list) && list.map(([k, l, Ic]) => (
-                <button key={k} className={sec === k ? 'on' : ''} onClick={() => { setSection(k); setNav(false) }}><Ic size={18} />{l}{k === 'receive' && pending > 0 && <span className="nav-count">{pending}</span>}{k === 'pricing' && (db.priceAlerts || []).length > 0 && <span className="nav-count">{db.priceAlerts.length}</span>}{k === 'labels' && (db.tagQueue || []).length > 0 && <span className="nav-count">{db.tagQueue.length}</span>}</button>
+                <button key={k} data-page={k} className={sec === k ? 'on' : ''} onClick={() => { setSection(k); setNav(false) }}><Ic size={18} />{l}{k === 'receive' && pending > 0 && <span className="nav-count">{pending}</span>}{k === 'pricing' && (db.priceAlerts || []).length > 0 && <span className="nav-count">{db.priceAlerts.length}</span>}{k === 'labels' && (db.tagQueue || []).length > 0 && <span className="nav-count">{db.tagQueue.length}</span>}</button>
               ))}
             </div>
           ))}
           <div className="muted small" style={{ padding: '14px 12px' }}>Build: {versionText()}</div>
         </nav>
         <main className="bo-main" onClick={() => nav && setNav(false)}>
-          {!cur ? <div className="empty">Your role has no Back Office access</div> : (
-            <>
-              {sec === 'dashboard' && <Dashboard {...props} />}
-              {sec === 'salesbyitem' && <SalesByItem {...props} />}
-              {sec === 'discountsreport' && <DiscountsReport {...props} />}
-              {sec === 'receipts' && <Receipts {...props} />}
-              {sec === 'shift' && <Shifts {...props} />}
-              {sec === 'items' && <Items {...props} />}
-              {sec === 'categories' && <Categories {...props} />}
-              {sec === 'discounts' && <Discounts {...props} />}
-              {sec === 'inventory' && <Inventory {...props} />}
-              {sec === 'receive' && <RequireStore db={db} label="receiving stock"><ReceiveStock {...props} /></RequireStore>}
-              {sec === 'purchase' && <PurchaseOrders {...props} />}
-              {sec === 'transfers' && <Transfers {...props} />}
-              {sec === 'customers' && <Customers {...props} />}
-              {sec === 'employees' && <Employees {...props} />}
-              {sec === 'roles' && <Roles {...props} />}
-              {sec === 'timecards' && <Timecards {...props} />}
-              {sec === 'settings' && <SettingsPage {...props} />}
-              {sec === 'promotions' && <Promotions {...props} />}
-              {sec === 'pricing' && <BulkPricing {...props} />}
-              {sec === 'labels' && <LabelsPage {...props} />}
-              {sec === 'expiry' && <Expiry {...props} />}
-              {sec === 'suppliers' && <Suppliers {...props} goPO={() => setSection('purchase')} />}
-              {sec === 'credit' && <CreditAccounts {...props} />}
-              {sec === 'audit' && <AuditLog {...props} />}
-              {sec === 'shops' && <Shops {...props} />}
-              {sec === 'monthly' && <MonthlyReport {...props} />}
-              {sec === 'accounting' && <AccountingExport {...props} />}
-              {sec === 'slow' && <SlowMovers {...props} />}
-              {sec === 'vouchers' && <VouchersPage {...props} />}
-              {sec === 'devices' && <DevicesPage {...props} />}
-              {sec === 'golive' && <GoLive {...props} />}
-              {sec === 'ai' && <AiHome {...props} go={setSection} />}
-              {sec === 'ask' && <AskAi {...props} />}
-              {sec === 'morning' && <MorningReport {...props} go={setSection} />}
-              {sec === 'checkup' && <ItemCheckup {...props} go={setSection} />}
-              {sec === 'expenses' && <Expenses {...props} />}
-              {sec === 'pl' && <ProfitLoss {...props} />}
-              {sec === 'posters' && <Posters {...props} />}
-              {sec === 'reorder' && <AiReorder {...props} go={setSection} />}
-              {sec === 'promoai' && <AiPromo {...props} go={setSection} />}
-              {sec === 'monthend' && <MonthEnd {...props} />}
-              {sec === 'statement' && <StatementCheck {...props} />}
-              {sec === 'shelf' && <ShelfCheck {...props} />}
-              {sec === 'expiryphoto' && <ExpiryPhoto {...props} />}
-              {sec === 'photomatch' && <PhotoMatch {...props} />}
-              {sec === 'help' && <HelpBox {...props} />}
-            </>
-          )}
+          {Page ? <Page {...props} go={setSection} /> : <div className="empty">Your role has no Back Office access</div>}
         </main>
       </div>
     </>

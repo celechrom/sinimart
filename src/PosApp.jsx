@@ -165,10 +165,21 @@ export default function PosApp() {
   )
 
   const pending = db.receivings.filter((r) => r.status === 'pending').length
-  const nav = [['pos', 'Sales', ShoppingBasket], ['receipts', 'Receipts', ReceiptText], ['pricecheck', 'Price check', ScanSearch], ['shift', 'Shift', Clock, 'pos.shift'], ['receive', 'Receive stock', ScanLine, 'pos.receiveStock'], ['labels', 'Price tags', Tags, 'pos.labels'], ['voids', 'Void log', ShieldAlert, 'pos.viewAllReceipts'], ['help', 'Help', MessageCircle], ['device', 'Printer & display', Printer]]
-    .filter((n) => !n[3] || can(db, user, n[3]))
-  const title = nav.find((n) => n[0] === view)?.[1]
   const props = { db, setDb, user, isManager, posMode: true, cloud }
+  // [key, label, icon, permission, page] — the menu and the pages come from this one list (Sales is the till itself)
+  const nav = [
+    ['pos', 'Sales', ShoppingBasket, null, null],
+    ['receipts', 'Receipts', ReceiptText, null, () => <Receipts {...props} onExchange={startExchange} training={training} />],
+    ['pricecheck', 'Price check', ScanSearch, null, () => <PriceCheck db={db} storeId={storeId} user={user} />],
+    ['shift', 'Shift', Clock, 'pos.shift', () => <Shifts {...props} training={training} />],
+    ['receive', 'Receive stock', ScanLine, 'pos.receiveStock', () => <ReceiveStock {...props} />],
+    ['labels', 'Price tags', Tags, 'pos.labels', () => <LabelsPage {...props} />],
+    ['voids', 'Void log', ShieldAlert, 'pos.viewAllReceipts', () => <AuditLog {...props} />],
+    ['help', 'Help', MessageCircle, null, () => <HelpBox {...props} />],
+    ['device', 'Printer & display', Printer, null, () => <div className="card card-pad" style={{ maxWidth: 760 }}><DeviceSettings db={db} pos /></div>],
+  ].filter((n) => !n[3] || can(db, user, n[3]))
+  const page = nav.find((n) => n[0] === view)
+  const title = page?.[1]
   return (
     <StoreCtx.Provider value={{ storeId, setStoreId }}>
     <div className="app">
@@ -180,16 +191,7 @@ export default function PosApp() {
             <button className="iconbtn" onClick={() => setDrawer(true)} aria-label="Menu"><Menu size={24} /></button>
             <div className="title">{title}</div>
           </div>
-          <main className="bo-main">
-            {view === 'receipts' && <Receipts {...props} onExchange={startExchange} training={training} />}
-            {view === 'pricecheck' && <PriceCheck db={db} storeId={storeId} user={user} />}
-            {view === 'shift' && <Shifts {...props} training={training} />}
-            {view === 'receive' && <ReceiveStock {...props} />}
-            {view === 'labels' && <LabelsPage {...props} />}
-            {view === 'voids' && <AuditLog {...props} />}
-            {view === 'help' && <HelpBox {...props} />}
-            {view === 'device' && <div className="card card-pad" style={{ maxWidth: 760 }}><DeviceSettings db={db} pos /></div>}
-          </main>
+          <main className="bo-main">{page ? page[4]() : <div className="empty">Your role can't open this page</div>}</main>
         </>}
       {drawer && (
         <>
@@ -203,7 +205,7 @@ export default function PosApp() {
             <div className="drawer-lang"><LangToggle compact /></div>
             <nav>
               {nav.map(([k, label, Ic]) => (
-                <button key={k} className={view === k ? 'active' : ''} onClick={() => { setView(k); setDrawer(false) }}><Ic size={22} />{label}{k === 'receive' && pending > 0 && isManager && <span className="nav-count">{pending}</span>}</button>
+                <button key={k} data-page={k} className={view === k ? 'active' : ''} onClick={() => { setView(k); setDrawer(false) }}><Ic size={22} />{label}{k === 'receive' && pending > 0 && isManager && <span className="nav-count">{pending}</span>}</button>
               ))}
               <button onClick={() => { setDrawer(false); setUser(null) }}><Lock size={22} />Lock / switch user</button>
               {can(db, user, 'pos.vouchers') && <button onClick={() => { setDrawer(false); setVoucher(true) }}><Gift size={22} />Sell gift voucher</button>}
@@ -245,7 +247,7 @@ export default function PosApp() {
 // Moving a till to another shop: manager PIN first (asked before this opens), current shop shown,
 // Cancel, and blocked while this shop still has an open shift, parked tickets or a ticket in progress.
 function ChangeShop({ db, storeId, by, onPick, onCancel }) {
-  const shift = db.shifts.find((x) => !x.closedAt && x.storeId === storeId)
+  const shift = openShiftOf(db, storeId)
   const parked = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
   const draft = loadDraft(storeId)
   const blockers = [

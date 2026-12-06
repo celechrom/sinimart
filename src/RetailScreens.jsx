@@ -96,7 +96,7 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
 }
 
 // ---------------- Suppliers ----------------
-export function Suppliers({ db, setDb, goPO }) {
+export function Suppliers({ db, setDb, go }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const [edit, setEdit] = useState(null)
@@ -117,7 +117,7 @@ export function Suppliers({ db, setDb, goPO }) {
         <tbody>{db.suppliers.map((sp) => { const st = stats(sp); return (
           <tr key={sp.id} className="click" onClick={() => setEdit({ ...sp })}><td><b style={{ fontWeight: 600 }}>{sp.name}</b>{sp.terms && <div className="small muted">{sp.terms}</div>}</td><td className="hide-sm small">{[sp.contact, sp.phone].filter(Boolean).join(' · ') || '—'}</td>
             <td className="num">{st.items}</td><td className="num hide-sm">{st.orders}</td><td className="num">{m(st.spent)}</td><td className="hide-sm small">{st.last ? fmtDate(st.last) : '—'}</td>
-            <td className="right" onClick={(e) => e.stopPropagation()}>{sp.phone && <a className="btn sm" href={wa(sp.phone)} target="_blank" rel="noopener"><Send size={13} />WhatsApp</a>} <button className="btn sm" onClick={() => goPO?.(sp)}>New PO</button></td></tr>) })}
+            <td className="right" onClick={(e) => e.stopPropagation()}>{sp.phone && <a className="btn sm" href={wa(sp.phone)} target="_blank" rel="noopener"><Send size={13} />WhatsApp</a>} <button className="btn sm" onClick={() => go?.('purchase')}>New PO</button></td></tr>) })}
           {!db.suppliers.length && <tr><td colSpan={7} className="muted">No suppliers yet — they are also added automatically from scanned invoices and purchase orders.</td></tr>}</tbody></table></div>
       {edit && <Modal title={edit.id ? 'Edit supplier' : 'Add supplier'} onClose={() => setEdit(null)} footer={<>
         {edit.id && <button className="btn danger" onClick={async () => { if (await askConfirm(`Delete ${edit.name}?`)) { setDb((d) => { d.suppliers = d.suppliers.filter((x) => x.id !== edit.id); d.items.forEach((i) => { if (i.supplierId === edit.id) i.supplierId = null }); return d }); setEdit(null) } }}><Trash2 size={16} />Delete</button>}

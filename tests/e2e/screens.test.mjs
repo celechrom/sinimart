@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import { builds, launch, device, problems } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
-const SECTIONS = 'dashboard monthly salesbyitem discountsreport receipts shift audit expenses pl accounting monthend ai ask morning checkup help items categories discounts promotions pricing labels posters promoai photomatch receive purchase transfers inventory expiry slow suppliers reorder statement shelf expiryphoto customers credit vouchers employees roles timecards settings shops devices golive'.split(' ')
-const TILL = ['Receipts', 'Price check', 'Shift', 'Receive stock', 'Price tags', 'Void log', 'Help', 'Printer & display']
+// the pages are read from the apps' own menus, so a new page is checked without changing this test
+const pagesIn = (page, menu) => page.locator(menu + ' [data-page]').evaluateAll((els) => els.map((e) => [e.dataset.page, e.textContent.trim()]))
 
 let server, browser
 before(async () => { server = await serve(builds.demo); browser = await launch() })
@@ -23,7 +23,9 @@ for (const [name, width, height, dark] of [['phone', 360, 740, false], ['phone, 
     found.push(...await problems(d.page, 'sign in'))
     await d.page.keyboard.type('1234')
     await d.page.waitForSelector('.bo-main')
-    for (const s of SECTIONS) {
+    const sections = (await pagesIn(d.page, '.bo-nav')).map(([k]) => k)
+    assert.ok(sections.length >= 40, `only ${sections.length} pages in the menu`)
+    for (const s of sections) {
       await d.page.evaluate((h) => { location.hash = h }, s); await theme()
       found.push(...await problems(d.page, s))
       assert.ok((await d.page.locator('.bo-main').innerText()).trim().length > 10, `${s} is blank`)
@@ -45,9 +47,13 @@ for (const [name, width, height, dark] of [['phone', 360, 740, false], ['phone, 
     await d.page.keyboard.type('1234')
     await d.page.getByRole('button', { name: 'Menu', exact: true }).waitFor(); await theme()
     found.push(...await problems(d.page, 'sales screen'))
-    for (const view of TILL) {
+    await d.page.getByRole('button', { name: 'Menu', exact: true }).click()
+    const till = (await pagesIn(d.page, 'aside.drawer nav')).filter(([k]) => k !== 'pos').map(([, label]) => label)
+    await d.page.locator('.scrim').click({ position: { x: width - 8, y: height - 8 } })
+    assert.ok(till.length >= 8, `only ${till.length} pages in the till menu`)
+    for (const view of till) {
       await d.page.getByRole('button', { name: 'Menu', exact: true }).click()
-      await d.page.locator('aside.drawer nav').getByRole('button', { name: view }).click(); await theme()
+      await d.page.locator('aside.drawer nav').locator(`[data-page]`).filter({ hasText: view }).first().click(); await theme()
       found.push(...await problems(d.page, view))
     }
     await d.page.getByRole('button', { name: 'Menu', exact: true }).click()
