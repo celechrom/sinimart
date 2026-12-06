@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMore } from '../core/more'
 import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History, Pencil, Check, ChevronLeft, ChevronDown, ChevronUp, Layers, MessageSquare, Rows3, Columns3, Settings2 } from 'lucide-react'
 import { money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, phoneMsg, emailOk, TILE_COLORS } from '../core/format'
-import { calcTicket } from './ticket'
+import { calcTicket, isVariableDisc, discValue, discLabel } from './ticket'
 import { Modal, Field, initials, toast, askConfirm, rowButton } from '../core/ui'
 import Payment from './Payment'
 import { viewItems, can, roleOf, canBackOffice } from '../core/model'
@@ -32,7 +32,7 @@ import { isCashPay } from '../money/payKinds'
 import { reverseCreditPayment, receiveCreditPayment, mustOpenShift, ownerWithoutShift } from '../money/money'
 import { openShiftOf } from '../core/shifts'
 
-export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
+export const emptyTicket = () => ({ lines: [], discountIds: [], discountVals: {}, customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
 const DRAFT = (storeId) => 'sinimart-draft-' + storeId
 export function loadDraft(storeId) {
@@ -187,7 +187,19 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     return false
   }
   const removeLine = (key) => { const l = ticket.lines.find((x) => x.key === key); if (l) audit('void_item', `${l.name} x${l.qty}`, l.price * l.qty); setTicket((t) => withLog({ ...t, lines: t.lines.filter((x) => x.key !== key) }, user, { type: 'remove', key, name: l?.name, qty: l?.qty })) }
-  const toggleTicketDiscount = (id) => setTicket((t) => withLog({ ...t, discountIds: t.discountIds.includes(id) ? t.discountIds.filter((x) => x !== id) : [...t.discountIds, id] }, user, { type: 'discount', name: db.discounts.find((d) => d.id === id)?.name, on: !t.discountIds.includes(id) }))
+  // a discount with no value in Back Office carries the value the cashier typed (ticket.discountVals)
+  const discName = (d, vals) => (isVariableDisc(d) ? `${d.name} (${discLabel(d, vals, m)})` : d?.name)
+  const toggleTicketDiscount = (id, val) => setTicket((t) => {
+    const d = db.discounts.find((x) => x.id === id)
+    const on = t.discountIds.includes(id)
+    const vals = { ...(t.discountVals || {}) }
+    if (on) delete vals[id]; else if (val !== undefined) vals[id] = val
+    return withLog({ ...t, discountIds: on ? t.discountIds.filter((x) => x !== id) : [...t.discountIds, id], discountVals: vals }, user, { type: 'discount', name: discName(d, on ? t.discountVals : vals), on: !on })
+  })
+  const setTicketDiscVal = (id, val) => setTicket((t) => {
+    const vals = { ...(t.discountVals || {}), [id]: val }
+    return withLog({ ...t, discountVals: vals }, user, { type: 'discount', name: discName(db.discounts.find((x) => x.id === id), vals), on: true })
+  })
 
   // Barcode scanner (keyboard wedge)
   const buf = useRef({ s: '', t: 0 })
@@ -244,13 +256,13 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     // two parked tickets never share a name: "COUNTER 1" taken → "COUNTER 1 (2)"
     const nm = uniqueName(clip(name || 'Ticket ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), TICKET_NAME_MAX), db.openTickets.filter((t) => t.id !== ticket.openId && (t.storeId || storeId) === storeId).map((t) => t.name))
     const started = ticket.log?.find((e) => e.type === 'create')
-    const rec = { storeId, id: ticket.openId || uid('ot_'), name: nm, comment, lines: ticket.lines, discountIds: ticket.discountIds, customerId: ticket.customerId, pointsRedeemedPts: 0, createdAt: started?.at || Date.now(), employeeId: started?.by || user.id, priceLevelId: ticket.priceLevelId || null, ageOk: !!ticket.ageOk, log: withLog(ticket, user, { type: 'save', name: nm }).log, updatedAt: Date.now(), updatedBy: user.id }
+    const rec = { storeId, id: ticket.openId || uid('ot_'), name: nm, comment, lines: ticket.lines, discountIds: ticket.discountIds, discountVals: ticket.discountVals || {}, customerId: ticket.customerId, pointsRedeemedPts: 0, createdAt: started?.at || Date.now(), employeeId: started?.by || user.id, priceLevelId: ticket.priceLevelId || null, ageOk: !!ticket.ageOk, log: withLog(ticket, user, { type: 'save', name: nm }).log, updatedAt: Date.now(), updatedBy: user.id }
     setDb((d) => { d.openTickets = d.openTickets.filter((t) => t.id !== rec.id); d.openTickets.push(rec); return d })
     setTicket(emptyTicket()); setModal(null); toast('Ticket saved')
   }
   const openTicket = async (t) => {
     if (ticket.lines.length && !ticket.openId) { if (!(await askConfirm('Current ticket will be cleared. Continue?'))) return }
-    setTicket(withLog({ ...emptyTicket(), lines: t.lines, discountIds: t.discountIds || [], customerId: t.customerId, custBy: user.id, name: t.name, comment: t.comment || '', openId: t.id, priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk, log: t.log || [] }, user, { type: 'open', name: t.name })); setModal(null)
+    setTicket(withLog({ ...emptyTicket(), lines: t.lines, discountIds: t.discountIds || [], discountVals: t.discountVals || {}, customerId: t.customerId, custBy: user.id, name: t.name, comment: t.comment || '', openId: t.id, priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk, log: t.log || [] }, user, { type: 'open', name: t.name })); setModal(null)
   }
 
   useEffect(() => { setPaymentOpen(paying); return () => setPaymentOpen(false) }, [paying])
@@ -279,8 +291,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     const plain = calcTicket({ ...calcIn, discountIds: [], lines: t.lines.map((l) => ({ ...l, discountIds: [] })) }, db, { storeId })
     const manual = r2(plain.total - calc.total)
     if (manual > 0.004 && !(t.discountOk >= manual - 0.004)) {
-      const ids = [...(t.discountIds || []), ...t.lines.flatMap((l) => l.discountIds || [])]
-      const free = ids.some((id) => { const d = db.discounts.find((x) => x.id === id); return d && d.type === 'percent' && Number(d.value) >= 100 })
+      const used = [...(t.discountIds || []).map((id) => [id, t.discountVals]), ...t.lines.flatMap((l) => (l.discountIds || []).map((id) => [id, l.discountVals]))]
+      const free = used.some(([id, vals]) => { const d = db.discounts.find((x) => x.id === id); return d && d.type === 'percent' && Number(discValue(d, vals)) >= 100 })
       const pct = plain.total > 0 ? Math.round(manual / plain.total * 100) : 100
       const pctLim = Number(s.discountPinPct ?? 20)
       if (free || pct > pctLim || manual > bigLimit(db)) {
@@ -358,9 +370,15 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     if (t.kind === 'category') { const c = db.categories.find((x) => x.id === t.id); if (!c) return editing ? <button key={i} className="tile slot-empty" onClick={() => slotTap(i)}><span className="muted small">deleted category</span></button> : <div key={i} className="tile slot-blank" />; return <button key={i} className="tile" style={{ '--c': c.color || '#757575' }} onClick={() => (editing ? slotTap(i) : openSearch(c.id, false))}><div className="swatch" style={{ background: c.color || '#757575' }}><Layers size={30} /></div><div className="meta"><div className="n">{c.name}</div><div className="p">Category</div></div></button> }
     const d = db.discounts.find((x) => x.id === t.id); if (!d) return editing ? <button key={i} className="tile slot-empty" onClick={() => slotTap(i)}><span className="muted small">deleted discount</span></button> : <div key={i} className="tile slot-blank" />
     const on = ticket.discountIds.includes(d.id)
-    return <button key={i} className="tile" aria-pressed={on} onClick={() => (editing ? slotTap(i) : discountTap(d))} style={{ '--c': '#5d6b79', ...(on ? { outline: '3px solid var(--brand)' } : null) }}><div className="swatch" style={{ background: '#5d6b79' }}><Tag size={30} /></div><div className="meta"><div className="n">{d.name}</div><div className="p">{d.type === 'percent' ? d.value + '%' : m(d.value)}{on ? ' · applied' : ''}</div></div></button>
+    return <button key={i} className="tile" aria-pressed={on} onClick={() => (editing ? slotTap(i) : discountTap(d))} style={{ '--c': '#5d6b79', ...(on ? { outline: '3px solid var(--brand)' } : null) }}><div className="swatch" style={{ background: '#5d6b79' }}><Tag size={30} /></div><div className="meta"><div className="n">{d.name}</div><div className="p">{discLabel(d, on ? ticket.discountVals : null, m)}{on ? ' · applied' : ''}</div></div></button>
   }
-  const discountTap = (d) => { const on = ticket.discountIds.includes(d.id); if (!on && !ticket.lines.some((l) => l.qty > 0)) { toast('Add the items first, then the discount'); return } toggleTicketDiscount(d.id) }
+  const discountTap = (d, back = null) => {
+    const on = ticket.discountIds.includes(d.id)
+    if (!on && !ticket.lines.some((l) => l.qty > 0)) { toast('Add the items first, then the discount'); return }
+    // no value set in Back Office → the cashier types it now
+    if (!on && isVariableDisc(d)) { setModal({ type: 'dval', d, back }); return }
+    toggleTicketDiscount(d.id)
+  }
   const browseCats = [{ id: 'all', name: 'All items' }, ...db.categories, { id: 'discounts', name: 'Discounts' }]
   const lowCount = (it) => it.trackStock && it.stock <= lowLevel(it, storeId)
   // tiles are told apart by colour: the item's, its category's, or one picked from its name
@@ -417,7 +435,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
                     return (
                       <button key={d.id} className="tile" aria-pressed={on} onClick={() => discountTap(d)} style={on ? { outline: '3px solid var(--brand)' } : null}>
                         <div className="swatch" style={{ background: '#5d6b79' }}><Tag size={34} /></div>
-                        <div className="meta"><div className="n">{d.name}</div><div className="p">{d.type === 'percent' ? d.value + '%' : m(d.value)}{on ? ' · applied' : ''}</div></div>
+                        <div className="meta"><div className="n">{d.name}</div><div className="p">{discLabel(d, on ? ticket.discountVals : null, m)}{on ? ' · applied' : ''}</div></div>
                       </button>
                     )
                   })
@@ -560,7 +578,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
               <div style={{ padding: '8px 0' }}>
                 {ticket.discountIds.map((id) => {
                   const d = db.discounts.find((x) => x.id === id)
-                  return d && <div className="tsum" key={id}><span style={{ color: 'var(--brand-700)' }}><Percent size={12} /> {d.name}</span><button className="btn sm ghost" onClick={() => toggleTicketDiscount(id)}>remove</button></div>
+                  const vary = isVariableDisc(d)
+                  return d && <div className="tsum" key={id}><span style={{ color: 'var(--brand-700)' }}><Percent size={12} /> {d.name}{vary && <> <button className="btn sm ghost" title="Change the value" onClick={() => setModal({ type: 'dval', d })}>{discLabel(d, ticket.discountVals, m)}</button></>}</span><button className="btn sm ghost" onClick={() => toggleTicketDiscount(id)}>remove</button></div>
                 })}
                 {calc.discountTotal > 0 && <div className="tsum"><span>Discounts</span><span className="tnum">-{m(calc.discountTotal)}</span></div>}
                 {calc.taxBreak.map((t) => <div className="tsum" key={t.id}><span>{t.name}{t.inclusive ? ' (included)' : ''}</span><span className="tnum">{m(t.amount)}</span></div>)}
@@ -604,8 +623,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
           const ev = []
           if (p.qty !== l.qty) ev.push({ type: 'qty', key: l.key, name: l.name, from: l.qty, to: p.qty })
           if (p.price !== l.price) ev.push({ type: 'price', key: l.key, name: l.name, from: l.price, to: p.price })
-          for (const id of p.discountIds) if (!(l.discountIds || []).includes(id)) ev.push({ type: 'line_discount', key: l.key, name: l.name, discount: db.discounts.find((d) => d.id === id)?.name, on: true })
-          for (const id of l.discountIds || []) if (!p.discountIds.includes(id)) ev.push({ type: 'line_discount', key: l.key, name: l.name, discount: db.discounts.find((d) => d.id === id)?.name, on: false })
+          for (const id of p.discountIds) if (!(l.discountIds || []).includes(id) || (p.discountVals?.[id] ?? null) !== (l.discountVals?.[id] ?? null)) ev.push({ type: 'line_discount', key: l.key, name: l.name, discount: discName(db.discounts.find((d) => d.id === id), p.discountVals), on: true })
+          for (const id of l.discountIds || []) if (!p.discountIds.includes(id)) ev.push({ type: 'line_discount', key: l.key, name: l.name, discount: discName(db.discounts.find((d) => d.id === id), l.discountVals), on: false })
           if ((p.comment || '') !== (l.comment || '')) ev.push({ type: 'comment', key: l.key, name: l.name, text: p.comment })
           updateLine(l.key, { ...p, noPromo: p.price !== l.price ? true : l.noPromo, manualPrice: p.price !== l.price ? true : l.manualPrice }, ev); setModal(null) }} onRemove={() => { if (!blockVoid(l)) removeLine(l.key); setModal(null) }} />
       })()}
@@ -613,11 +632,13 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
         <Modal title="Ticket discounts" onClose={() => setModal(null)}>
           {discounts.length === 0 && <div className="muted">No discounts yet. Add them in Back office → Discounts.</div>}
           {discounts.map((d) => (
-            <label key={d.id} className="check"><input type="checkbox" checked={ticket.discountIds.includes(d.id)} onChange={() => toggleTicketDiscount(d.id)} />
-              <span style={{ flex: 1 }}>{d.name}</span><span className="muted">{d.type === 'percent' ? d.value + '%' : m(d.value)}</span></label>
+            <label key={d.id} className="check"><input type="checkbox" checked={ticket.discountIds.includes(d.id)} onChange={() => discountTap(d, 'tdisc')} />
+              <span style={{ flex: 1 }}>{d.name}</span><span className="muted">{discLabel(d, ticket.discountIds.includes(d.id) ? ticket.discountVals : null, m)}</span></label>
           ))}
         </Modal>
       )}
+      {modal?.type === 'dval' && <DiscValueModal d={modal.d} s={s} initial={ticket.discountIds.includes(modal.d.id) ? ticket.discountVals?.[modal.d.id] : undefined} onClose={() => setModal(modal.back ? { type: modal.back } : null)}
+        onOk={(v) => { if (ticket.discountIds.includes(modal.d.id)) setTicketDiscVal(modal.d.id, v); else toggleTicketDiscount(modal.d.id, v); setModal(modal.back ? { type: modal.back } : null) }} />}
       {modal?.type === 'customer' && <CustomerModal db={db} setDb={setDb} ticket={ticket} billNoPoints={calcTicket({ ...ticket, pointsRedeemed: 0 }, db, { storeId }).total} setTicket={setTicket} user={user} storeId={storeId} applyLevel={applyLevel} onClose={() => setModal(null)} />}
       {modal?.type === 'shelfset' && shelf && (
         <Modal title="Shelf settings" onClose={() => { if (!shelf.name.trim()) editShelf(shelf.id, (p) => { p.name = 'FAVOURITES' }); setModal(null) }} footer={<button className="btn primary" onClick={() => { if (!shelf.name.trim()) editShelf(shelf.id, (p) => { p.name = 'FAVOURITES' }); setModal(null) }}>DONE</button>}>
@@ -694,6 +715,9 @@ function LineModal({ line, db, user, onClose, onSave, onRemove }) {
   const [qty, setQty] = useState(String(Math.abs(line.qty)))
   const [price, setPrice] = useState(String(line.price))
   const [disc, setDisc] = useState(line.discountIds || [])
+  // values typed for discounts that have none in Back Office
+  const [vals, setVals] = useState(() => Object.fromEntries(Object.entries(line.discountVals || {}).map(([k, v]) => [k, String(v)])))
+  const lineDiscs = db.discounts.filter((d) => !d.restricted || can(db, user, 'pos.restrictedDiscounts') || disc.includes(d.id))
   const [comment, setComment] = useState(line.comment || '')
   const canPrice = can(db, user, 'pos.changePrice')
   const item = db.items.find((x) => x.id === line.itemId)
@@ -714,7 +738,12 @@ function LineModal({ line, db, user, onClose, onSave, onRemove }) {
       if (p !== line.price && p * q >= BIG_AMOUNT && !(await askConfirm(`${line.name}: ${money(r2(p * q), db.settings)} — is that right?`, { ok: 'Yes, correct' }))) return
     }
     if (q > BIG_QTY && q !== Math.abs(line.qty) && !(await askConfirm(<><b>{q} × {line.name}?</b><p>That is {money(r2(q * (canPrice && !line.returnOf ? p : line.price)), db.settings)} for this line. Is the quantity right?</p></>, { ok: 'Yes, correct' }))) return
-    onSave({ qty: (neg ? -1 : 1) * r2(q * 1000) / 1000, price: canPrice && !line.returnOf ? r2(p) : line.price, discountIds: disc, comment })
+    const typed = {}
+    for (const d of db.discounts.filter((x) => disc.includes(x.id) && isVariableDisc(x))) {
+      const why = discValueWhy(d, vals[d.id], db.settings); if (why) return setErr(`${d.name}: ${why}`)
+      typed[d.id] = r2(Number(vals[d.id]))
+    }
+    onSave({ qty: (neg ? -1 : 1) * r2(q * 1000) / 1000, price: canPrice && !line.returnOf ? r2(p) : line.price, discountIds: disc, discountVals: typed, comment })
   }
   return (
     <Modal title={line.name} onClose={onClose}
@@ -731,11 +760,43 @@ function LineModal({ line, db, user, onClose, onSave, onRemove }) {
       {err && <div className="rv-warn" style={{ marginBottom: 10 }} role="alert">{err}</div>}
       <Field label="Comment"><input className="input" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Optional note" /></Field>
       <Field label="Discounts">
-        {db.discounts.map((d) => (
-          <label key={d.id} className="check"><input type="checkbox" checked={disc.includes(d.id)} onChange={() => setDisc(disc.includes(d.id) ? disc.filter((x) => x !== d.id) : [...disc, d.id])} />
-            <span style={{ flex: 1 }}>{d.name}</span><span className="muted">{d.type === 'percent' ? d.value + '%' : money(d.value, db.settings)}</span></label>
-        ))}
+        {lineDiscs.map((d) => {
+          const on = disc.includes(d.id), vary = isVariableDisc(d)
+          return (
+            <div key={d.id} className="row" style={{ gap: 8, alignItems: 'center' }}>
+              <label className="check" style={{ flex: 1 }}><input type="checkbox" checked={on} onChange={() => { setErr(''); setDisc(on ? disc.filter((x) => x !== d.id) : [...disc, d.id]) }} />
+                <span style={{ flex: 1 }}>{d.name}</span>{!(vary && on) && <span className="muted">{vary ? (d.type === 'percent' ? 'Type %' : 'Type amount') : discLabel(d, null, (v) => money(v, db.settings))}</span>}</label>
+              {vary && on && <span className="row" style={{ gap: 4, alignItems: 'center' }}><input className="input" style={{ width: 96 }} type="number" inputMode="decimal" step="0.01" min="0.01" max={d.type === 'percent' ? 100 : undefined} aria-label={`${d.name} value`} autoFocus={!vals[d.id]} value={vals[d.id] ?? ''} onChange={(e) => { setErr(''); setVals({ ...vals, [d.id]: e.target.value }) }} onKeyDown={(e) => e.key === 'Enter' && save()} /><span className="muted small">{d.type === 'percent' ? '%' : `${db.settings.currency} each`}</span></span>}
+            </div>
+          )
+        })}
       </Field>
+    </Modal>
+  )
+}
+
+// value of a discount typed at the POS: above 0, a percentage at most 100 %, an amount at most the price ceiling
+function discValueWhy(d, raw, settings) {
+  const t = String(raw ?? '').trim(), v = Number(t)
+  if (!t) return d.type === 'percent' ? 'Type the percentage' : 'Type the amount'
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(t)) return 'Type a plain number, e.g. 10'
+  if (!(v > 0)) return 'Enter a value above 0'
+  if (d.type === 'percent' && v > 100) return 'A percentage discount can be at most 100%'
+  if (d.type !== 'percent' && v > MAX_PRICE) return `At most ${money(MAX_PRICE, settings)}`
+  if (Math.abs(r2(v) - v) > 1e-9) return 'At most 2 decimal places'
+  return ''
+}
+function DiscValueModal({ d, s, initial, onClose, onOk }) {
+  const [v, setV] = useState(initial != null ? String(initial) : '')
+  const [touched, setTouched] = useState(false)
+  const why = discValueWhy(d, v, s)
+  const ok = () => { setTouched(true); if (!why) onOk(r2(Number(v))) }
+  return (
+    <Modal title={d.name} onClose={onClose} footer={<button className="btn primary" disabled={touched && !!why} onClick={ok}>OK</button>}>
+      <Field label={d.type === 'percent' ? 'Discount (%)' : `Discount (${s.currency})`}>
+        <input autoFocus className="input" type="number" inputMode="decimal" step="0.01" min="0.01" max={d.type === 'percent' ? 100 : undefined} value={v} onChange={(e) => { setTouched(true); setV(e.target.value) }} onKeyDown={(e) => e.key === 'Enter' && ok()} />
+      </Field>
+      {touched && why && <div className="rv-warn" role="alert">{why}</div>}
     </Modal>
   )
 }
@@ -938,7 +999,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
     setDb((d) => {
       const list = ids.map((id) => d.openTickets.find((t) => t.id === id)).filter(Boolean).sort((a, b) => a.createdAt - b.createdAt)
       const [keep, ...rest] = list
-      for (const t of rest) { keep.lines = [...keep.lines, ...t.lines]; keep.log = [...(keep.log || []), ...(t.log || [])]; if (!keep.customerId && t.customerId) keep.customerId = t.customerId; keep.discountIds = [...new Set([...(keep.discountIds || []), ...(t.discountIds || [])])]; if (t.comment) keep.comment = [keep.comment, t.comment].filter(Boolean).join(' · ') }
+      for (const t of rest) { keep.lines = [...keep.lines, ...t.lines]; keep.log = [...(keep.log || []), ...(t.log || [])]; if (!keep.customerId && t.customerId) keep.customerId = t.customerId; keep.discountIds = [...new Set([...(keep.discountIds || []), ...(t.discountIds || [])])]; keep.discountVals = { ...(t.discountVals || {}), ...(keep.discountVals || {}) }; if (t.comment) keep.comment = [keep.comment, t.comment].filter(Boolean).join(' · ') }
       keep.log = [...keep.log.sort((a, b) => a.at - b.at), ev({ type: 'merge', name: list.map((t) => t.name).join(' + ') })]
       keep.name = mergeName.trim() || keep.name; keep.updatedAt = Date.now(); keep.updatedBy = user.id
       d.openTickets = d.openTickets.filter((t) => !rest.some((r) => r.id === t.id))

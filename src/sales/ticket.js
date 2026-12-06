@@ -2,8 +2,15 @@
 import { r2, uid } from '../core/format'
 import { applyPromos } from './promotions'
 
+// A discount with no value in Back Office is typed at the POS each time it is given.
+// The typed value is kept on the ticket (ticket.discountVals) or the line (line.discountVals), by discount id.
+export const isVariableDisc = (d) => !!d && (d.value === null || d.value === undefined || d.value === '')
+export const discValue = (d, vals) => (isVariableDisc(d) ? vals?.[d.id] : d?.value)
+// what the cashier sees: "10%", "RM 5.00", or "Type value" before a value is given
+export const discLabel = (d, vals, money) => { const v = discValue(d, vals); return v === undefined || v === null || v === '' ? 'Type value' : d.type === 'percent' ? Number(v) + '%' : money(Number(v)) }
+
 // Ticket calculation
-// line: { key, itemId, name, price, qty, discountIds:[], taxIds:[], cost }
+// line: { key, itemId, name, price, qty, discountIds:[], discountVals:{}, taxIds:[], cost }
 // ctx: { storeId, now } — promotions for that shop are applied automatically
 export function calcTicket(ticket, db, ctx = {}) {
   const discMap = Object.fromEntries(db.discounts.map((d) => [d.id, d]))
@@ -11,8 +18,9 @@ export function calcTicket(ticket, db, ctx = {}) {
   const promo = applyPromos(ticket.lines, db, { storeId: ctx.storeId ?? ticket.storeId, member: !!ticket.customerId, now: ctx.now })
   // Discounts never make a line or the ticket go below zero: percentages stop at 100%,
   // and returned items (negative lines, exchanges) are never discounted again.
-  const pct = (d) => Math.min(100, Math.max(0, Number(d.value) || 0))
-  const amt = (d) => Math.max(0, Number(d.value) || 0)
+  // a discount typed at the POS with no value yet gives nothing
+  const pct = (d, vals) => Math.min(100, Math.max(0, Number(discValue(d, vals)) || 0))
+  const amt = (d, vals) => Math.max(0, Number(discValue(d, vals)) || 0)
   const lines = ticket.lines.map((l, k) => {
     const gross = r2(l.price * l.qty)
     const pd = promo.perLine[k]
@@ -20,7 +28,7 @@ export function calcTicket(ticket, db, ctx = {}) {
     let ld = pd.amount
     if (l.qty > 0) for (const id of l.discountIds || []) {
       const d = discMap[id]; if (!d || net <= 0) continue
-      const v = d.type === 'percent' ? net * pct(d) / 100 : Math.min(net, amt(d) * l.qty)
+      const v = d.type === 'percent' ? net * pct(d, l.discountVals) / 100 : Math.min(net, amt(d, l.discountVals) * l.qty)
       ld += v; net -= v
     }
     return { ...l, gross, lineDiscount: r2(ld), promoDiscount: pd.amount, promo: pd.promo, net1: net }
@@ -32,7 +40,7 @@ export function calcTicket(ticket, db, ctx = {}) {
   let ticketDisc = 0
   for (const id of ticket.discountIds || []) {
     const d = discMap[id]; if (!d || remaining <= 0) continue
-    const v = d.type === 'percent' ? remaining * pct(d) / 100 : Math.min(remaining, amt(d))
+    const v = d.type === 'percent' ? remaining * pct(d, ticket.discountVals) / 100 : Math.min(remaining, amt(d, ticket.discountVals))
     ticketDisc += v; remaining -= v
   }
   const pts = Math.max(0, Math.min(remaining, ticket.pointsRedeemed || 0))
@@ -77,14 +85,14 @@ export function takeReceiptNo(d) {
   d.settings.nextReceiptNo = n + 1
   return String(n).padStart(5, '0')
 }
-export function buildReceipt({ no, date, lines, calc, discountIds, customerId, employeeId, payments, rounding, change, pointsEarned, pointsRedeemed, ticketName, shiftId, storeId, type = 'sale', refundOf = null, note = '', extra = {} }) {
+export function buildReceipt({ no, date, lines, calc, discountIds, discountVals, customerId, employeeId, payments, rounding, change, pointsEarned, pointsRedeemed, ticketName, shiftId, storeId, type = 'sale', refundOf = null, note = '', extra = {} }) {
   const costTotal = r2(lines.reduce((s, l) => s + (l.cost || 0) * l.qty, 0))
   return {
     id: uid('r_'), no: String(no).padStart(5, '0'), date, type, refundOf,
-    lines: lines.map((l) => ({ itemId: l.itemId, name: l.name, price: l.price, qty: l.qty, cost: l.cost || 0, gross: l.gross, net: l.net, discountTotal: l.discountTotal || 0, ...(l.comment ? { comment: l.comment } : {}), ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}), ...(l.promo ? { promo: l.promo.name } : {}), ...(l.returnOf ? { returnOf: l.returnOf } : {}), ...(l.levelName ? { level: l.levelName } : {}), ...(l.addedBy ? { addedBy: l.addedBy, addedAt: l.addedAt } : {}), ...(l.key ? { key: l.key } : {}) })),
+    lines: lines.map((l) => ({ itemId: l.itemId, name: l.name, price: l.price, qty: l.qty, cost: l.cost || 0, gross: l.gross, net: l.net, discountTotal: l.discountTotal || 0, ...(l.comment ? { comment: l.comment } : {}), ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}), ...(l.promo ? { promo: l.promo.name } : {}), ...(l.returnOf ? { returnOf: l.returnOf } : {}), ...(l.levelName ? { level: l.levelName } : {}), ...(l.addedBy ? { addedBy: l.addedBy, addedAt: l.addedAt } : {}), ...(l.key ? { key: l.key } : {}), ...(l.discountVals && Object.keys(l.discountVals).length ? { discountVals: l.discountVals } : {}) })),
     subtotal: calc.subtotal, discountTotal: calc.discountTotal, promos: calc.promos || [], taxIncluded: calc.taxIncluded, taxAdded: calc.taxAdded, taxBreak: calc.taxBreak,
     total: r2(calc.total + (rounding || 0)), rounding: rounding || 0, costTotal,
-    discountIds: discountIds || [], customerId, employeeId, payments, change: change || 0,
+    discountIds: discountIds || [], ...(discountVals && Object.keys(discountVals).length ? { discountVals } : {}), customerId, employeeId, payments, change: change || 0,
     pointsEarned: pointsEarned || 0, pointsRedeemed: pointsRedeemed || 0, ticketName: ticketName || '', shiftId: shiftId || null,
     refunded: false, note, storeId: storeId || null, ...extra,
   }

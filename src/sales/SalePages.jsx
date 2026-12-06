@@ -1,6 +1,7 @@
 // Sales screen shelves: the owner arranges favourite tiles (items, categories,
 // discounts) on named shelves. Shelves sync to every POS (all shops or one shop).
 import { useState } from 'react'
+import { discLabel } from './ticket'
 import { matchOrder } from '../core/sorted'
 import { Search, Tag, Layers, Package } from 'lucide-react'
 import { Modal } from '../core/ui'
@@ -55,7 +56,7 @@ export function TilePicker({ db, items, onPick, onClose }) {
   const list = tab === 'items'
     ? items.filter((i) => !i.parentId && i.available !== false && matchesText(i, ql)).sort(matchOrder(ql)).slice(0, 60).map((i) => ({ kind: 'item', id: i.id, name: i.name, sub: i.hasVariants ? 'variants' : i.price == null ? 'Variable' : m(i.price) }))
     : tab === 'categories' ? db.categories.filter((c) => !ql || c.name.toLowerCase().includes(ql)).map((c) => ({ kind: 'category', id: c.id, name: c.name, sub: `${db.items.filter((i) => i.categoryId === c.id).length} items`, color: c.color }))
-    : db.discounts.filter((d) => !ql || d.name.toLowerCase().includes(ql)).map((d) => ({ kind: 'discount', id: d.id, name: d.name, sub: d.type === 'percent' ? d.value + '%' : m(d.value) }))
+    : db.discounts.filter((d) => !ql || d.name.toLowerCase().includes(ql)).map((d) => ({ kind: 'discount', id: d.id, name: d.name, sub: discLabel(d, null, m) }))
   return (
     <Modal title="Put on this square" onClose={onClose}>
       <div className="seg" style={{ marginBottom: 8 }}>{[['items', 'Items', Package], ['categories', 'Categories', Layers], ['discounts', 'Discounts', Tag]].map(([k, l, Ic]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Ic size={14} /> {l}</button>)}</div>

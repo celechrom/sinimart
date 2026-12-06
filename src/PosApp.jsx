@@ -103,7 +103,7 @@ export default function PosApp() {
     const ptsUsed = Math.min(ticket.pointsRedeemedPts || 0, Math.ceil((calc.pointsUsed || 0) / pv - 1e-9))
     const level = levelsOf(db).find((x) => x.id === ticket.priceLevelId)
     const receipt = buildReceipt({
-      no: db.settings.nextReceiptNo, date: Date.now(), lines, calc, discountIds: ticket.discountIds,
+      no: db.settings.nextReceiptNo, date: Date.now(), lines, calc, discountIds: ticket.discountIds, discountVals: ticket.discountVals,
       customerId: ticket.customerId, employeeId: user.id, payments, rounding, change, pointsEarned,
       pointsRedeemed: ptsUsed, ticketName: ticket.name, shiftId: currentShift?.id, storeId,
       extra: { ...(ticket.ageOk ? { ageChecked: true } : {}), ...(level ? { priceLevel: level.name } : {}), ...(lines.some((l) => l.qty < 0) ? { exchange: true } : {}),

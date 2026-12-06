@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 const { seedDb } = await import('../../src/core/data.js')
-const { calcTicket, takeReceiptNo } = await import('../../src/sales/ticket.js')
+const { calcTicket, takeReceiptNo, buildReceipt, isVariableDisc, discLabel } = await import('../../src/sales/ticket.js')
 const { roundCash, r2, money, toCsv, parseTable, phoneOk, emailOk } = await import('../../src/core/format.js')
 const { planRefund, pointsFor, refundableLeft } = await import('../../src/sales/refunds.js')
 const { withAmount, crcOk, crc16, describeQr } = await import('../../src/money/duitnow.js')
@@ -29,6 +29,37 @@ test('ticket totals add up to the sen', () => {
   assert.equal(c.total, 8.99)
   assert.equal(r2(c.subtotal - c.discountTotal), c.total)
   assert.equal(r2(c.lines.reduce((s, l) => s + l.net, 0)), c.total)
+})
+
+test('a discount with no value in Back Office uses the value typed at the POS', () => {
+  const db = shop({ discounts: [{ id: 'staff', name: 'STAFF', type: 'percent', value: null }, { id: 'off', name: 'LESS', type: 'amount', value: null }, { id: 'old', name: 'OLD', type: 'amount' }] })
+  assert.ok(isVariableDisc(db.discounts[0]) && isVariableDisc(db.discounts[2]))
+  // nothing typed yet → no discount
+  assert.equal(calcTicket({ lines: [line(10, 2)], discountIds: ['staff'] }, db).total, 20)
+  // ticket: 15 % typed
+  assert.equal(calcTicket({ lines: [line(10, 2)], discountIds: ['staff'], discountVals: { staff: 15 } }, db).total, 17)
+  // ticket: RM 3 typed, never below zero, never above 100 %
+  assert.equal(calcTicket({ lines: [line(10, 2)], discountIds: ['off'], discountVals: { off: 3 } }, db).total, 17)
+  assert.equal(calcTicket({ lines: [line(2, 1)], discountIds: ['off'], discountVals: { off: 50 } }, db).total, 0)
+  assert.equal(calcTicket({ lines: [line(2, 1)], discountIds: ['staff'], discountVals: { staff: 300 } }, db).total, 0)
+  // line: the value typed on that line only (amount is per piece, like fixed discounts)
+  const c = calcTicket({ lines: [line(10, 2, { discountIds: ['off'], discountVals: { off: 1.5 } }), line(5, 1, { key: 'b' })] }, db)
+  assert.equal(c.total, 22)
+  assert.equal(r2(c.subtotal - c.discountTotal), c.total)
+  // two tickets with the same discount and different values
+  assert.equal(calcTicket({ lines: [line(100, 1)], discountIds: ['staff'], discountVals: { staff: 5 } }, db).total, 95)
+  assert.equal(calcTicket({ lines: [line(100, 1)], discountIds: ['staff'], discountVals: { staff: 20 } }, db).total, 80)
+  // labels and the receipt keep the typed value
+  const rm = (v) => 'RM ' + v.toFixed(2)
+  assert.equal(discLabel(db.discounts[0], null, rm), 'Type value')
+  assert.equal(discLabel(db.discounts[0], { staff: 15 }, rm), '15%')
+  assert.equal(discLabel(db.discounts[1], { off: 3 }, rm), 'RM 3.00')
+  const t = calcTicket({ lines: [line(10, 2)], discountIds: ['staff'], discountVals: { staff: 15 } }, db)
+  const r = buildReceipt({ no: 1, date: 0, lines: t.lines, calc: t, discountIds: ['staff'], discountVals: { staff: 15 }, payments: [] })
+  assert.deepEqual(r.discountVals, { staff: 15 })
+  // a fixed discount still uses its own value
+  const fixed = shop({ discounts: [{ id: 'd10', name: '10%', type: 'percent', value: 10 }] })
+  assert.equal(calcTicket({ lines: [line(10, 1)], discountIds: ['d10'], discountVals: { d10: 50 } }, fixed).total, 9)
 })
 
 test('a discount can never take a ticket below zero', () => {
