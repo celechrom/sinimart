@@ -3,7 +3,7 @@ import './resolve.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { findCode, findBarcode, matchesText, searchItems, priceOf, levelPrice } = await import('../../src/catalog.js')
+const { findCode, findBarcode, matchesText, searchItems, priceOf, levelPrice } = await import('../../src/items/catalog.js')
 
 const milo = { id: 'i1', name: 'MILO 1KG', sku: 'SM-1', barcode: '111', barcodes: ['112'], units: [{ id: 'u1', name: 'CARTON', qty: 12, barcode: '113', price: 250 }], price: 21.9, priceBy: { st_2: 22.5 }, levelPrices: { lv_w: 20 } }
 const sugar = { id: 'i2', name: 'SUGAR 1KG', sku: 'SM-2', barcode: '221', price: 2.85 }

@@ -6,9 +6,9 @@ import assert from 'node:assert/strict'
 const store = new Map()
 globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }
 
-const { fetchT, cloudLimit, TimedOut } = await import('../../src/net.js')
-const { Cloud, STALL_MS } = await import('../../src/cloud.js')
-const { flushAlerts, notify, sendTelegram } = await import('../../src/extras.js')
+const { fetchT, cloudLimit, TimedOut } = await import('../../src/core/net.js')
+const { Cloud, STALL_MS } = await import('../../src/core/cloud.js')
+const { flushAlerts, notify, sendTelegram } = await import('../../src/core/alerts.js')
 
 const realFetch = globalThis.fetch
 beforeEach(() => { store.clear(); globalThis.fetch = realFetch })

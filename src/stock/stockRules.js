@@ -1,0 +1,48 @@
+// Stock for one sold or returned line, bundles (hampers) and the low-stock level.
+import { r2, uid } from '../core/format'
+import { stockOf, addStock } from '../core/model'
+
+// ----- bundles / hampers: selling one takes each component out of stock -----
+export const isBundle = (item) => !!item?.bundle?.length
+export function bundleAvail(db, item, storeId) {
+  if (!isBundle(item)) return null
+  let n = Infinity
+  for (const c of item.bundle) {
+    const ci = db.items.find((i) => i.id === c.itemId)
+    if (!ci || !ci.trackStock) continue
+    n = Math.min(n, Math.floor(stockOf(ci, storeId) / (Number(c.qty) || 1)))
+  }
+  return n === Infinity ? null : Math.max(0, n)
+}
+export function bundleCost(db, item) {
+  return r2((item.bundle || []).reduce((a, c) => a + (db.items.find((i) => i.id === c.itemId)?.cost || 0) * (Number(c.qty) || 1), 0))
+}
+export const lineCost = (db, l) => {
+  const it = db.items.find((i) => i.id === l.itemId)
+  if (!it) return r2(l.cost || 0)
+  return r2((isBundle(it) ? bundleCost(db, it) : it.cost || 0) * (l.unitQty || 1))
+}
+// Stock change for one sold / returned line. qty > 0 sold, qty < 0 returned.
+// sign = -1 for a sale (stock goes down by qty), +1 for a refund of qty.
+// Returns the ids of items whose stock changed.
+export function stockForLine(d, l, storeId, { date = Date.now(), note = '', by = null, sign = -1, reason = 'Sale' } = {}) {
+  const it = d.items.find((i) => i.id === l.itemId)
+  if (!it) return []
+  const base = r2(l.qty * (l.unitQty || 1))
+  const out = []
+  const move = (item, q, why) => {
+    addStock(item, storeId, q)
+    d.stockMoves.push({ id: uid('m_'), date, itemId: item.id, storeId, qty: q, reason: why, note, by })
+    out.push(item.id)
+  }
+  const why = sign < 0 && base < 0 ? 'Exchange return' : reason
+  if (isBundle(it)) {
+    for (const c of it.bundle) {
+      const ci = d.items.find((i) => i.id === c.itemId)
+      if (ci?.trackStock) move(ci, r2(sign * base * (Number(c.qty) || 1)), why + ' (bundle)')
+    }
+  } else if (it.trackStock) move(it, r2(sign * base), why)
+  return out
+}
+// ----- low stock per shop -----
+export const lowLevel = (item, storeId) => (item.lowBy?.[storeId] ?? '') !== '' && item.lowBy?.[storeId] != null ? Number(item.lowBy[storeId]) : Number(item.lowStock) || 0

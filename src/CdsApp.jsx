@@ -1,9 +1,9 @@
 // Customer display: shown on the second screen (iMin Swan 2 Pro via the Sini Mart
 // Android app, or a second monitor on a PC). Read-only; follows the POS.
 import { useEffect, useState } from 'react'
-import { cdsListen } from './cds'
-import Mascot3D from './Mascot3D'
-import { qrDataUrl } from './duitnow'
+import { cdsListen } from './sales/cds'
+import Mascot3D from './core/Mascot3D'
+import { qrDataUrl } from './money/duitnow'
 
 // the welcome screen changes language every 3 seconds, to catch people's eye
 const HELLO = [

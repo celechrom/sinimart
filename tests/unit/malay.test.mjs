@@ -5,9 +5,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 
-const { MS } = await import('../../src/i18n-ms.js')
+const { MS } = await import('../../src/core/i18n-ms.js')
 const dir = new URL('../../src/', import.meta.url)
-const code = readdirSync(dir).filter((f) => /\.jsx?$/.test(f) && !f.startsWith('i18n')).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n').replace(/\s+/g, ' ')
+const code = readdirSync(dir, { recursive: true }).filter((f) => /\.jsx?$/.test(f) && !/i18n/.test(f)).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n').replace(/\s+/g, ' ')
 // English put together from pieces in the code
 const BUILT = new Set(['Price (not allowed for your role)'])
 

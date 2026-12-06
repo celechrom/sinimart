@@ -1,4 +1,4 @@
-// The till in Bahasa Melayu. The Malay text is matched to the exact English on screen (src/i18n-ms.js), so when
+// The till in Bahasa Melayu. The Malay text is matched to the exact English on screen (src/core/i18n-ms.js), so when
 // English wording changes the Malay quietly stops showing. This walks the till in Malay and lists any English left.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'

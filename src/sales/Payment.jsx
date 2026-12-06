@@ -1,0 +1,262 @@
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Banknote, CreditCard, QrCode, Wallet, Check, Printer, Mail, Trash2, SplitSquareHorizontal, BookUser, Gift, MessageCircle, Undo2 } from 'lucide-react'
+import { money, r2, roundCash, fmtDT, waLink, openExternal, emailOk, fmtIso } from '../core/format'
+import { toast, askConfirm } from '../core/ui'
+import { balanceOf } from '../customers/credit'
+import { printReceiptDirect, openDrawer, printerCfg } from '../devices/printer'
+import { cdsSend } from './cds'
+import { findVoucher, voucherState, voucherBalance } from '../money/vouchers'
+import { tr, getLang } from '../core/i18n'
+import { saleQrText, qrDataUrl, shopQr } from '../money/duitnow'
+import { clip, RESERVED_PAY } from '../core/valid'
+import { useStore } from '../core/store'
+import { Modal } from '../core/ui'
+import { pointsFor } from './refunds'
+import { CREDIT, VOUCHER, payKind, isCashPay } from '../money/payKinds'
+import { cashNeedsShift } from '../money/money'
+
+const ICON = { cash: Banknote, card: CreditCard, qr: QrCode, credit: BookUser, voucher: Gift }
+const iconFor = (s, t) => ICON[payKind(s, t)] || Wallet
+
+export default function Payment({ db, calc, ticket, customer, onBack, onComplete, onNewSale, canCredit, training }) {
+  const s = db.settings
+  const m = (n) => money(n, s)
+  const [payments, setPayments] = useState([])
+  const [split, setSplit] = useState(false)
+  const [rounding, setRounding] = useState(0)
+  const paid = r2(payments.reduce((a, p) => a + p.amount, 0))
+  const remaining = r2(calc.total + rounding - paid)
+  const cashDue = roundCash(remaining, s.cashRounding)
+  const [cash, setCash] = useState('')
+  const [done, setDone] = useState(null)
+  const [email, setEmail] = useState(customer?.email || '')
+  const [phone, setPhone] = useState(customer?.phone || '')
+  const [vcode, setVcode] = useState(null) // voucher code being entered
+  const giveBack = calc.total < 0
+  const pureReturn = giveBack && !calc.lines.some((l) => l.qty > 0)
+  const { storeId } = useStore()
+  // H5 (round 4): cash only goes in or out of the drawer while a shift is open in this shop (every role)
+  const noShift = cashNeedsShift(db, storeId, training)
+  const shiftMsg = 'Open a shift first — cash is counted in the shift. Menu → Shift, or pay another way.'
+  const qrImg = shopQr(db, storeId).image
+  const qrText = giveBack ? null : saleQrText(db, storeId, remaining)
+  const [showQr, setShowQr] = useState(false)
+  useEffect(() => { cdsSend({ type: 'pay', total: giveBack ? 0 : remaining, currency: s.currency, qr: giveBack ? null : qrImg || null, qrText }) }, [remaining]) // eslint-disable-line
+
+  const finish = (pays, round, change) => {
+    const pointsEarned = customer && !training ? pointsFor(calc.total, s) : 0
+    const receipt = onComplete({ payments: pays, rounding: round, change, pointsEarned })
+    setDone({ change, receipt: receipt || null, total: r2(calc.total + round) })
+    cdsSend({ type: 'done', total: r2(calc.total + round), change, saved: (calc.promos || []).reduce((a, x) => a + x.amount, 0), currency: s.currency })
+    const pc = printerCfg()
+    if (!training && pc.drawerOnCash && pays.some((p) => isCashPay(s, p.type) && p.amount !== 0)) openDrawer()
+    if (pc.autoPrint && receipt) printReceiptDirect(receipt, db)
+  }
+
+  const bal = customer ? balanceOf(db, customer.id) : 0
+  const creditRoom = customer && canCredit && s.creditEnabled !== false ? Math.max(0, r2((Number(customer.creditLimit) || 0) - bal)) : 0
+  const hasVouchers = (db.vouchers || []).length > 0
+  // built-in buttons (credit, voucher) never come from the payment type list a second time (M2)
+  const payTypes = [...s.paymentTypes.filter((t) => !RESERVED_PAY.test(t)), ...(creditRoom > 0 ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]
+  // the credit button says how much can still go on the account (prepaid money first)
+  const label = (t) => (t === CREDIT ? (bal < 0 && !(customer?.creditLimit > 0) ? `PREPAID (${m(-bal)})` : bal < 0 ? `PREPAID ${m(-bal)} + CREDIT` : `CREDIT (HUTANG) · ${m(creditRoom)} left`) : t === VOUCHER ? 'GIFT VOUCHER' : t.toUpperCase())
+
+  const applyVoucher = (code) => {
+    const v = findVoucher(db, code)
+    const st = voucherState(db, v)
+    if (st !== 'active') { toast(`Voucher ${String(code).toUpperCase()}: ${st}`); return }
+    if (payments.some((p) => p.voucherId === v.id)) { toast('This voucher is already used on this sale'); return }
+    const amount = r2(Math.min(voucherBalance(db, v), remaining))
+    const pays = [...payments, { type: VOUCHER, amount, tendered: amount, voucherId: v.id, voucherCode: v.code }]
+    setVcode(null)
+    if (r2(remaining - amount) <= 0) finish(pays, rounding, 0)
+    else { setPayments(pays); toast(`Voucher ${v.code}: ${m(amount)} used — ${m(r2(remaining - amount))} left to pay`) }
+  }
+
+  const pay = async (type, sure) => {
+    if (type === VOUCHER) { setVcode(''); return }
+    const isC = isCashPay(s, type)
+    if (remaining <= 0) return
+    if (isC && noShift) { toast(shiftMsg); return }
+    if (type === CREDIT) {
+      if (!customer) { toast('Add the customer to the ticket first'); return }
+      const want = split && Number(cash) > 0 ? r2(Number(cash)) : remaining
+      if (want > creditRoom) { toast(bal < 0 && !(customer.creditLimit > 0) ? `Prepaid balance is only ${m(creditRoom)}` : `Credit limit reached — ${customer.name} can owe ${m(creditRoom)} more`); return }
+    }
+    const typed = Number(cash) > 0 ? r2(Number(cash)) : 0
+    if (isC) {
+      // cash pays the rounded amount: RM 2.01 is settled with RM 2.00 (H6); RM 0.01–0.02 left rounds to nothing
+      const due = cashDue
+      if (due <= 0) { const round = r2(rounding - remaining); setRounding(round); finish(payments, round, 0); return }
+      const amount = typed || due
+      if (amount >= due - 0.0001) {
+        const round = r2(rounding + due - remaining)
+        setRounding(round)
+        finish([...payments, { type, amount: due, tendered: amount }], round, r2(amount - due))
+        return
+      }
+      if (!split && !payments.length) { toast(`Cash received is less than ${m(due)}`); return }
+      setPayments([...payments, { type, amount, tendered: amount }]); setCash('')
+      return
+    }
+    // card, QR, e-wallet, credit: never more than what is left (L12)
+    if (typed > remaining + 0.0001) { toast(`${type}: the most you can charge is ${m(remaining)}`); return }
+    const amount = typed || remaining
+    const pays = [...payments, { type, amount, tendered: amount }]
+    // card / QR / e-wallet can't be undone: one short check before the sale is finished (D2)
+    if (!sure && !(await askConfirm(<><b>{label(type)}: {m(amount)}</b><p>{type === CREDIT ? `Put ${m(amount)} on ${customer?.name}'s account?` : 'Has the payment gone through (terminal approved / payment notification received)?'}</p></>, { ok: type === CREDIT ? 'YES, ON ACCOUNT' : 'YES, PAID', cancel: 'Not yet' }))) return
+    if (r2(remaining - amount) <= 0) finish(pays, rounding, 0)
+    else { setPayments(pays); setCash('') }
+  }
+  // exchange where the customer gets money back
+  const payBack = async (type) => {
+    const due = isCashPay(s, type) ? roundCash(calc.total, s.cashRounding) : calc.total
+    if (isCashPay(s, type) && noShift) { toast(shiftMsg); return }
+    if (!(await askConfirm(<><b>Give back {m(Math.abs(due))} by {type}?</b><p>This finishes the {pureReturn ? 'return' : 'exchange'} and can't be undone.</p></>, { ok: 'GIVE BACK' }))) return
+    finish([{ type, amount: due, tendered: due }], r2(due - calc.total), 0)
+  }
+
+  if (done) {
+    const receipt = done.receipt
+    return (
+      <div className="payscreen">
+        <div className="topbar"><div className="title">{training ? 'Training sale complete (not saved)' : done.total < 0 ? (calc.lines.some((l) => l.qty > 0) ? 'Exchange complete' : 'Return complete') : 'Sale complete'}</div></div>
+        <div className="pay-body"><div className="pay-main">
+          <div className="done-check"><Check size={48} /></div>
+          <div className="grid2" style={{ marginTop: 22, width: '100%', maxWidth: 520, textAlign: 'center' }}>
+            <div><div className="pay-amount tnum">{m(Math.abs(done.total))}</div><div className="muted">{done.total < 0 ? 'Given back' : 'Total paid'}</div></div>
+            {done.total >= 0 && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(done.change)}</div><div className="muted">Change</div></div>}
+          </div>
+          <div className="pay-card">
+            <div className="row">
+              <input className="input grow" type="tel" inputMode="tel" placeholder="Customer's phone for WhatsApp receipt" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <button className="btn" disabled={!phone.replace(/\D/g, '') || !receipt} onClick={() => openExternal(waLink(phone, receiptText(receipt, db)))}><MessageCircle size={16} />WhatsApp</button>
+            </div>
+            <div className="row" style={{ marginTop: 10 }}>
+              <input className="input grow" type="email" placeholder="Email receipt to…" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <button className="btn" disabled={!email || !emailOk(email) || !receipt} onClick={() => openExternal(`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(s.storeName + ' receipt #' + receipt.no)}&body=${encodeURIComponent(receiptText(receipt, db, true))}`)}><Mail size={16} />Send</button>
+            </div>
+            <button className="btn block" style={{ marginTop: 12 }} disabled={!receipt} onClick={() => printReceiptDirect(receipt, db)}><Printer size={18} />PRINT RECEIPT</button>
+          </div>
+          <button className="btn primary" style={{ marginTop: 22, width: '100%', maxWidth: 560, padding: 18, fontSize: 17 }} onClick={onNewSale}><Check size={20} />NEW SALE</button>
+        </div></div>
+      </div>
+    )
+  }
+
+  if (giveBack || remaining === 0) {
+    return (
+      <div className="payscreen">
+        <div className="topbar">
+          <button className="iconbtn" aria-label="Back" onClick={onBack}><ArrowLeft size={24} /></button>
+          <div className="title">{ticket.name || (pureReturn ? 'Return' : giveBack ? 'Exchange' : 'Payment')}</div>
+        </div>
+        <div className="pay-body"><div className="pay-main">
+          {training && <div className="training-bar" style={{ borderRadius: 8, marginBottom: 12 }}>TRAINING — nothing is saved</div>}
+          <div className="pay-amount tnum">{m(giveBack ? Math.abs(calc.total) : 0)}</div>
+          <div className="muted">{giveBack ? <>Give back to the customer{pureReturn ? '' : ' (returned items are worth more)'}{s.cashRounding && roundCash(calc.total, s.cashRounding) !== calc.total ? ` · in cash ${m(Math.abs(roundCash(calc.total, s.cashRounding)))}` : ''}</> : 'Nothing to pay'}</div>
+          <div className="pay-card">
+            {noShift && <div className="rv-warn" style={{ marginBottom: 8 }}>No shift is open in this shop — cash can't be taken or given back until one is opened.</div>}
+            <div className="paytypes">
+              {giveBack ? s.paymentTypes.map((t) => { const Ic = iconFor(s, t); return <button key={t} onClick={() => payBack(t)}><Undo2 size={22} /><Ic size={22} />{t.toUpperCase()}</button> })
+                : <button onClick={() => finish([{ type: s.paymentTypes[0] || 'Cash', amount: 0, tendered: 0 }], 0, 0)}><Check size={26} />COMPLETE</button>}
+            </div>
+          </div>
+          <div className="muted small" style={{ marginTop: 14 }}>{(() => { const u = (l) => (Number.isInteger(l.qty) ? Math.abs(l.qty) : 1); const back = calc.lines.filter((l) => l.qty < 0).reduce((x, l) => x + u(l), 0), now = calc.lines.filter((l) => l.qty > 0).reduce((x, l) => x + u(l), 0); return `${back} returned${pureReturn ? '' : ` · ${now} new item${now === 1 ? '' : 's'}`}` })()}</div>
+        </div></div>
+      </div>
+    )
+  }
+
+  const quick = split ? [...new Set([remaining, cashDue, r2(remaining / 2)].filter((v) => v > 0))].sort((a, b) => a - b) : (() => {
+    const base = cashDue
+    const set = new Set([base])
+    for (const n of [1, 5, 10, 20, 50, 100]) { const v = Math.ceil(base / n) * n; if (v > base) set.add(v) }
+    return [...set].sort((a, b) => a - b).slice(0, 4)
+  })()
+
+  return (
+    <div className="payscreen">
+      <div className="topbar">
+        <button className="iconbtn" aria-label="Back" onClick={() => (payments.length ? toast('Remove split payments first') : onBack())}><ArrowLeft size={24} /></button>
+        <div className="title">{ticket.name || 'Payment'}</div>
+        <button className="btn sm" style={{ background: split ? '#fff' : 'transparent', color: split ? 'var(--brand-700)' : '#fff', borderColor: 'rgba(255,255,255,.6)' }} onClick={() => !payments.length && setSplit(!split)}>
+          <SplitSquareHorizontal size={16} />SPLIT
+        </button>
+      </div>
+      <div className="pay-body"><div className="pay-main">
+        {training && <div className="training-bar" style={{ borderRadius: 8, marginBottom: 12 }}>TRAINING — not a real sale</div>}
+        <div className="pay-amount tnum">{m(remaining)}</div>
+        <div className="muted">{payments.length ? 'Remaining' : 'Total amount due'}{s.cashRounding && cashDue !== remaining ? ` · cash ${m(cashDue)}` : ''}</div>
+        {payments.length > 0 && (
+          <div className="pay-card">
+            <h4 style={{ margin: '0 0 6px' }}>Payments</h4>
+            {payments.map((p, i) => (
+              <div className="split-row" key={i}>
+                <span style={{ flex: 1 }}>{p.type}{p.voucherCode ? ' ' + p.voucherCode : ''}</span><b className="tnum">{m(p.amount)}</b>
+                <button className="iconbtn" aria-label={'Remove payment ' + p.type} onClick={() => setPayments(payments.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
+              </div>
+            ))}
+          </div>
+        )}
+        {vcode != null && (
+          <div className="pay-card">
+            <label className="small muted" style={{ fontWeight: 600 }}>SCAN OR TYPE THE VOUCHER CODE</label>
+            <div className="row" style={{ marginTop: 6 }}>
+              <input className="input grow caps" style={{ fontSize: 20, padding: 12 }} autoFocus value={vcode} onChange={(e) => setVcode(e.target.value.toUpperCase())} onKeyDown={(e) => e.key === 'Enter' && vcode.trim() && applyVoucher(vcode)} placeholder="GV…" />
+              <button className="btn primary" disabled={!vcode.trim()} onClick={() => applyVoucher(vcode)}>USE</button>
+              <button className="btn ghost" onClick={() => setVcode(null)}>Cancel</button>
+            </div>
+            {vcode.trim().length >= 6 && (() => { const v = findVoucher(db, vcode); return v ? <div className="small" style={{ marginTop: 6 }}>{voucherState(db, v)} · balance {m(voucherBalance(db, v))}{v.expiry ? ' · valid until ' + fmtIso(v.expiry) : ''}</div> : null })()}
+          </div>
+        )}
+        <div className="pay-card">
+          <label className="small muted" style={{ fontWeight: 600 }}>{split ? 'AMOUNT FOR THIS PAYMENT' : 'CASH RECEIVED'}</label>
+          <input className="input" style={{ fontSize: 24, padding: 14, marginTop: 6 }} type="number" inputMode="decimal" step="0.01" placeholder={(split ? remaining : cashDue).toFixed(2)} value={cash} onChange={(e) => setCash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && pay('Cash')} autoFocus={vcode == null} />
+          <div className="quick">{quick.map((v) => <button key={v} onClick={() => setCash(String(v))}>{m(v)}</button>)}</div>
+          {noShift && <div className="rv-warn" style={{ margin: '8px 0' }}>No shift is open in this shop — take card, QR or e-wallet, or open a shift for cash.</div>}
+          <div className="paytypes">
+            {payTypes.map((t) => { const Ic = iconFor(s, t); return <button key={t} onClick={() => pay(t)}><Ic size={26} />{label(t)}</button> })}
+          </div>
+          {(qrText || qrImg) && <button className="btn block" style={{ marginTop: 10 }} onClick={() => setShowQr(true)}><QrCode size={18} />SHOW DUITNOW QR{qrText ? ' · ' + m(remaining) : ''}</button>}
+        </div>
+        {showQr && <Modal title={qrText ? `Scan to pay ${m(remaining)}` : 'Scan to pay with DuitNow QR'} onClose={() => setShowQr(false)} footer={<button className="btn primary" onClick={() => { setShowQr(false); const t = s.paymentTypes.find((x) => payKind(s, x) === 'qr'); if (t) pay(t, true) }}>CUSTOMER HAS PAID</button>}>
+          <div style={{ textAlign: 'center' }}><img src={qrText ? qrDataUrl(qrText, 320) : qrImg} alt="DuitNow QR" style={{ width: 300, height: 300, objectFit: 'contain' }} />
+            <div className="muted small">{qrText ? 'The amount is already filled in.' : 'The customer types the amount: ' + m(remaining)} Check the payment notification before you press "Customer has paid".</div></div>
+        </Modal>}
+        <div className="muted small" style={{ marginTop: 14 }}>{`${calc.qty} item${calc.qty === 1 ? '' : 's'} · subtotal ${m(calc.subtotal)}${calc.discountTotal ? ` · discounts -${m(calc.discountTotal)}` : ''}${calc.taxAdded ? ` · tax +${m(calc.taxAdded)}` : ''}${calc.taxIncluded ? ` · incl. tax ${m(calc.taxIncluded)}` : ''}`}</div>
+      </div></div>
+    </div>
+  )
+}
+
+// Plain-text receipt (WhatsApp / email), in the receipt language
+// plain: no WhatsApp *bold* marks (for email)
+export function receiptText(r, db, plain = false) {
+  const s = db.settings, L0 = s.receiptLang || getLang(), t = (k) => tr(k, L0)
+  const b = (x) => (plain ? x : `*${x}*`)
+  const shop = db.stores?.find((x) => x.id === r.storeId)
+  const emp = db.employees.find((e) => e.id === r.employeeId)
+  const cust = db.customers.find((c) => c.id === r.customerId)
+  const L = [b(s.storeName), shop && shop.name !== s.storeName ? shop.name : null, shop?.address || s.address, '', `${t('Receipt')} #${r.no}  ${fmtDT(r.date)}`, `${t('Cashier')}: ${clip(emp?.name || '-', 30)}`].filter((x) => x !== null)
+  if (r.training) L.unshift('*** TRAINING — NOT A RECEIPT ***')
+  if (r.type === 'refund') L.push('*** ' + t('REFUND') + ' ***' + (r.refundOfNo ? ` (${t('Refund of receipt')} #${r.refundOfNo})` : ''))
+  L.push('')
+  for (const l of r.lines) L.push(`${l.qty < 0 ? t('RETURN') + ': ' : ''}${l.name}\n  ${Math.abs(l.qty)} x ${Number(l.price).toFixed(2)} = ${Number(l.gross).toFixed(2)}`)
+  L.push('', `${t('Subtotal')}: ${money(r.subtotal, s)}`)
+  if (r.discountTotal) L.push(`${t('Discounts')}: -${money(r.discountTotal, s)}`)
+  for (const x of r.taxBreak || []) L.push(`${x.name}: ${money(x.amount, s)}`)
+  if (r.rounding) L.push(`${t('Rounding')}: ${money(r.rounding, s)}`)
+  L.push(b(`${t('TOTAL')}: ${money(r.total, s)}`))
+  for (const p of r.payments) L.push(`${p.type}${p.voucherCode ? ' ' + p.voucherCode : ''}: ${money(p.tendered > p.amount && r.change > 0 ? p.tendered : p.amount, s)}`)
+  if (r.change) L.push(`${t('Change')}: ${money(r.change, s)}`)
+  if (r.creditBalance != null) L.push(`${r.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed')}: ${money(Math.abs(r.creditBalance), s)}`)
+  if (cust) {
+    if (r.pointsRedeemed > 0) L.push(`${t('Points redeemed')}: ${r.pointsRedeemed}`)
+    if (r.pointsEarned > 0) L.push(`${t('Points earned')}: ${r.pointsEarned}`)
+    if (r.pointsReversed > 0) L.push(`${t('Points taken back')}: -${r.pointsReversed}`)
+    if (r.pointsEarned > 0 || r.pointsRedeemed > 0 || r.pointsReversed > 0) L.push(`${t('Points balance')}: ${cust.points}`)
+  }
+  if (r.type !== 'refund' && !(r.total < 0)) L.push('', s.receiptFooter || '')
+  return L.join('\n')
+}

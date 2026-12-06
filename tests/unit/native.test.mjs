@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 
 globalThis.window = globalThis
 globalThis.requestAnimationFrame = (f) => setTimeout(f, 0)
-const { ask, tell, appHas } = await import('../../src/native.js')
+const { ask, tell, appHas } = await import('../../src/core/native.js')
 
 test('the new app answers later, and says when something failed', async () => {
   const calls = []

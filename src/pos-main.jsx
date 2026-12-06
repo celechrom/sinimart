@@ -1,13 +1,13 @@
-import './channel'
+
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CrashGuard } from './CrashGuard'
-import { watchErrors } from './crash'
+import { CrashGuard } from './core/CrashGuard'
+import { watchErrors } from './core/crash'
 import './index.css'
-import { IosHint, keepData } from './IosHint'
-import { startFit } from './fit'
-import App from './PosApp.jsx'
-import { startTranslator } from './i18n'
+import { IosHint, keepData } from './core/IosHint'
+import { startFit } from './core/fit'
+import App from './PosApp'
+import { startTranslator } from './core/i18n'
 
 watchErrors()
 createRoot(document.getElementById('root')).render(<StrictMode><CrashGuard><App /><IosHint /></CrashGuard></StrictMode>)

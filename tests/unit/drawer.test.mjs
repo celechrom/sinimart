@@ -3,10 +3,10 @@ import './resolve.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { seedDb } = await import('../../src/lib.js')
-const { summarizeShift } = await import('../../src/extras.js')
-const { receiveCreditPayment, reverseCreditPayment, sellVouchers, saveExpense, openShiftOf, payInOut } = await import('../../src/money.js')
-const { balanceOf } = await import('../../src/retail.js')
+const { seedDb } = await import('../../src/core/data.js')
+const { summarizeShift } = await import('../../src/money/shiftSummary.js')
+const { receiveCreditPayment, reverseCreditPayment, sellVouchers, saveExpense, openShiftOf, payInOut } = await import('../../src/money/money.js')
+const { balanceOf } = await import('../../src/customers/credit.js')
 
 const user = { id: 'e1', name: 'Alieya' }
 function shop() {

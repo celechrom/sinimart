@@ -80,8 +80,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git fetch -q --tags --force
           stamp() { date -u +shops-%Y%m%d-%H%M%S; }
-          # a shops version must have scrambled PINs: older ones can't read today's staff logins
-          usable() { git cat-file -e "$1:src/pins.js" 2>/dev/null; }
+          # a shops version must have scrambled PINs: older ones can't read today's staff logins (pins.js moved to src/core in Dec 2026)
+          usable() { git cat-file -e "$1:src/pins.js" 2>/dev/null || git cat-file -e "$1:src/core/pins.js" 2>/dev/null; }
           latest=$(git tag -l 'shops-*' | sort | tail -1)
           case "$ACTION" in
             "Send the beta version to the shops")

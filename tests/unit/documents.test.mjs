@@ -4,11 +4,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} }
-const { demoDb } = await import('../../src/demo.js')
-const { stockOf } = await import('../../src/model.js')
-const { balanceOf } = await import('../../src/retail.js')
-const { summarizeShift } = await import('../../src/extras.js')
-const { saveDoc, issueInvoice, payInvoice, payBill, billFromQuote, billCashBlocked, docTotals, docProblems, cancelDoc } = await import('../../src/documents.js')
+const { demoDb } = await import('../../src/core/demo.js')
+const { stockOf } = await import('../../src/core/model.js')
+const { balanceOf } = await import('../../src/customers/credit.js')
+const { summarizeShift } = await import('../../src/money/shiftSummary.js')
+const { saveDoc, issueInvoice, payInvoice, payBill, billFromQuote, billCashBlocked, docTotals, docProblems, cancelDoc } = await import('../../src/money/documents.js')
 
 const user = { id: 'e_owner', name: 'Owner' }
 function shop() {
@@ -76,7 +76,7 @@ test('totals use item taxes and never let the discount go below zero; problems a
 })
 
 test('only the owner and managers make documents; older data gives managers the right once', async () => {
-  const { DEFAULT_ROLES, can, migrateMulti } = await import('../../src/model.js')
+  const { DEFAULT_ROLES, can, migrateMulti } = await import('../../src/core/model.js')
   const db = { roles: structuredClone(DEFAULT_ROLES), settings: {} }
   assert.ok(can(db, { roleId: 'r_owner' }, 'bo.documents'))
   assert.ok(can(db, { roleId: 'r_manager' }, 'bo.documents'))

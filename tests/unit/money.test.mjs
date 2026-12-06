@@ -3,10 +3,12 @@ import './resolve.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { seedDb, calcTicket, roundCash, r2, money, takeReceiptNo, toCsv, parseTable, phoneOk, emailOk } = await import('../../src/lib.js')
-const { planRefund, pointsFor, refundableLeft } = await import('../../src/refunds.js')
-const { withAmount, crcOk, crc16, describeQr } = await import('../../src/duitnow.js')
-const { parseNum, runItemImport } = await import('../../src/itemImport.js')
+const { seedDb } = await import('../../src/core/data.js')
+const { calcTicket, takeReceiptNo } = await import('../../src/sales/ticket.js')
+const { roundCash, r2, money, toCsv, parseTable, phoneOk, emailOk } = await import('../../src/core/format.js')
+const { planRefund, pointsFor, refundableLeft } = await import('../../src/sales/refunds.js')
+const { withAmount, crcOk, crc16, describeQr } = await import('../../src/money/duitnow.js')
+const { parseNum, runItemImport } = await import('../../src/items/itemImport.js')
 
 const line = (price, qty, extra = {}) => ({ key: 'k' + price + qty, itemId: 'i1', name: 'MILO', price, qty, discountIds: [], taxIds: [], ...extra })
 const shop = (patch = {}) => ({ ...seedDb(), ...patch })
@@ -98,8 +100,8 @@ test('item import skips unusable rows and says which', () => {
 })
 
 test('only payment types of the cash kind are counted in the cash drawer', async () => {
-  const { summarizeShift } = await import('../../src/extras.js')
-  const { payKind, CREDIT, VOUCHER } = await import('../../src/payKinds.js')
+  const { summarizeShift } = await import('../../src/money/shiftSummary.js')
+  const { payKind, CREDIT, VOUCHER } = await import('../../src/money/payKinds.js')
   // a type without a kind is judged by its name, as before kinds existed
   assert.equal(payKind({}, 'Cash'), 'cash'); assert.equal(payKind({}, 'Tunai'), 'cash'); assert.equal(payKind({}, 'DuitNow QR'), 'qr')
   assert.equal(payKind({}, CREDIT), 'credit'); assert.equal(payKind({}, VOUCHER), 'voucher')
