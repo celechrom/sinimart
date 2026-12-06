@@ -15,7 +15,7 @@ import { summarizeShift, DENOMS, shiftText } from './shiftSummary'
 import { minus, signed } from '../reports/Dashboard'
 import { isManagerUser, askManagerPin, bigMoneyOk, askReason } from '../staff/ManagerPin'
 
-// ---------------- Shifts / cash management ----------------
+// Shifts / cash management
 // printed shift slip (X report while open, Z report when closed)
 export async function printShift(db, sh) {
   if (printerReady()) { try { await sendBytes(shiftBytes(db, sh, printerCfg().width)); return } catch (e) { toast('Printer: ' + (e.message || e) + ' — using normal print') } }
@@ -55,7 +55,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
   const [view, setView] = useState(null)
   const summarize = (sh) => summarizeShift(db, sh)
 
-  // Low (round 4): blind count — staff who aren't managers count the drawer without seeing what it should hold
+  // Low: blind count — staff who aren't managers count the drawer without seeing what it should hold
   const blind = !isManagerUser(db, user) && db.settings.blindCount !== false
   const ShiftReport = ({ sh }) => {
     const x = summarize(sh)
@@ -106,7 +106,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
           <Field label={`Starting cash in drawer (${s.currency})`} error={cashErr(start, 'Starting cash')}><input className="input" type="number" step={cashStep} min="0" value={start} onChange={(e) => setStart(e.target.value)} placeholder="0.00" />{Number(start) < 0 && <span className="small" style={{ color: 'var(--danger)' }}>Starting cash can't be negative</span>}</Field>
           <button className="btn primary block" disabled={!!cashErr(start)} onClick={async () => {
             if (training) { toast('Training mode: practice only — the shift is not opened'); setStart(''); return }
-            // round 6: the starting cash should be what the last shift counted — a different float needs a manager and is logged
+            // the starting cash should be what the last shift counted — a different float needs a manager and is logged
             const lastSh = db.shifts.filter((x) => x.closedAt && x.storeId === storeId).sort((a, b) => b.closedAt - a.closedAt)[0]
             const fd = lastSh ? r2((Number(start) || 0) - (lastSh.actualCash || 0)) : 0
             if (Math.abs(fd) > 2 && !isManagerUser(db, user)) {
@@ -146,7 +146,7 @@ export function Shifts({ db, setDb, user, cloud, training }) {
           if (training) { toast('Training mode: practice only — nothing saved'); setMv(null); return }
           const amt = r2(Number(mv.amount))
           // big pay outs need a manager (Settings → manager approval limit)
-          // M4 (round 4): a pay out always says what it was for, and is confirmed with the amount
+          // a pay out always says what it was for, and is confirmed with the amount
           if (mv.kind === 'out' && !(await askConfirm(<><b>Pay out {m(amt)} from the drawer?</b><p>For: {mv.note.trim()}. {blind ? '' : <> The drawer should then hold {m(r2(summarize(cur).expected - amt))}.</>}</p></>, { ok: 'YES, PAY OUT' }))) return
           const by = mv.kind === 'out' ? await bigMoneyOk(db, user, amt, `Paying out ${m(amt)}`, { storeId: cur.storeId, out: true }) : user; if (!by) return
           setDb((d) => { payInOut(d, { shiftId: cur.id, kind: mv.kind, amount: amt, note: mv.note.trim(), user, approvedBy: by }); return d }); setMv(null)
@@ -170,11 +170,11 @@ export function Shifts({ db, setDb, user, cloud, training }) {
           <Modal title="Close shift" onClose={() => setClosing(null)} footer={<button className="btn primary" disabled={actual < 0 || (closing.actual !== '' && !!cashErr(closing.actual))} onClick={async () => {
             if (training) { toast('Training mode: practice only — turn training off to close the real shift'); setClosing(null); return }
             const diff = r2(actual - exp)
-            // round 6: counts are remembered on the shift — a third try (even after cancelling) needs a manager
+            // counts are remembered on the shift — a third try (even after cancelling) needs a manager
             const tries = (cur.countTries || []).length + 1
             setDb((d) => { const x = d.shifts.find((y) => y.id === cur.id); if (x) x.countTries = [...(x.countTries || []), r2(actual)]; return d })
             if (tries >= 3 && !isManagerUser(db, user) && !(await askManagerPin({ db, title: 'Manager approval', why: 'This is the third count of this drawer. A manager or the owner checks it.' }))) return
-            // M3 (round 5): a count that is far off is counted once more, then needs a reason and a manager
+            // a count that is far off is counted once more, then needs a reason and a manager
             const tol = Math.max(2, r2(exp * 0.01)), off = Math.abs(diff) > tol
             if (off && !closing.recount) {
               setClosing({ ...closing, recount: true, actual: '', counts: {} })

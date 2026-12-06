@@ -5,7 +5,7 @@
 // the same account — the cashier confirms it as usual.
 import qrcode from 'qrcode-generator'
 
-// ----- EMVCo TLV -----
+// EMVCo TLV
 export function parseEmv(str) {
   const out = []
   let i = 0
@@ -65,7 +65,7 @@ export function withAmount(str, amount, poi = '11') {
   return s + crc16(s)
 }
 
-// ----- QR picture -----
+// QR picture
 export function qrSvg(text, size = 280) {
   const q = qrcode(0, 'M')
   q.addData(text)

@@ -2,15 +2,15 @@
 import { r2, uid } from '../core/format'
 import { applyPromos } from './promotions'
 
-// ---------- Ticket calculation ----------
+// Ticket calculation
 // line: { key, itemId, name, price, qty, discountIds:[], taxIds:[], cost }
 // ctx: { storeId, now } — promotions for that shop are applied automatically
 export function calcTicket(ticket, db, ctx = {}) {
   const discMap = Object.fromEntries(db.discounts.map((d) => [d.id, d]))
   const taxMap = Object.fromEntries(db.taxes.map((t) => [t.id, t]))
   const promo = applyPromos(ticket.lines, db, { storeId: ctx.storeId ?? ticket.storeId, member: !!ticket.customerId, now: ctx.now })
-  // Discounts never make a line or the ticket go below zero (H4): percentages stop at 100%,
-  // and returned items (negative lines, exchanges) are never discounted again (M16).
+  // Discounts never make a line or the ticket go below zero: percentages stop at 100%,
+  // and returned items (negative lines, exchanges) are never discounted again.
   const pct = (d) => Math.min(100, Math.max(0, Number(d.value) || 0))
   const amt = (d) => Math.max(0, Number(d.value) || 0)
   const lines = ticket.lines.map((l, k) => {
@@ -43,7 +43,7 @@ export function calcTicket(ticket, db, ctx = {}) {
   const taxBreak = {}
   const out = lines.map((l) => {
     const net = l.qty > 0 ? Math.max(0, l.net1) * ratio : l.net1
-    // M3 (round 4): only valid taxes (0–100 %), and never more than 100 % on one item in total
+    // only valid taxes (0–100 %), and never more than 100 % on one item in total
     let room = 100
     const taxes = (l.taxIds || []).map((id) => taxMap[id]).filter((t) => t && t.enabled !== false && Number(t.rate) >= 0 && Number(t.rate) <= 100).filter((t) => { if (t.rate > room) return false; room -= t.rate; return true })
     const inclRate = taxes.filter((t) => t.inclusive).reduce((s, t) => s + t.rate, 0)
@@ -56,7 +56,7 @@ export function calcTicket(ticket, db, ctx = {}) {
     return { ...l, net: r2(net), discountTotal: r2(l.gross - r2(net)) }
   })
   remaining += returned
-  // M9: every figure is rounded once and adds up exactly: the lines' nets sum to the ticket,
+  // every figure is rounded once and adds up exactly: the lines' nets sum to the ticket,
   // and subtotal − discounts = ticket (any leftover sen goes on the biggest line being bought)
   const exact = r2(remaining)
   const diff = r2(exact - out.reduce((s, l) => s + l.net, 0))
@@ -69,7 +69,7 @@ export function calcTicket(ticket, db, ctx = {}) {
     total, qty: lines.reduce((s, l) => s + l.qty, 0), promos: promo.used, pointsUsed: r2(pts),
   }
 }
-// H1: the next local receipt number, read from the freshest data and never one that is already used
+// the next local receipt number, read from the freshest data and never one that is already used
 export function takeReceiptNo(d) {
   const used = new Set((d.receipts || []).map((r) => String(r.no)))
   let n = Math.max(1, Math.floor(Number(d.settings.nextReceiptNo) || 1))

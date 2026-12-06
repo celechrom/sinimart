@@ -26,7 +26,8 @@ export async function device(browser, { width = 1280, height = 800, wide = !!pro
 
 // Accessibility (WCAG 2.1 AA: contrast, names for every control) and nothing wider than the screen.
 export async function problems(page, where) {
-  await page.waitForTimeout(250) // let fade-ins finish before judging colours
+  // let fade-ins and slides finish before judging colours
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))))
   const found = await page.evaluate(async () => {
     const out = []
     const width = document.documentElement.clientWidth

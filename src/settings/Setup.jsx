@@ -15,7 +15,7 @@ import { hashPin, WEAK_PINS } from '../core/pins'
 import { skey, ownKey, CHANNEL } from '../core/channel'
 import { readText, writeText, forget, savedNames } from '../core/device'
 
-// ---------------- Go live ----------------
+// Go live
 const HISTORY = ['receipts', 'shifts', 'stockMoves', 'receivings', 'openTickets', 'timecards', 'purchaseOrders', 'transfers', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'expenses']
 export function GoLive({ db, setDb, user }) {
   const demoItems = db.items.some((i) => /^i_10\d\d$/.test(i.id))
@@ -87,7 +87,7 @@ export function GoLive({ db, setDb, user }) {
   )
 }
 
-// ---------------- Devices ----------------
+// Devices
 const ua = () => { const u = navigator.userAgent; return /SiniMartApp/.test(u) ? 'Sini Mart Android app' : /Android/.test(u) ? 'Android browser' : /iPhone|iPad/.test(u) ? 'iPhone / iPad' : /Windows/.test(u) ? 'Windows PC' : /Mac/.test(u) ? 'Mac' : 'Browser' }
 const REMOVED = 'sinimart-removed'
 // Each device says "I'm here" every 10 minutes (only with cloud sync)
@@ -132,7 +132,7 @@ export function RemovedScreen() {
     <button className="btn primary block" onClick={() => { forget(REMOVED); location.reload() }}>Set up this device again</button>
   </div></div>
 }
-// ---------------- the app's private address, for staff phones, iPads and new tills ----------------
+// The app's private address, for staff phones, iPads and new tills
 export const appBase = () => location.href.split(/[?#]/)[0].replace(/[^/]*$/, '')
 export function AppLinkCard() {
   const base = appBase()
@@ -189,7 +189,7 @@ export function DevicesPage({ db, setDb, cloud }) {
   )
 }
 
-// ---------------- DuitNow QR with the amount filled in ----------------
+// DuitNow QR with the amount filled in
 async function decodeQrFile(file) {
   const bmp = await createImageBitmap(file)
   const tries = [1, 0.8, 0.6, 0.45, 0.3, 0.2, 1.5] // photos of other banks' fancier QR often decode at another size
@@ -266,7 +266,7 @@ export function DuitNowCard({ db, setDb }) {
   )
 }
 
-// ---------------- Price levels ----------------
+// Price levels
 export function PriceLevelsCard({ db, setDb }) {
   const levels = db.settings.priceLevels || []
   const [name, setName] = useState('')
@@ -282,7 +282,7 @@ export function PriceLevelsCard({ db, setDb }) {
   )
 }
 
-// ---------------- Owner alerts (Telegram) ----------------
+// Owner alerts (Telegram)
 export function AlertsCard({ db, setDb }) {
   const t = db.settings.telegram || {}
   const w = db.settings.whatsapp || {}
@@ -362,7 +362,7 @@ export function AlertsCard({ db, setDb }) {
   )
 }
 
-// ---------------- POS options ----------------
+// POS options
 export function PosOptionsCard({ db, setDb }) {
   const s = db.settings
   const set = (k, v) => setDb((d) => { d.settings[k] = v; return d })

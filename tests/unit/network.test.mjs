@@ -42,12 +42,12 @@ test('one record the database refuses does not hold back the others', async () =
   t.c.enqueue([change('a'), change('b'), change('c', { bad: true }), change('d'), change('e')])
   await t.c.flush()
   assert.deepEqual(t.saved.sort(), ['a', 'b', 'd', 'e'])
-  assert.equal(t.c.outbox.size, 1, 'the refused record stays on the device')
+  assert.equal(t.status().pending, 1, 'the refused record stays on the device')
   assert.equal(t.status().state, 'error')
   assert.match(t.status().error, /1 record was refused/)
   t.c.enqueue([change('c')]) // edited and now fine
   await t.c.flush()
-  assert.equal(t.c.outbox.size, 0)
+  assert.equal(t.status().pending, 0)
   assert.equal(t.status().state, 'synced')
 })
 
@@ -55,7 +55,7 @@ test('when the server is down nothing is dropped or skipped', async () => {
   const t = cloudWith(() => ({ message: 'Service unavailable' }))
   t.c.enqueue([change('a'), change('b')])
   await t.c.flush()
-  assert.equal(t.c.outbox.size, 2)
+  assert.equal(t.status().pending, 2)
   assert.equal(t.status().state, 'error')
 })
 
@@ -111,9 +111,10 @@ test('changes waiting for the cloud survive the app closing', async () => {
   await a.loadOutbox()
   await a.saving
   assert.deepEqual(kept.map((c) => c.id).sort(), ['new', 'old'])
-  const b = new Cloud({ orgId: 'o1' }, { client, keep, onStatus: () => {} }); b.stopped = true
+  let after
+  const b = new Cloud({ orgId: 'o1' }, { client, keep, onStatus: (s) => { after = s } }); b.stopped = true
   await b.loadOutbox()
-  assert.equal(b.outbox.size, 2, 'the next start still has both')
+  assert.equal(after.pending, 2, 'the next start still has both')
 })
 
 test('a device too full to keep waiting changes says so', async () => {

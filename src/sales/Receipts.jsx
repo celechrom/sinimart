@@ -16,7 +16,6 @@ import { returnCredit, planRefund, pointsForRefund, refundableLeft } from './ref
 import { buildReceipt, takeReceiptNo } from './ticket'
 import { ReceiptView } from './TicketLog'
 
-// ---------------- Receipts ----------------
 export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -44,7 +43,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
   const refundPlan = (qtys) => {
     const orig = selR
     const lines = orig.lines.map((l, i) => ({ ...l, idx: i, rq: Math.min(qtys[i] || 0, l.qty - (l.refundedQty || 0)) })).filter((l) => l.rq > 0)
-    // multi-buy lines are re-priced for what the customer keeps (M8)
+    // multi-buy lines are re-priced for what the customer keeps
     const rl = lines.map(({ idx: _i, rq, refundedQty: _r, refundedNet: _n, ...l }) => { const f = rq / l.qty; const back = returnCredit(db, { ...l, refundedQty: _r, refundedNet: _n }, rq); return { ...l, qty: -rq, gross: -r2(Math.max(l.gross * f, back)), net: -back, discountTotal: -r2(Math.max(l.gross * f, back) - back) } })
     const sub = r2(rl.reduce((a, l) => a + l.gross, 0))
     const net = r2(rl.reduce((a, l) => a + l.net, 0))
@@ -70,7 +69,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
     const parts = p.split.map((x) => ({ ...x, amount: split?.[x.key] ?? x.amount })).filter((x) => x.amount > 0)
     const amount = r2(parts.reduce((a, x) => a + x.amount, 0))
     if (Math.abs(amount - p.amount) > 0.001) { toast('The refund split must add up to ' + m(p.amount)); return }
-    // H5 (round 4): cash given back comes out of an open shift's drawer
+    // cash given back comes out of an open shift's drawer
     if (parts.some((x) => isCashPay(s, x.type)) && cashNeedsShift(db, orig.storeId)) { toast(`Open a shift at ${storeName(db, orig.storeId)} first — cash given back is counted in the shift`); return }
     const pts = pointsForRefund(orig, amount, p.final)
     const rec = buildReceipt({

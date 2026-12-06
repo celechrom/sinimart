@@ -32,22 +32,22 @@ export async function printVoucher(db, v) {
 }
 const voucherMsg = (db, list) => [`*${db.settings.storeName} gift voucher${list.length > 1 ? 's' : ''}*`, ...list.map((v) => `${v.code} — ${money(v.value, db.settings)}${v.expiry ? ' (until ' + fmtIso(v.expiry) + ')' : ''}`), '', 'Show this code at the counter.'].join('\n')
 
-// ---------- POS: sell vouchers ----------
+// POS: sell vouchers
 export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const [f, setF] = useState({ value: '', count: 1, method: s.paymentTypes[0] || 'Cash', buyer: '', phone: '', note: '' })
   const [made, setMade] = useState(null)
   const value = r2(Number(f.value) || 0)
-  // Low (round 4): the button never shows a different number from the field
+  // Low: the button never shows a different number from the field
   const count = /^\d+$/.test(String(f.count).trim()) && Number(f.count) >= 1 && Number(f.count) <= 50 ? Number(f.count) : 1
   const step = Number(s.cashRounding) >= 0.05 ? 0.05 : 0.01
-  // cash for vouchers is counted in the open shift's drawer, rounded to 5 sen like any cash sale (M10)
+  // cash for vouchers is counted in the open shift's drawer, rounded to 5 sen like any cash sale
   const shift = openShiftOf(db, storeId)
   const cash = isCashPay(s, f.method)
   const collect = cash ? roundCash(value * count, s.cashRounding) : r2(value * count)
   const blocked = cash && !shift
-  // N15: whole numbers only, values a customer can actually pay in cash
+  // whole numbers only, values a customer can actually pay in cash
   const errs = {
     value: f.value === '' ? '' : !(Number(f.value) > 0) ? 'Enter a value above 0' : Number(f.value) > 5000 ? 'At most 5,000 per voucher' : !cashOk(f.value, cash ? step : 0.01) ? (cash ? 'Cash vouchers go in 5 sen steps (e.g. 10.55)' : 'At most 2 decimals') : '',
     count: !/^\d+$/.test(String(f.count).trim()) || Number(f.count) < 1 ? 'A whole number, 1 or more' : Number(f.count) > 50 ? 'At most 50 at a time' : '',
@@ -58,7 +58,7 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
     if (blocked) { toast('Open a shift first — cash for vouchers is counted in the drawer'); return }
     if (why) return
     if (!(await askConfirm(<><b>Sell {count > 1 ? `${count} vouchers of ${m(value)}` : `a ${m(value)} voucher`}?</b><p>Take {m(collect)} by {f.method} first. The voucher code{count > 1 ? 's are' : ' is'} printed next.</p></>, { ok: 'SOLD — PRINT' }))) return
-    // H3 (round 4): vouchers are money — the whole batch counts against the approval limit (with earlier ones this shift)
+    // vouchers are money — the whole batch counts against the approval limit (with earlier ones this shift)
     const by = await bigMoneyOk(db, user, r2(value * count), `Vouchers worth ${m(r2(value * count))}`, { storeId }); if (!by) return
     let list = []
     setDb((d) => { list = sellVouchers(d, { count, value, method: f.method, storeId, user, approvedBy: by, expiry: expiryFrom(d), buyer: f.buyer.trim(), phone: f.phone.trim(), note: f.note.trim() }); return d })
@@ -97,7 +97,7 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
   )
 }
 
-// ---------- Back Office: all vouchers ----------
+// Back Office: all vouchers
 export function VouchersPage({ db, setDb, user }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -113,10 +113,10 @@ export function VouchersPage({ db, setDb, user }) {
   const outstanding = r2(all.filter((r) => r.st === 'active').reduce((a, r) => a + r.bal, 0))
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()
   const soldMonth = r2(all.filter((r) => r.v.issuedAt >= monthStart && r.v.paid).reduce((a, r) => a + r.v.value, 0))
-  // spent at the till, less what refunds put back on vouchers (N15)
+  // spent at the till, less what refunds put back on vouchers
   const usedMonth = Math.max(0, r2(-(db.voucherTx || []).filter((t) => t.at >= monthStart && t.receiptId).reduce((a, t) => a + t.amount, 0)))
   const cur = sel && (db.vouchers || []).find((v) => v.id === sel)
-  // H3 (round 4): free vouchers are a gift of money — checked, confirmed with the total, and only the owner approves
+  // free vouchers are a gift of money — checked, confirmed with the total, and only the owner approves
   const FREE_MAX = 500, FREE_COUNT = 100
   const issueErr = issue ? (() => {
     const v = Number(issue.value), n = String(issue.count).trim()

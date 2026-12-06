@@ -35,7 +35,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const giveBack = calc.total < 0
   const pureReturn = giveBack && !calc.lines.some((l) => l.qty > 0)
   const { storeId } = useStore()
-  // H5 (round 4): cash only goes in or out of the drawer while a shift is open in this shop (every role)
+  // cash only goes in or out of the drawer while a shift is open in this shop (every role)
   const noShift = cashNeedsShift(db, storeId, training)
   const shiftMsg = 'Open a shift first — cash is counted in the shift. Menu → Shift, or pay another way.'
   const qrImg = shopQr(db, storeId).image
@@ -56,7 +56,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const bal = customer ? balanceOf(db, customer.id) : 0
   const creditRoom = customer && canCredit && s.creditEnabled !== false ? Math.max(0, r2((Number(customer.creditLimit) || 0) - bal)) : 0
   const hasVouchers = (db.vouchers || []).length > 0
-  // built-in buttons (credit, voucher) never come from the payment type list a second time (M2)
+  // built-in buttons (credit, voucher) never come from the payment type list a second time
   const payTypes = [...s.paymentTypes.filter((t) => !RESERVED_PAY.test(t)), ...(creditRoom > 0 ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]
   // the credit button says how much can still go on the account (prepaid money first)
   const label = (t) => (t === CREDIT ? (bal < 0 && !(customer?.creditLimit > 0) ? `PREPAID (${m(-bal)})` : bal < 0 ? `PREPAID ${m(-bal)} + CREDIT` : `CREDIT (HUTANG) · ${m(creditRoom)} left`) : t === VOUCHER ? 'GIFT VOUCHER' : t.toUpperCase())
@@ -85,7 +85,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     }
     const typed = Number(cash) > 0 ? r2(Number(cash)) : 0
     if (isC) {
-      // cash pays the rounded amount: RM 2.01 is settled with RM 2.00 (H6); RM 0.01–0.02 left rounds to nothing
+      // cash pays the rounded amount: RM 2.01 is settled with RM 2.00; RM 0.01–0.02 left rounds to nothing
       const due = cashDue
       if (due <= 0) { const round = r2(rounding - remaining); setRounding(round); finish(payments, round, 0); return }
       const amount = typed || due
@@ -99,11 +99,11 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
       setPayments([...payments, { type, amount, tendered: amount }]); setCash('')
       return
     }
-    // card, QR, e-wallet, credit: never more than what is left (L12)
+    // card, QR, e-wallet, credit: never more than what is left
     if (typed > remaining + 0.0001) { toast(`${type}: the most you can charge is ${m(remaining)}`); return }
     const amount = typed || remaining
     const pays = [...payments, { type, amount, tendered: amount }]
-    // card / QR / e-wallet can't be undone: one short check before the sale is finished (D2)
+    // card / QR / e-wallet can't be undone: one short check before the sale is finished
     if (!sure && !(await askConfirm(<><b>{label(type)}: {m(amount)}</b><p>{type === CREDIT ? `Put ${m(amount)} on ${customer?.name}'s account?` : 'Has the payment gone through (terminal approved / payment notification received)?'}</p></>, { ok: type === CREDIT ? 'YES, ON ACCOUNT' : 'YES, PAID', cancel: 'Not yet' }))) return
     if (r2(remaining - amount) <= 0) finish(pays, rounding, 0)
     else { setPayments(pays); setCash('') }

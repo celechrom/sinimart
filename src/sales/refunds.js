@@ -1,4 +1,4 @@
-// Refund money rules (bug report H1, H2, H7):
+// Refund money rules:
 // - never give back more than the customer paid on the receipt, across all refunds and exchanges
 // - money goes back to each payment method only up to what that method paid (minus earlier refunds)
 // - cash refunds are rounded to 5 sen like cash sales
@@ -83,7 +83,7 @@ export function addRefunded(d, origId, amount) {
   o.refundedAmount = r2(before + amount)
 }
 
-// Loyalty points for a sale: work in whole sen so RM 29.00 at 1% gives 29 points, not 28 (M1)
+// Loyalty points for a sale: work in whole sen so RM 29.00 at 1% gives 29 points, not 28
 export function pointsFor(total, s) {
   if (!(total > 0) || !s.loyaltyEnabled) return 0
   const sen = Math.round(total * 100) * (Number(s.loyaltyPercent) || 0) / 100
@@ -91,7 +91,7 @@ export function pointsFor(total, s) {
   return Math.max(0, Math.floor(sen / per + 1e-9))
 }
 
-// M8: what one line gives back when `q` of it are returned. A line sold in a multi-buy ("2 for RM 1")
+// what one line gives back when `q` of it are returned. A line sold in a multi-buy ("2 for RM 1")
 // is re-priced for the units the customer keeps: keeping 2 of 3 MILO keeps the deal, so the third is
 // credited at its full price; keeping 1 means that one is no longer in a deal.
 export function returnCredit(db, l, q) {

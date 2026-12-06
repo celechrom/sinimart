@@ -20,7 +20,7 @@ const FLAG = {
   repaired: ['Decimal point fixed', ''], price: ['Cost differs from usual', ''],
 }
 
-// ---------- stock update when a receiving is accepted ----------
+// Stock update when a receiving is accepted
 export function applyReceiving(d, rec, user, updateCost) {
   const sup = rec.supplier.trim()
   const rows = rec.rows.filter((r) => r.include && r.itemId && r.stockQty > 0)
@@ -84,7 +84,7 @@ export function findPO(db, supplier, storeId, rows) {
   return best?.id || null
 }
 
-// ---------- list screen ----------
+// List screen
 export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -191,7 +191,7 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
 }
 function addDays(iso, n) { const t = new Date(iso + 'T00:00:00'); if (isNaN(t)) return ''; t.setDate(t.getDate() + n); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0') }
 
-// ---------- review screen ----------
+// Review screen
 function Review({ db, setDb, user, isManager, draft, onClose }) {
   const s = db.settings
   const m = (n) => money(n, s)

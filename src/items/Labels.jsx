@@ -38,7 +38,7 @@ export function Barcode({ code, height = 28, width = 1.4, fontSize = 10 }) {
   return code ? <svg ref={ref} className="bc" /> : null
 }
 
-// ---- shelf price tag layout: the owner picks which sections show, their order and size, and can add own text ----
+// Shelf price tag layout: the owner picks which sections show, their order and size, and can add own text
 export const TAG_FIELDS = { sku: 'SKU', category: 'Category', supplier: 'Supplier', description: 'Description', shop: 'Shop name', date: 'Date printed' }
 export const DEFAULT_TAG = [
   { id: 'name', type: 'name', show: true, size: 'm', bold: true, align: 'left' },

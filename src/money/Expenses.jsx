@@ -14,7 +14,7 @@ import { bigLimit, bigMoneyOk } from '../staff/ManagerPin'
 const monthNow = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
 const dayInput = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const fromDayInput = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1, 12).getTime() }
-// ---------------- Expenses ----------------
+
 export function Expenses({ db, setDb, user, cloud }) {
   const s = db.settings, m = (n) => money(n, s)
   const { storeId } = useStore()
@@ -41,7 +41,7 @@ export function Expenses({ db, setDb, user, cloud }) {
   const save = async (f) => {
     const amt = r2(Number(f.amount))
     if (expenseErrors(f, db).any) return
-    // M7: money taken from the till drawer is a pay out in that shop's open shift, so the drawer still balances
+    // money taken from the till drawer is a pay out in that shop's open shift, so the drawer still balances
     const drawer = f.method === 'Cash drawer'
     if (drawer && amt > bigLimit(db) && !(f.id && db.expenses?.find((x) => x.id === f.id)?.amount === amt) && !(await bigMoneyOk(db, user, amt, `Taking ${money(amt, db.settings)} from the drawer`, { storeId: f.storeId, out: true }))) return
     let note = ''

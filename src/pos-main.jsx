@@ -19,5 +19,5 @@ keepData()
 startFit(document.body)
 
 // offline support when hosted (https)
-// look for a newer version when the app starts and every 5 minutes (round 4, H1)
+// look for a newer version when the app starts and every 5 minutes
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((r) => { r.update().catch(() => {}); setInterval(() => r.update().catch(() => {}), 5 * 60 * 1000) }).catch(() => {})

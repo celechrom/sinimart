@@ -11,7 +11,7 @@ import { stockForLine } from '../stock/stockRules'
 import { pointsForRefund, applyRefundPoints, addRefunded } from '../sales/refunds'
 import { CREDIT, isCashPay } from './payKinds'
 
-// ----- shifts and the cash drawer -----
+// Shifts and the cash drawer
 export const openShiftOf = (db, storeId) => (storeId && storeId !== ALL ? db.shifts.find((x) => !x.closedAt && x.storeId === storeId) || null : null)
 // cashiers and managers use the till only while a shift is open in their shop (Settings); the owner always can
 export const mustOpenShift = (db, user, shift, training) => db.settings.requireShift !== false && !roleOf(db, user).fixed && !shift && !training
@@ -33,7 +33,7 @@ export function payInOut(d, { shiftId, kind, amount, note, user, approvedBy }) {
   if (kind === 'out') logAudit(d, { type: 'payout', storeId: sh.storeId, employeeId: user.id, detail: note + (approvedBy && approvedBy.id !== user.id ? ' (approved by ' + approvedBy.name + ')' : ''), amount })
 }
 
-// ----- sales and refunds -----
+// Sales and refunds
 // a sale or an exchange at the till: stock, returned items, points, hutang, vouchers used, the receipt.
 // number(d) gives the receipt number. Returns the items whose stock changed (for low-stock alerts).
 export function recordSale(d, { receipt, lines, ticket, payments, ptsUsed, pointsEarned, storeId, user, number }) {
@@ -41,11 +41,11 @@ export function recordSale(d, { receipt, lines, ticket, payments, ptsUsed, point
   receipt.no = number(d)
   const touched = []
   for (const l of lines) {
-    // M2 (round 4): faulty / expired returns go to the Damaged list, not back on the shelf
+    // faulty / expired returns go to the Damaged list, not back on the shelf
     if (l.qty < 0 && l.damaged) { d.damaged = d.damaged || []; d.damaged.push({ id: uid('dm_'), at: receipt.date, itemId: l.itemId, storeId, qty: Math.abs(l.qty * (l.unitQty || 1)), reason: ticket.returnReason || 'Damaged', receiptNo: receipt.no, by: user.id }); d.stockMoves.push({ id: uid('m_'), date: receipt.date, itemId: l.itemId, storeId, qty: 0, reason: 'Returned damaged (kept apart)', note: '#' + receipt.no + ' · ' + Math.abs(l.qty) + ' pcs', by: user.id }); continue }
     touched.push(...stockForLine(d, l, storeId, { date: receipt.date, note: '#' + receipt.no, by: user.id }))
   }
-  // H2 (round 4): a big manual discount is written in the Void log
+  // a big manual discount is written in the Void log
   if (ticket.discountBy) logAudit(d, { type: 'big_discount', storeId, employeeId: user.id, detail: `#${receipt.no}: ${d.settings.currency} ${ticket.discountOk.toFixed(2)} off (${ticket.discountPct}%)` + (ticket.discountBy !== user.id ? ` — approved by ${d.employees.find((e) => e.id === ticket.discountBy)?.name || '?'}` : ''), amount: ticket.discountOk })
   // items brought back from an earlier receipt (exchange)
   const backBy = {}
@@ -63,10 +63,10 @@ export function recordSale(d, { receipt, lines, ticket, payments, ptsUsed, point
     applyRefundPoints(d, o, pts)
     addRefunded(d, id, amount)
   }
-  // returns without a receipt are the riskiest refunds: they go in the void log (M11)
+  // returns without a receipt are the riskiest refunds: they go in the void log
   const noRec = lines.filter((l) => l.qty < 0 && !l.returnOf)
   if (noRec.length) logAudit(d, { type: 'return_no_receipt', storeId, employeeId: user.id, detail: `#${receipt.no}: ` + noRec.map((l) => `${Math.abs(l.qty)} × ${l.name}`).join(', ') + (ticket.returnReason ? ` — ${ticket.returnReason}` : '') + (ticket.returnApprovedBy && ticket.returnApprovedBy !== user.id ? ` (approved by ${d.employees.find((e) => e.id === ticket.returnApprovedBy)?.name || '?'})` : ''), amount: r2(noRec.reduce((a, l) => a + l.net, 0)) })
-  // round 5: takings by card / QR / e-wallet while no shift is open are listed for the owner
+  // takings by card / QR / e-wallet while no shift is open are listed for the owner
   if (!openShiftOf(d, storeId)) { const nc = r2(payments.filter((p) => p.type !== CREDIT && !isCashPay(d.settings, p.type)).reduce((a, p) => a + p.amount, 0)); if (nc > 0) logAudit(d, { type: 'no_shift_sale', storeId, employeeId: user.id, detail: `#${receipt.no}: non-cash takings with no shift open`, amount: nc }) }
   if (ticket.customerId) {
     const c = d.customers.find((x) => x.id === ticket.customerId)
@@ -105,7 +105,7 @@ export function recordRefund(d, { orig, rec, p, parts, pts, amount, user, number
   d.receipts.push(rec)
 }
 
-// ----- hutang (customer credit) -----
+// Hutang (customer credit)
 // a payment or top up. At the till (drawer: true) cash goes into the shop's open shift; Back Office records it only.
 export function receiveCreditPayment(d, { customer, amount, method, storeId, user, approvedBy, drawer = true }) {
   const bal = balanceOf(d, customer.id)
@@ -123,7 +123,7 @@ export function reverseCreditPayment(d, { tx, customer, storeId, user, approvedB
   logAudit(d, { type: 'topup_reverse', storeId, employeeId: user.id, detail: `${customer.name}: ${tx.method}${approvedBy && approvedBy.id !== user.id ? ' (approved by ' + approvedBy.name + ')' : ''}`, amount: -tx.amount })
 }
 
-// ----- gift vouchers -----
+// Gift vouchers
 // count vouchers of one value, paid by method; cash goes into the open shift, rounded like any cash sale. Returns the vouchers.
 export function sellVouchers(d, { count, value, method, storeId, user, approvedBy, expiry, buyer = '', phone = '', note = '' }) {
   const list = []
@@ -138,7 +138,7 @@ export function sellVouchers(d, { count, value, method, storeId, user, approvedB
   return list
 }
 
-// ----- bills paid from the drawer -----
+// Bills paid from the drawer
 // saves an expense; one paid from a shop's cash drawer is a pay out in its open shift, and editing it keeps the two the same.
 // Returns a note for the message on screen.
 export function saveExpense(d, { row, drawer, user }) {

@@ -6,7 +6,7 @@ import { ALL, storeName } from '../core/model'
 import { useStore } from '../core/store'
 import { Toolbar } from '../core/ui'
 
-// ---------------- Void & audit log ----------------
+// Void & audit log
 const AUDIT = { float_differs: 'Shift opened with a different float', shift_off: 'Shift closed with cash off', no_shift_sale: 'Sale with no shift open', void_item: 'Item removed', void_qty: 'Quantity reduced', clear_ticket: 'Ticket cleared', delete_ticket: 'Saved ticket deleted', price_override: 'Price changed in sale', no_sale: 'Drawer opened (no sale)', refund: 'Refund', return_no_receipt: 'Return without receipt', reprint: 'Receipt reprinted', credit_adjust: 'Credit adjusted', training_on: 'Training mode on', training_off: 'Training mode off', change_shop: 'Till moved to another shop', clear_sales: 'Sales data cleared', topup: 'Top up / payment received', topup_reverse: 'Top up reversed', bulk_price: 'Bulk price change', bulk_price_undo: 'Bulk price change undone', points_edit: 'Points changed by hand', limit_edit: 'Credit limit changed', below_zero: 'Sold below zero stock', big_discount: 'Big discount', payout: 'Cash paid out', voucher_sold: 'Gift vouchers sold', voucher_issued: 'Free vouchers created', voucher_void: 'Voucher cancelled', transfer_short: 'Transfer arrived short' }
 export function AuditLog({ db }) {
   const s = db.settings
@@ -16,7 +16,7 @@ export function AuditLog({ db }) {
   const since = addDays(new Date(), -days).getTime()
   const list = (db.auditLog || []).filter((e) => e.type !== 'voucher_sold' && e.at >= since && (storeId === ALL || !e.storeId || e.storeId === storeId) && (type === 'all' || e.type === type) && (emp === 'all' || e.employeeId === emp)).sort((a, b) => b.at - a.at)
   const byEmp = {}
-  // money lost or given back: price rises and removed return lines are not losses (L17)
+  // money lost or given back: price rises and removed return lines are not losses
   const lossOf = (e) => (['refund', 'return_no_receipt', 'big_discount'].includes(e.type) ? Math.abs(e.amount || 0) : ['void_item', 'void_qty', 'clear_ticket', 'delete_ticket', 'price_override'].includes(e.type) ? Math.max(0, e.amount || 0) : 0)
   for (const e of list) { byEmp[e.employeeId] ??= { n: 0, amt: 0 }; byEmp[e.employeeId].n++; byEmp[e.employeeId].amt += lossOf(e) }
   const name = (id) => db.employees.find((x) => x.id === id)?.name || '—'

@@ -10,12 +10,12 @@ export function money(n, settings) {
   const s = Math.abs(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return (v < 0 ? '-' : '') + cur + ' ' + s
 }
-// Contact checks (bug report M15): a phone needs 7–15 digits and only + - ( ) and spaces; email needs name@domain.tld
+// Contact checks: a phone needs 7–15 digits and only + - ( ) and spaces; email needs name@domain.tld
 export const phoneOk = (v) => !String(v || '').trim() || (/^[+\d\s()-]+$/.test(String(v).trim()) && (String(v).replace(/\D/g, '').length >= 7) && String(v).replace(/\D/g, '').length <= 15)
-// L6: say what is wrong with a phone number (letters vs too short / too long)
+// say what is wrong with a phone number (letters vs too short / too long)
 export const phoneMsg = (v) => { const t = String(v || '').trim(); const n = t.replace(/\D/g, '').length; return !/^[+\d\s()-]+$/.test(t) ? 'Use digits only, e.g. 012-345 6789' : n < 7 ? 'Too short — a phone number has at least 7 digits' : 'Too long — at most 15 digits' }
 export const emailOk = (v) => !String(v || '').trim() || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v).trim())
-// Limits for prices typed at the counter (bug report M7): above BIG_AMOUNT the cashier confirms
+// Limits for prices typed at the counter: above BIG_AMOUNT the cashier confirms
 export const MAX_PRICE = 99999.99
 export const BIG_AMOUNT = 5000
 export function roundCash(amount, step) {
@@ -23,14 +23,14 @@ export function roundCash(amount, step) {
   const a = Math.abs(r2(amount)), v = r2(Math.round(parseFloat((a / step).toPrecision(12))) * step)
   return amount < 0 && v ? -v : v
 }
-// ---------- Dates ----------
+// Dates
 export const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
 export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x }
 export const fmtDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 export const fmtTime = (d) => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 export const fmtDT = (d) => fmtDate(d) + ', ' + fmtTime(d)
 export const isoDay = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` }
-// ---------- CSV ----------
+// CSV
 export function downloadFile(name, text, type = 'text/csv') {
   // Inside the Sini Mart Android app: save straight to the device's Downloads folder
   if (appHas('saveFile')) { ask('saveFile', name, String(text), type).catch(() => {}); return }
@@ -52,7 +52,7 @@ export function openExternal(url) {
 export function toCsv(rows) {
   return rows.map((r) => r.map((c) => {
     let s = String(c ?? '')
-    // a typed name like =HYPERLINK(...) must not run as a formula in Excel (L15); numbers stay numbers
+    // a typed name like =HYPERLINK(...) must not run as a formula in Excel; numbers stay numbers
     if (typeof c === 'string' && /^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(\.\d+)?$/.test(s)) s = "'" + s
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
   }).join(',')).join('\n')
@@ -83,5 +83,5 @@ export function parseCsv(text) {
   if (cur || row.length) { row.push(cur); rows.push(row) }
   return rows.filter((r) => r.some((c) => c.trim() !== ''))
 }
-// '2027-12-01' (stored dates) shown like every other date: '01 Dec 2027' (L14)
+// '2027-12-01' (stored dates) shown like every other date: '01 Dec 2027'
 export const fmtIso = (iso) => (iso ? fmtDate(new Date(String(iso).slice(0, 10) + 'T12:00:00')) : '')

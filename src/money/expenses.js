@@ -11,7 +11,7 @@ export function expensesIn(db, a, b, storeId) {
 export function expensesCsv(db, list) {
   return toCsv([['Date', 'Shop', 'Category', 'Paid to', 'Bill no.', 'Paid by', 'Tax', 'Amount', 'Note'], ...list.map((x) => [fmtDate(x.date), x.storeId ? storeName(db, x.storeId) : 'All shops', x.category, x.vendor, x.invoiceNo, x.method, x.tax || 0, x.amount, x.note])])
 }
-// ---------------- Profit & loss ----------------
+// Profit & loss
 // columns: each shop + shared + total. Shared expenses (no shop) are split by sales.
 export function profitLoss(db, rows, expenses, shops) {
   const col = (id) => ({ id, net: 0, cost: 0, receipts: 0, exp: {}, expTotal: 0 })

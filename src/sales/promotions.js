@@ -1,7 +1,6 @@
 // Promotions: when they run, which items they cover, and what they take off a ticket.
 import { isoDay, r2 } from '../core/format'
 
-// ----- promotions -----
 // { id, name, type: 'multibuy'|'price'|'percent', itemIds, categoryIds, qty, price, percent,
 //   start, end (YYYY-MM-DD), days [0-6], storeIds, memberOnly, active }
 export function promoState(p, now = new Date()) {

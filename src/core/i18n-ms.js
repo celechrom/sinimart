@@ -1,7 +1,7 @@
 // English → Bahasa Melayu for the POS app, customer display and receipts.
 // Exact text on screen (trimmed). ALL-CAPS buttons also match their normal-case key.
 export const MS = {
-  // ----- round 3 leftovers -----
+  // Round 3 leftovers
   'Already refunded': 'Sudah dipulangkan', 'can still be given back.': 'masih boleh dipulangkan.', OUT: 'HABIS', 
   'Balance after': 'Baki selepas', 'paid in': 'dibayar masuk', 'taken back': 'ditarik balik', 'on account': 'atas akaun', 'off the bill': 'tolak bil', settled: 'selesai',
   'Type the amount': 'Taip jumlah', 'Cash goes in 5 sen steps': 'Tunai mengikut 5 sen', 'Whole sen only': 'Sen penuh sahaja', 'Not enough stock': 'Stok tidak mencukupi', 'Add the customer to the ticket first': 'Tambah pelanggan ke tiket dahulu',
@@ -9,21 +9,21 @@ export const MS = {
   ". It then opens full screen, keeps working offline and keeps this device's data safe.": '. Selepas itu ia dibuka skrin penuh, berfungsi tanpa internet dan data peranti ini kekal selamat.',
   'iPhone / iPad: receipts print through AirPrint (the print dialog) — choose': 'iPhone / iPad: resit dicetak melalui AirPrint (tetingkap cetak) — pilih',
   ". USB / Bluetooth receipt printers and cash drawers can't be used from Safari; use an Android till for those.": '. Pencetak resit USB / Bluetooth dan laci tunai tidak boleh digunakan dari Safari; gunakan kaunter Android.',
-  // ----- menu -----
+  // Menu
   Sales: 'Jualan', 'Ticket history': 'Sejarah tiket', 'Price check': 'Semak harga', Shift: 'Syif', 'Receive stock': 'Terima stok',
   'Price tags': 'Tanda harga', 'Void log': 'Log batal', 'Printer & display': 'Pencetak & paparan', 'Sell gift voucher': 'Jual baucar hadiah',
   'Training mode': 'Mod latihan', 'Turn training mode off': 'Matikan mod latihan', 'Change shop': 'Tukar kedai', 
   'Connect to cloud': 'Sambung ke awan', 'Lock / switch user': 'Kunci / tukar pengguna', Menu: 'Menu',
   'Loading Sini Mart…': 'Memuatkan Sini Mart…',
 
-  // ----- login, time clock, shop picker -----
+  // Login, time clock, shop picker
   'Enter your PIN': 'Masukkan PIN anda', 'Incorrect PIN': 'PIN salah', "This role can't use the POS": 'Peranan ini tidak boleh guna POS',
   'Clock in / out': 'Masuk / keluar kerja', 'Clock in': 'Masuk kerja', 'Clock out': 'Keluar kerja', 'Training mode is on': 'Mod latihan dihidupkan',
   'Connect this device to Sini Mart cloud first': 'Sambungkan peranti ini ke awan Sini Mart dahulu', 'Connect this device to the cloud': 'Sambungkan peranti ini ke awan',
   'Sales, stock and shifts on this device will be recorded for this shop.': 'Jualan, stok dan syif di peranti ini akan direkodkan untuk kedai ini.',
   'You are not assigned to any shop. Ask the owner.': 'Anda tidak ditetapkan ke mana-mana kedai. Tanya pemilik.',
 
-  // ----- selling screen -----
+  // Selling screen
   'All items': 'Semua barang', Discount: 'Diskaun', Charge: 'Bayar', CHARGE: 'BAYAR',
   'OPEN TICKETS': 'TIKET TERBUKA', SAVE: 'SIMPAN', Save: 'Simpan', 
   'Ticket discounts': 'Diskaun tiket', 'Close ticket view': 'Tutup tiket',
@@ -48,7 +48,7 @@ export const MS = {
   'TRAINING MODE — sales are not saved, stock doesn\'t change': 'MOD LATIHAN — jualan tidak disimpan, stok tidak berubah', 'TRAINING MODE': 'MOD LATIHAN',
   'Training mode on — nothing is saved': 'Mod latihan dihidupkan — tiada apa disimpan', 
 
-  // ----- customer -----
+  // Customer
   'Add customer to ticket': 'Tambah pelanggan ke tiket', 'Search name or phone': 'Cari nama atau telefon', 'NEW CUSTOMER': 'PELANGGAN BAHARU', 'New customer': 'Pelanggan baharu',
   Phone: 'Telefon', Email: 'E-mel', Points: 'Mata', Visits: 'Lawatan', 'Total spent': 'Jumlah belanja', 'Remove from ticket': 'Buang dari tiket', 
   Max: 'Maks', 'No customers match': 'Tiada pelanggan sepadan', 'Customer added': 'Pelanggan ditambah', owes: 'berhutang', prepaid: 'prabayar',
@@ -56,7 +56,7 @@ export const MS = {
   'No credit limit — can only spend prepaid money': 'Tiada had kredit — hanya boleh guna wang prabayar', 
   'Credit repayment:': 'Bayaran hutang:', 'Prepaid top up:': 'Tambah nilai prabayar:',
 
-  // ----- payment -----
+  // Payment
   Payment: 'Bayaran', 'CASH RECEIVED': 'TUNAI DITERIMA', 'AMOUNT FOR THIS PAYMENT': 'JUMLAH UNTUK BAYARAN INI', SPLIT: 'ASING', 
   'Total amount due': 'Jumlah perlu dibayar', CASH: 'TUNAI', CARD: 'KAD', 'E-WALLET': 'E-DOMPET', 
   'CREDIT (HUTANG)': 'HUTANG', 
@@ -69,7 +69,7 @@ export const MS = {
   'The amount is already filled in.': 'Jumlah sudah diisi.',
   'The customer types the amount:': 'Pelanggan menaip jumlah:', 'Check the payment notification before you press "Customer has paid".': 'Semak notifikasi bayaran sebelum tekan "Pelanggan sudah bayar".',
 
-  // ----- receipts & exchanges -----
+  // Receipts & exchanges
   'Receipt # or item': 'No. resit atau barang', Today: 'Hari ini', Yesterday: 'Semalam', '7 days': '7 hari', '30 days': '30 hari', 'This month': 'Bulan ini',
   Custom: 'Pilih tarikh', 'All day': 'Sepanjang hari', 'Time of day…': 'Waktu…', to: 'hingga', Receipt: 'Resit', Shop: 'Kedai', Type: 'Jenis',
   Sale: 'Jualan', Refunded: 'Sudah dibayar balik', PRINT: 'CETAK', Print: 'Cetak',
@@ -80,7 +80,7 @@ export const MS = {
   "Your role can't give refunds.": 'Peranan anda tidak boleh membuat bayaran balik.', "Customer's phone number": 'No. telefon pelanggan',
   refundable: 'boleh dibayar balik',
 
-  // ----- shift -----
+  // Shift
   Difference: 'Perbezaan', 'Difference:': 'Perbezaan:',
   Opened: 'Dibuka', Closed: 'Ditutup', Expected: 'Dijangka', Actual: 'Sebenar', 'No closed shifts yet': 'Belum ada syif ditutup',
   'Count the cash in the drawer, note by note': 'Kira tunai dalam laci, ikut setiap not', 'Expected cash': 'Tunai dijangka', 'Actual cash counted': 'Tunai sebenar dikira',
@@ -94,14 +94,14 @@ export const MS = {
   'Nothing on this ticket yet.': 'Belum ada apa-apa dalam tiket ini.', 'No credit or prepaid history yet': 'Belum ada sejarah hutang atau prabayar',
   'Counted:': 'Dikira:', by: 'oleh', 'closed': 'ditutup',
 
-  // ----- price check -----
+  // Price check
   'Scan a barcode or type a name': 'Imbas kod bar atau taip nama', Prices: 'Harga', Stock: 'Stok', Cost: 'Kos', 'Stock not tracked': 'Stok tidak dijejak', 'No item with code': 'Tiada barang dengan kod',
   'Scan any barcode (also carton barcodes and scale labels) to see the price, promotions and stock in every shop.': 'Imbas apa-apa kod bar (termasuk kod bar karton dan label penimbang) untuk melihat harga, promosi dan stok di setiap kedai.',
 
-  // ----- gift vouchers -----
+  // Gift vouchers
   'Send the code by WhatsApp to…': 'Hantar kod melalui WhatsApp kepada…',
 
-  // ----- printer & display -----
+  // Printer & display
   'Receipt printer & cash drawer': 'Pencetak resit & laci tunai', '(this device)': '(peranti ini)', 'Print with': 'Cetak menggunakan',
   'Built-in printer': 'Pencetak terbina dalam', Automatic: 'Automatik', 'USB printer': 'Pencetak USB', 'Print dialog': 'Tetingkap cetak', 'Paper width': 'Lebar kertas',
   'Copies per receipt': 'Salinan setiap resit', 'Print receipt automatically after each sale': 'Cetak resit secara automatik selepas setiap jualan',
@@ -111,24 +111,24 @@ export const MS = {
   'No second screen on this device.': 'Tiada skrin kedua pada peranti ini.', 'App settings (printer, POS / Back Office)': 'Tetapan aplikasi (pencetak, POS / Back Office)',
   'Test page sent': 'Halaman ujian dihantar',
 
-  // ----- receive stock (staff) -----
+  // Receive stock (staff)
   'Invoice total': 'Jumlah invois', 'Review scanned invoice': 'Semak invois yang diimbas',
   Item: 'Barang', 
   'Nothing waiting for approval': 'Tiada yang menunggu kelulusan', 'Sent to manager for approval': 'Dihantar kepada pengurus untuk kelulusan', 'Saved — waiting for approval': 'Disimpan — menunggu kelulusan',
   'Create new item from this line': 'Cipta barang baharu daripada baris ini', 'Add line': 'Tambah baris', 'Receive into shop': 'Terima ke kedai',
 
-  // ----- price tags, void log -----
+  // Price tags, void log
   'Shelf price tag': 'Tanda harga rak', 'Barcode sticker': 'Pelekat kod bar', 'Add item — search or scan barcode': 'Tambah barang — cari atau imbas kod bar',
   'Received this week': 'Diterima minggu ini', 'Items on promotion': 'Barang promosi', 
 
-  // ----- customer display -----
+  // Customer display
   'Selamat datang!': 'Selamat datang!', 'You save': 'Anda jimat',
 
-  // ----- receipts (printed / WhatsApp) -----
+  // Receipts (printed / WhatsApp)
   Subtotal: 'Jumlah kecil', Rounding: 'Pembundaran', 'Prepaid balance': 'Baki prabayar',
   'Credit balance owed': 'Baki hutang', 
 
-  // ----- shelves (sales front page) -----
+  // Shelves (sales front page)
   Shelves: 'Rak', 'New shelf': 'Rak baharu', 'Edit shelf': 'Ubah rak', 'EDIT SHELF': 'UBAH RAK', 'ADD A SHELF': 'TAMBAH RAK',
   'Put your most sold items on this shelf for fast access.': 'Letak barang paling laris di rak ini supaya senang dicapai.',
   'Add a shelf with your most sold items for fast access.': 'Tambah rak dengan barang paling laris supaya senang dicapai.',
@@ -142,7 +142,7 @@ export const MS = {
   'Add the items first, then the discount': 'Masukkan barang dahulu, kemudian diskaun',
   'Something went wrong on this screen': 'Ada masalah pada skrin ini', RELOAD: 'MUAT SEMULA', 'Details for support': 'Butiran untuk sokongan',
   'The ticket you were working on, your sales and your settings are saved on this device. Reload to carry on.': 'Tiket yang sedang dibuat, jualan dan tetapan anda tersimpan di peranti ini. Muat semula untuk teruskan.',
-  // ----- retest round 2 (1 Dec 2026): screens that were still in English -----
+  // Retest round 2 (1 Dec 2026): screens that were still in English
   'Ticket (': 'Tiket (', 'Received this week (': 'Diterima minggu ini (', 'Items on the sales screen': 'Barang di skrin jualan',
   'Tiles (pictures)': 'Petak (gambar)', 'List (names & prices)': 'Senarai (nama & harga)', 'Language on this POS': 'Bahasa di POS ini', 'Language / Bahasa': 'Bahasa / Language',
   'List suits small screens (Sunmi V3 Plus) and long item names. Favourite pages always show tiles.': 'Senarai sesuai untuk skrin kecil (Sunmi V3 Plus) dan nama barang yang panjang. Rak sentiasa tunjuk petak.',
@@ -240,7 +240,7 @@ export const MS = {
   'Ask a manager or the owner to open the shift.': 'Minta pengurus atau pemilik membuka syif.', 'Open a shift': 'Buka syif', "No shift open — owner sales today are not in a shift's cash count.": 'Tiada syif dibuka — jualan pemilik hari ini tidak dikira dalam tunai syif.',
   'Open a shift before taking payments': 'Buka syif sebelum menerima bayaran',
 
-  // ----- code check (Dec 2026): text that had changed or was missing -----
+  // Code check (Dec 2026): text that had changed or was missing
   'data saved on this device': 'data disimpan pada peranti ini', 'synced with the cloud': 'diselaraskan dengan awan',
   'Take a clear, flat photo of each page (up to 6).': 'Ambil gambar yang jelas dan rata bagi setiap muka surat (sehingga 6).',
   'AI reads it and matches the items, then they are reviewed': 'AI membacanya dan memadankan barang, kemudian ia disemak', 'by a manager': 'oleh pengurus', 'and accepted': 'dan diterima',

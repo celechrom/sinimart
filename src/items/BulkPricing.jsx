@@ -9,7 +9,7 @@ import { askConfirm, toast } from '../core/ui'
 import { matchesText, priceOf } from './catalog'
 import { roundPrice, recordPrice } from './priceHistory'
 
-// ---------------- Bulk pricing + cost-increase alerts ----------------
+// Bulk pricing + cost-increase alerts
 export function BulkPricing({ db, setDb, user }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -21,7 +21,7 @@ export function BulkPricing({ db, setDb, user }) {
   const alerts = (db.priceAlerts || []).filter((a) => db.items.some((i) => i.id === a.id))
   const items = db.items.filter((i) => !i.hasVariants && i.price != null && (cat === 'all' || i.categoryId === cat || db.items.find((p) => p.id === i.parentId)?.categoryId === cat) && (sup === 'all' || i.supplierId === sup) && matchesText(i, q))
   const cur = (i) => (target === 'base' ? i.price : priceOf(i, target))
-  // H6: the number is checked first; a price never becomes 0, negative, NaN or endless
+  // the number is checked first; a price never becomes 0, negative, NaN or endless
   const v = Number(val)
   const valErr = val === '' || !isFinite(v) ? 'Type a number' : method === 'percent' ? (v < -90 || v > 500 ? 'Between -90 and +500 %' : '') : method === 'amount' ? (Math.abs(v) > 1000 ? `At most ${s.currency} 1,000 up or down` : '') : method === 'margin' ? (v < 0 || v >= 90 ? 'Margin from 0 to 89 %' : '') : (v <= 0 ? 'More than 0' : v > MAX_PRICE ? 'Too big' : '')
   const newPrice = (i) => {

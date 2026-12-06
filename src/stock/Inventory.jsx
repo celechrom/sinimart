@@ -11,7 +11,7 @@ import { bigLimit, bigMoneyOk } from '../staff/ManagerPin'
 import { addBatch } from './expiry'
 import { lowLevel } from './stockRules'
 
-// ---------------- Inventory (per shop) ----------------
+// Inventory (per shop)
 const REASONS = ['Receive items', 'Inventory count', 'Loss', 'Damage', 'Expired', 'Return to supplier']
 export function Inventory({ db, setDb, user }) {
   const s = db.settings
@@ -24,14 +24,14 @@ export function Inventory({ db, setDb, user }) {
   const tracked = db.items.filter((i) => i.trackStock && !i.hasVariants).map((i) => ({ ...i, stock: stockOf(i, storeId), price: storeId === ALL ? i.price : priceOf(i, storeId) }))
   const [shownTracked, moreTracked] = useMore(tracked, [storeId, db.items.length].join('|'))
   const low = tracked.filter((i) => i.stock <= (one ? lowLevel(i, storeId) : i.lowStock)).sort((a, b) => a.stock - b.stock)
-  // M5: every shop is valued on its own — stock below zero in one shop never hides real stock in another
+  // every shop is valued on its own — stock below zero in one shop never hides real stock in another
   const shopsIn = one ? db.stores.filter((x) => x.id === storeId) : db.stores
   const onHand = (i) => r2(shopsIn.reduce((a, x) => a + Math.max(0, stockOf(i, x.id)), 0))
   const val = r2(tracked.reduce((a, i) => a + onHand(i) * (i.cost || 0), 0))
   const retail = r2(tracked.reduce((a, i) => a + shopsIn.reduce((b, x) => b + Math.max(0, stockOf(i, x.id)) * ((priceOf(i, x.id) ?? i.price) || 0), 0), 0))
   const below = tracked.flatMap((i) => shopsIn.map((x) => ({ i, x, q: stockOf(i, x.id) })).filter((r) => r.q < 0)).sort((a, b) => a.q - b.q)
   const moves = db.stockMoves.filter((x) => storeId === ALL || x.storeId === storeId)
-  // M2 (round 4): faulty / expired returns wait here — back to the shelf only if they are fine, or written off
+  // faulty / expired returns wait here — back to the shelf only if they are fine, or written off
   const damaged = (db.damaged || []).filter((x) => !x.done && (storeId === ALL || x.storeId === storeId))
   const settleDamaged = (x, back) => setDb((d) => {
     const e = (d.damaged || []).find((y) => y.id === x.id); if (!e || e.done) return d
@@ -81,7 +81,7 @@ export function Inventory({ db, setDb, user }) {
         <tbody>{[...moves].reverse().slice(0, 400).map((x) => <tr key={x.id}><td>{fmtDT(x.date)}</td>{!one && <td className="hide-sm">{storeName(db, x.storeId)}</td>}<td>{db.items.find((i) => i.id === x.itemId)?.name || '—'}</td><td>{x.reason}</td><td className="num" style={{ color: x.qty < 0 ? 'var(--danger)' : 'var(--ok)' }}>{x.qty > 0 ? '+' : ''}{x.qty}</td><td className="hide-sm muted">{x.note}</td></tr>)}
           {!moves.length && <tr><td colSpan={6} className="muted">No stock movements yet</td></tr>}</tbody></table></div>}
       {adj && <AdjustModal db={db} storeId={storeId} adj={adj} showCost={showCost} onClose={() => setAdj(null)} onSave={async (a) => {
-        // M12: work out every change and its value first; big swings get a second look (and a manager above the limit)
+        // work out every change and its value first; big swings get a second look (and a manager above the limit)
         const plan = a.lines.map((l) => { const it = db.items.find((i) => i.id === l.itemId); const q = Number(l.qty); if (!it || isNaN(q) || l.qty === '') return null
           const cur = stockOf(it, storeId); const delta = a.reason === 'Inventory count' ? r2(q - cur) : a.reason === 'Receive items' ? q : -Math.abs(q)
           return delta ? { it, cur, delta, value: r2(Math.abs(delta) * (Number(it.cost) || 0)) } : null }).filter(Boolean)

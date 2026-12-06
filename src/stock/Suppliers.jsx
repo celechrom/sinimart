@@ -5,7 +5,6 @@ import { money, r2, fmtDate, uid } from '../core/format'
 import { Toolbar, Modal, askConfirm, toast, Field } from '../core/ui'
 import { normText } from './ocr/parse'
 
-// ---------------- Suppliers ----------------
 export function Suppliers({ db, setDb, go }) {
   const s = db.settings
   const m = (n) => money(n, s)

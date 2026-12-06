@@ -22,5 +22,5 @@ export function cashOk(v, step = 0.05) {
   return step ? sen % Math.round(step * 100) === 0 : true
 }
 
-// names the app already uses for its own buttons — not allowed as a payment type in Settings (M2)
+// names the app already uses for its own buttons — not allowed as a payment type in Settings
 export const RESERVED_PAY = /^(gift\s*)?vouchers?$|^(credit|prepaid)(\s*\(?hutang\)?)?$|hutang/i

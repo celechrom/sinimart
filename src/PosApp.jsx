@@ -64,7 +64,7 @@ export default function PosApp() {
     toast(on ? 'Training mode on — nothing is saved' : 'Training mode off')
   }
 
-  // H1 (round 4): this build is the newest the data has seen → record it; an older build is stopped below
+  // this build is the newest the data has seen → record it; an older build is stopped below
   useEffect(() => { if (db && BUILD_TIME > minBuildOf(db)) setDb((d) => { noteBuild(d); return d }) }, [!!db]) // eslint-disable-line react-hooks/exhaustive-deps
   useDeviceHeartbeat(db, setDb, cloud, 'pos', storeId)
   useCameraScanning(db)
@@ -82,7 +82,7 @@ export default function PosApp() {
 
   const completeSale = useCallback(({ ticket, calc, payments, rounding, change, pointsEarned }) => {
     const lines = calc.lines.map((l) => ({ ...l, cost: lineCost(db, l) }))
-    // H2: only the points this bill actually used are taken from the customer
+    // only the points this bill actually used are taken from the customer
     const pv = Number(db.settings.pointValue) || 0.01
     const ptsUsed = Math.min(ticket.pointsRedeemedPts || 0, Math.ceil((calc.pointsUsed || 0) / pv - 1e-9))
     const level = levelsOf(db).find((x) => x.id === ticket.priceLevelId)
@@ -117,7 +117,7 @@ export default function PosApp() {
       ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}),
     }))
     if (!lines.length) return
-    // never give back more than is left of what the customer paid on that receipt (H2)
+    // never give back more than is left of what the customer paid on that receipt
     const over = r2(lines.reduce((a, l) => a + l.price * -l.qty, 0) - refundableLeft(db, rec))
     if (over > 0) { const last = lines[lines.length - 1]; last.price = Math.max(0, r2((last.price * -last.qty - over) / -last.qty)) }
     let t = loadDraft(storeId) || emptyTicket()

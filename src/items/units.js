@@ -1,7 +1,7 @@
 // Units of measure: pieces, cartons and packs; stock is always counted in the base unit.
 import { r2 } from '../core/format'
 
-// ----- units of measure (pieces, cartons, packs) -----
+// Units of measure (pieces, cartons, packs)
 // Stock is always counted in the base unit (PCS). Extra units: { id, name, qty, price, cost, barcode }
 export const baseUnit = (item) => item?.unitName || 'PCS'
 export function unitsOf(item) {

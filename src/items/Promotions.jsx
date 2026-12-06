@@ -9,7 +9,7 @@ import { promoState } from '../sales/promotions'
 
 const STATE = { active: ['Active', 'badge green'], scheduled: ['Scheduled', 'badge'], ended: ['Ended', 'badge gray'], off: ['Off', 'badge gray'], 'not today': ['Not today', 'badge amber'] }
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-// ---------------- Promotions ----------------
+
 export function Promotions({ db, setDb }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -35,7 +35,7 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
   const [q, setQ] = useState('')
   const items = db.items.filter((i) => !i.parentId)
   const matches = searchItems(items.filter((i) => !p.itemIds.includes(i.id)), q, 6)
-  // M8: say what is missing, and stop deals that give stock away
+  // say what is missing, and stop deals that give stock away
   const qn = Number(p.qty), pr = Number(p.price), pc = Number(p.percent)
   const why = !p.name.trim() ? 'Type the name' : !(p.itemIds.length || p.categoryIds.length) ? 'Add items or tick a category' : p.type === 'multibuy' && !(Number.isInteger(qn) && qn >= 2 && qn <= 100) ? 'Buy 2 to 100 items' : p.type !== 'percent' && !(pr > 0) ? 'Type the price' : p.type !== 'percent' && pr > 99999 ? 'Price too high' : p.type === 'percent' && !(pc >= 1 && pc <= 90) ? 'Percent off from 1 to 90' : p.end && p.start && p.end < p.start ? 'The end date is before the start' : ''
   const valid = !why
@@ -43,7 +43,7 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
   const inDeal = db.items.filter((i) => !i.hasVariants && i.price != null && (p.itemIds.includes(i.id) || p.itemIds.includes(i.parentId) || p.categoryIds.includes(i.categoryId) || p.categoryIds.includes(db.items.find((x) => x.id === i.parentId)?.categoryId)))
   const each = (i) => p.type === 'multibuy' ? pr / (qn || 1) : p.type === 'price' ? pr : i.price * (1 - pc / 100)
   const belowCost = valid ? inDeal.filter((i) => i.cost > 0 && each(i) < i.cost) : []
-  // Low (round 4): a "deal" that costs more than the normal price
+  // Low: a "deal" that costs more than the normal price
   const dearer = valid && p.type !== 'percent' ? inDeal.filter((i) => i.price > 0 && each(i) > i.price + 0.004) : []
   const save = async () => {
     if (!valid) return

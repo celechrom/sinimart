@@ -5,11 +5,11 @@ import { uid } from '../core/format'
 import { Modal, Field, SwitchRow, toast, askConfirm } from '../core/ui'
 import { POS_PERMS, BO_PERMS, stockOf } from '../core/model'
 
-// ---------------- Roles & access ----------------
+// Roles & access
 export function Roles({ db, setDb }) {
   const [edit, setEdit] = useState(null)
   const count = (id) => db.employees.filter((e) => e.roleId === id).length
-  // M11: role names are unique, and 'Owner' belongs to the owner role only
+  // role names are unique, and 'Owner' belongs to the owner role only
   const roleWhy = !edit ? '' : !edit.name.trim() ? 'Type the role name' : /^owners?$/i.test(edit.name.trim()) ? '"Owner" is kept for the owner role' : db.roles.some((r) => r.id !== edit.id && r.name.trim().toLowerCase() === edit.name.trim().toLowerCase()) ? `There is already a role called ${edit.name.trim()}` : ''
   const access = (r) => [r.pos && 'POS', r.backOffice && 'Back Office'].filter(Boolean).join(' + ') || 'No access'
   return (
@@ -45,7 +45,7 @@ export function Roles({ db, setDb }) {
   )
 }
 
-// ---------------- Shops ----------------
+// Shops
 export function Shops({ db, setDb }) {
   const [edit, setEdit] = useState(null)
   return (

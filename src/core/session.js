@@ -1,4 +1,4 @@
-// Keep the logged-in staff member for this browser tab while it is in use (bug report M14):
+// Keep the logged-in staff member for this browser tab while it is in use:
 // going to the Back Office and pressing Back no longer asks for the PIN again.
 // Only this tab (sessionStorage), and only within the auto-lock time (10 minutes if auto-lock is off).
 // Round 4: the saved entry is signed with a key kept on this device, so editing the id in the

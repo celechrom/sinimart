@@ -1,7 +1,7 @@
 // How fast an item sells, and how many days its stock lasts.
 import { r2 } from '../core/format'
 
-// ----- sales speed (from the stock history, so bundles count too) -----
+// Sales speed (from the stock history, so bundles count too)
 export function soldQty(db, itemId, storeId, days) {
   const since = Date.now() - days * 86400000
   let q = 0

@@ -49,11 +49,11 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
-  // Low (round 4): the customer (and their points) stay with the person who added them — after
+  // Low: the customer (and their points) stay with the person who added them — after
   // Lock / switch user the next person starts without someone else's customer on the ticket
   const [ticket, setTicket] = useState(() => {
     const t = { ...(loadDraft(storeId) || emptyTicket()) }
-    // round 5: a half-finished no-receipt return belongs to whoever started it — it is not handed to the next user
+    // a half-finished no-receipt return belongs to whoever started it — it is not handed to the next user
     if (t.lines.some((l) => l.qty < 0 && !l.returnOf && l.addedBy && l.addedBy !== user.id)) { delete t.returnReason; delete t.returnApprovedBy; t.lines = t.lines.filter((l) => !(l.qty < 0 && !l.returnOf && l.addedBy && l.addedBy !== user.id)) }
     if (t.customerId && t.custBy && t.custBy !== user.id) return { ...t, customerId: null, pointsRedeemedPts: 0, custBy: null }
     return t
@@ -116,7 +116,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const promoCache = useMemo(() => new Map(), [db.promotions, storeId]) // eslint-disable-line
   const promoOf = (it) => { if (!db.promotions?.length || it.price == null) return null; if (!promoCache.has(it.id)) promoCache.set(it.id, promoPriceFor(db, it, storeId, it.price)); return promoCache.get(it.id) }
 
-  // ----- ticket ops -----
+  // Ticket ops
   const inTicket = (id) => ticket.lines.filter((l) => l.itemId === id).reduce((a, l) => a + l.qty * (l.unitQty || 1), 0)
   const catOf = (item) => db.categories.find((c) => c.id === (item.parentId ? db.items.find((x) => x.id === item.parentId)?.categoryId : item.categoryId))
   const needsAge = (item) => !!(item.ageCheck || catOf(item)?.ageCheck || (item.parentId && db.items.find((x) => x.id === item.parentId)?.ageCheck))
@@ -137,7 +137,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     const uq = unit?.qty || 1
     const sign = ret ? -1 : 1
     const need = qty * uq * sign
-    // M5: selling below zero — warn, ask a manager, or not allowed (Settings)
+    // selling below zero — warn, ask a manager, or not allowed (Settings)
     const neg = s.negStockMode || (s.blockNegativeStock ? 'block' : 'warn')
     const short = !ret && item.trackStock && item.stock - inTicket(item.id) - need < 0
     if (short && neg === 'block') { toast(`${item.name} is out of stock at this shop`); return }
@@ -188,7 +188,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const removeLine = (key) => { const l = ticket.lines.find((x) => x.key === key); if (l) audit('void_item', `${l.name} x${l.qty}`, l.price * l.qty); setTicket((t) => withLog({ ...t, lines: t.lines.filter((x) => x.key !== key) }, user, { type: 'remove', key, name: l?.name, qty: l?.qty })) }
   const toggleTicketDiscount = (id) => setTicket((t) => withLog({ ...t, discountIds: t.discountIds.includes(id) ? t.discountIds.filter((x) => x !== id) : [...t.discountIds, id] }, user, { type: 'discount', name: db.discounts.find((d) => d.id === id)?.name, on: !t.discountIds.includes(id) }))
 
-  // ----- barcode scanner (keyboard wedge) -----
+  // Barcode scanner (keyboard wedge)
   const buf = useRef({ s: '', t: 0 })
   useEffect(() => {
     const onKey = (e) => {
@@ -237,9 +237,9 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     }
   }
 
-  // ----- open tickets -----
+  // Open tickets
   const saveTicket = (name, comment = ticket.comment || '') => {
-    // two parked tickets never share a name (N12): "COUNTER 1" taken → "COUNTER 1 (2)"
+    // two parked tickets never share a name: "COUNTER 1" taken → "COUNTER 1 (2)"
     const nm = uniqueName(clip(name || 'Ticket ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), TICKET_NAME_MAX), db.openTickets.filter((t) => t.id !== ticket.openId && (t.storeId || storeId) === storeId).map((t) => t.name))
     const started = ticket.log?.find((e) => e.type === 'create')
     const rec = { storeId, id: ticket.openId || uid('ot_'), name: nm, comment, lines: ticket.lines, discountIds: ticket.discountIds, customerId: ticket.customerId, pointsRedeemedPts: 0, createdAt: started?.at || Date.now(), employeeId: started?.by || user.id, priceLevelId: ticket.priceLevelId || null, ageOk: !!ticket.ageOk, log: withLog(ticket, user, { type: 'save', name: nm }).log, updatedAt: Date.now(), updatedBy: user.id }
@@ -256,7 +256,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     if (!ticket.lines.length) return
     if (mustOpenShift(db, user, currentShift, training)) { toast('Open a shift before taking payments'); goShift(); return }
     let t = ticket
-    // returns without a receipt: a reason always, and a manager's PIN above the limit (N14)
+    // returns without a receipt: a reason always, and a manager's PIN above the limit
     const noRec = ticket.lines.filter((l) => l.qty < 0 && !l.returnOf)
     if (noRec.length && !ticket.returnReason) {
       const value = r2(noRec.reduce((a, l) => a + Math.abs(l.price * l.qty), 0))
@@ -265,14 +265,14 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       const limit = Number(s.returnPinAbove ?? 50)
       let by = user
       if (value > limit && !isManagerUser(db, user)) { by = await askManagerPin({ db, title: 'Manager approval', why: `Returns without a receipt above ${m(limit)} need a manager.` }); if (!by) return }
-      // M2 (round 4): above the money limit (with earlier returns this shift) only the owner approves
+      // above the money limit (with earlier returns this shift) only the owner approves
       const big = await bigMoneyOk(db, user, value, `A return without a receipt of ${m(value)}`, { storeId, owner: true, out: true }); if (!big) return
       if (big.id !== user.id) by = big
       // faulty or expired items are kept apart (Stock & valuation → Damaged), never back on the shelf
       const damaged = /faulty|damaged|expired|rosak|luput/i.test(reason)
       t = { ...t, returnReason: reason, returnApprovedBy: by.id, lines: t.lines.map((l) => (l.qty < 0 && !l.returnOf ? { ...l, damaged } : l)) }
     }
-    // H2 (round 4): big manual discounts (more than the set % of the bill, more than the money limit, or 100 %)
+    // big manual discounts (more than the set % of the bill, more than the money limit, or 100 %)
     // need a manager; they are written in the Void log and the owner is told
     const plain = calcTicket({ ...calcIn, discountIds: [], lines: t.lines.map((l) => ({ ...l, discountIds: [] })) }, db, { storeId })
     const manual = r2(plain.total - calc.total)
@@ -301,7 +301,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       onNewSale={() => { setPaying(false); setTicket(emptyTicket()); setMobileTicket(false) }} />
   }
 
-  // ----- shelves (the front page) -----
+  // Shelves (the front page)
   // Each shelf is a grid of cols × rows squares that always fills the screen.
   // Squares hold an item, a category (opens search on it) or a discount.
   const shelves = pagesFor(db, storeId)
@@ -315,7 +315,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     setDb((d) => { d.salePages = d.salePages || []; d.salePages.push({ id, name: name.trim().toUpperCase(), storeId: null, order: (Math.max(0, ...d.salePages.map((x) => x.order || 0)) + 1), ...size, tiles: {} }); return d })
     setShelfId(id); setEditing(true); setSelSlot(null)
   }
-  // D6: fill every empty square at once instead of two taps per item
+  // fill every empty square at once instead of two taps per item
   const fillShelf = (how) => {
     if (!how || !shelf) return
     let picks = []
@@ -361,7 +361,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const discountTap = (d) => { const on = ticket.discountIds.includes(d.id); if (!on && !ticket.lines.some((l) => l.qty > 0)) { toast('Add the items first, then the discount'); return } toggleTicketDiscount(d.id) }
   const browseCats = [{ id: 'all', name: 'All items' }, ...db.categories, { id: 'discounts', name: 'Discounts' }]
   const lowCount = (it) => it.trackStock && it.stock <= lowLevel(it, storeId)
-  // tiles are told apart by colour: the item's, its category's, or one picked from its name (D7)
+  // tiles are told apart by colour: the item's, its category's, or one picked from its name
   const tileColor = (it) => it.color || catMap[it.categoryId]?.color || TILE_COLORS[[...String(it.name)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7) % TILE_COLORS.length]
   const priceText = (it) => (it.hasVariants ? (() => { const ps = kidsOf(it.id).map((v) => v.price).filter((x) => x != null); return ps.length ? (Math.min(...ps) === Math.max(...ps) ? m(ps[0]) : 'from ' + m(Math.min(...ps))) : '' })() : it.price == null ? 'Variable' : m(it.price)) + (it.soldBy === 'weight' ? '/kg' : '')
   const itemTile = (it, key, onTap) => (
@@ -462,7 +462,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
               <div className="shelf-area" ref={shelfBox}>
                 {shelf && (editing || Object.keys(shelf.tiles || {}).length) ? (
                   narrow && !editing && cols > 3 ? (
-                  // phone: the shelf's tiles in order, 3 to a row, scrolling (N7)
+                  // phone: the shelf's tiles in order, 3 to a row, scrolling
                   <div className="shelf shelf-compact">
                     {Object.keys(shelf.tiles || {}).map(Number).sort((a, b) => a - b).map((i) => shelfTile(shelf.tiles[i], i))}
                   </div>) :
@@ -700,7 +700,7 @@ function LineModal({ line, db, user, onClose, onSave, onRemove }) {
   const p = Number(price)
   const [err, setErr] = useState('')
   const save = async () => {
-    // M1 (round 4): plain numbers only, and a ceiling (a barcode scanned into this box is caught)
+    // plain numbers only, and a ceiling (a barcode scanned into this box is caught)
     if (!(q > 0)) return setErr('Quantity must be more than 0 — use Remove to take the item off')
     if (!/^\d*\.?\d+$|^\d+\.$/.test(qty.trim())) return setErr('Type a plain number, e.g. 3')
     if (q > MAX_QTY) return setErr(`At most ${MAX_QTY.toLocaleString()} — was a barcode scanned into the quantity?`)
@@ -777,7 +777,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
   const list = db.customers.filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()) || (c.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '###'))
   // the latest payment / top up from the last 24 h can be reversed (wrong amount, wrong customer)
   const lastTop = cur && (db.creditTx || []).filter((t) => t.customerId === cur.id && t.type === 'payment').sort((a, b) => b.at - a.at)[0]
-  // H4 (round 4): only while nothing has been bought with it since (balance no higher than right after it),
+  // only while nothing has been bought with it since (balance no higher than right after it),
   // in the same open shift of this shop (or within 30 minutes when no shift is open)
   const reverseWhy = (() => {
     if (!lastTop || !(lastTop.amount > 0) || lastTop.reversed) return null
@@ -797,7 +797,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
     toast(`${money(t.amount, s)} reversed`)
   }
   if (cur && !adding) {
-    // H2: never more points than this bill needs
+    // never more points than this bill needs
     const pv = Number(s.pointValue) || 0.01
     const need = Math.max(0, Math.ceil(Math.max(0, billNoPoints) / pv - 1e-9))
     const maxPts = Math.min(cur.points, need)
@@ -825,7 +825,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
               </div></div>
             {hist && <div style={{ marginTop: 10, maxHeight: 420, overflow: 'auto' }}><div className="muted small" style={{ marginBottom: 6 }}>Tap a purchase to see who added each item and when. Staff only — the customer doesn't see this.</div><CreditHistory db={db} customerId={cur.id} /></div>}
             {pay && (() => {
-              // H5: a top up / repayment is checked, confirmed with the numbers, and big ones need a manager
+              // a top up / repayment is checked, confirmed with the numbers, and big ones need a manager
               const amt = r2(Number(pay.amount)), cash = isCashPay(s, pay.type)
               const err = pay.amount === '' ? 'Type the amount' : !(Number(pay.amount) > 0) ? 'More than 0' : Math.abs(Number(pay.amount) * 100 - Math.round(Number(pay.amount) * 100)) > 1e-6 ? 'Whole sen only' : amt > 10000 ? 'At most RM 10,000 at a time' : cash && !cashOk(amt, Number(s.cashRounding) || 0) ? 'Cash goes in 5 sen steps' : cash && s.cashNeedsShift !== false && !db.shifts.some((x) => !x.closedAt && x.storeId === storeId) ? 'Open a shift first — cash is counted in the shift' : ''
               const after = r2(bal - amt)

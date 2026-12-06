@@ -6,7 +6,7 @@ import { storeName, stockOf } from './model'
 import { fetchT } from './net'
 import { lowLevel } from '../stock/stockRules'
 
-// ----- owner alerts by Telegram and/or WhatsApp (CallMeBot) -----
+// Owner alerts by Telegram and/or WhatsApp (CallMeBot)
 // settings.telegram = { token, chatId, shift, lowStock, refunds, noSale, crash }  (the on/off switches live here)
 // settings.whatsapp = { phone, apikey }
 const TGQ = 'sinimart-tg-queue'

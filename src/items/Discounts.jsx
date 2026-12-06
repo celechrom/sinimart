@@ -6,7 +6,6 @@ import { nameCase } from '../core/model'
 import { Toolbar, Modal, askConfirm, Field, SwitchRow } from '../core/ui'
 import { sameName, NAME_MAX } from '../core/valid'
 
-// ---------------- Discounts ----------------
 export function Discounts({ db, setDb }) {
   const [edit, setEdit] = useState(null)
   const s = db.settings

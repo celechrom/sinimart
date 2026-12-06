@@ -2,7 +2,7 @@
 import { r2, uid } from '../core/format'
 import { stockOf, addStock } from '../core/model'
 
-// ----- bundles / hampers: selling one takes each component out of stock -----
+// Bundles / hampers: selling one takes each component out of stock
 export const isBundle = (item) => !!item?.bundle?.length
 export function bundleAvail(db, item, storeId) {
   if (!isBundle(item)) return null
@@ -44,5 +44,5 @@ export function stockForLine(d, l, storeId, { date = Date.now(), note = '', by =
   } else if (it.trackStock) move(it, r2(sign * base), why)
   return out
 }
-// ----- low stock per shop -----
+// Low stock per shop
 export const lowLevel = (item, storeId) => (item.lowBy?.[storeId] ?? '') !== '' && item.lowBy?.[storeId] != null ? Number(item.lowBy[storeId]) : Number(item.lowStock) || 0

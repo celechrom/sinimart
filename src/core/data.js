@@ -10,7 +10,7 @@ export function migrate(db) {
   if (db.taxes.some((t) => t.id === 't_sst') && !db.items.some((i) => (i.taxIds || []).includes('t_sst'))) db.taxes = db.taxes.filter((t) => t.id !== 't_sst')
   return migrateMulti(db)
 }
-// ---------- Money ----------
+// Money
 // Round to sen the way people do: half a sen goes away from zero for refunds too (-17.595 → -17.60),
 // and 1.005 → 1.01 even though the computer stores it as 1.00499999…
 // Every item gets an automatic SKU: yymmdd (the day it was added) + a 6-digit running number — e.g. 261201000042.
@@ -25,7 +25,7 @@ export function autoSkus(d) {
   for (const i of items) if (!i.sku) i.sku = ymd + String(++max).padStart(6, '0')
   return true
 }
-// ---------- A new, empty shop ----------
+// A new, empty shop
 // No made-up items, customers or sales: the owner sets a PIN on first start (Login),
 // then adds items, staff and customers — or downloads them from the cloud.
 export function seedDb() {

@@ -82,7 +82,7 @@ export default function Mascot3D({ className }) {
         const frame = (now) => {
           const dt = Math.min(0.05, (now - last) / 1000) * (calm ? 0.35 : 1); last = now; clock += dt
           const t = clock % CYCLE
-          // --- hops (two, with squash & stretch) ---
+          // Hops (two, with squash & stretch)
           let hop = 0, sx = 1, sy = 1, air = 0
           const HOPS = [3.7, 4.75], D = 0.95, HH = 0.36
           for (const h0 of HOPS) {
@@ -92,12 +92,12 @@ export default function Mascot3D({ className }) {
             else if (u < 0.82) { const v = (u - 0.2) / 0.62; hop = 4 * v * (1 - v) * HH; air = Math.sin(Math.PI * v); sy *= 1 + 0.09 * air; sx *= 1 - 0.05 * air }
             else { const w = Math.sin(Math.PI * (u - 0.82) / 0.18); sy *= 1 - 0.19 * w; sx *= 1 + 0.14 * w }
           }
-          // --- wiggle dance (legs step, body rocks, little bounces) ---
+          // Wiggle dance (legs step, body rocks, little bounces)
           const dance = win(t, 6.3, 8.9, 0.35)
           const beat = clock * 7.5
           const bounce = dance * Math.abs(Math.sin(beat)) * 0.07
           const breath = Math.sin(clock * 2.2) * 0.012
-          // --- wave (arm up and down) ---
+          // Wave (arm up and down)
           const wave = win(t, 0.3, 3.0, 0.35)
           root.position.set(fx, fy + hop + bounce, 0)
           root.scale.set(sx * (1 - breath), sy * (1 + breath * 1.5), 1)

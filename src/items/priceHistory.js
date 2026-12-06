@@ -1,7 +1,7 @@
 // Price changes: history, price tags to print, and cost alerts.
 import { uid, r2 } from '../core/format'
 
-// ----- price & cost history + "print new tags" queue -----
+// Price & cost history + "print new tags" queue
 export function recordPrice(d, { itemId, field, old, value, by, source, storeId }) {
   if (old === value || (old == null && value == null)) return
   d.priceHistory = d.priceHistory || []

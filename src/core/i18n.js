@@ -1,4 +1,4 @@
-// ---------- Bahasa Melayu for the POS, customer display and receipts ----------
+// Bahasa Melayu for the POS, customer display and receipts
 // The POS screens are translated on the fly: text on screen that matches the
 // dictionary is swapped for the Malay version (English stays the source text).
 // Receipts use their own language setting (Back Office → Settings).

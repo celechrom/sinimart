@@ -88,7 +88,7 @@ export function SwitchRow({ label, hint, checked, onChange }) {
 }
 
 let toastSetter = null
-// problems stay on screen until closed (D4); everything else fades after a few seconds
+// problems stay on screen until closed; everything else fades after a few seconds
 const PROBLEM = /not found|can't|cannot|couldn't|could not|failed|not saved|first\b|refused|invalid|too many|is only|no internet|wrong|expired|not enough|missing|blocked|error|isn't|is not|limit/i
 export function toast(msg, opts = {}) { toastSetter?.({ msg, sticky: opts.error ?? (typeof msg === 'string' && PROBLEM.test(msg)), at: Date.now() }) }
 export function ToastHost() {

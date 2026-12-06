@@ -8,7 +8,7 @@ import { useRange, filterReceipts, Delta } from './reportkit'
 
 export const minus = (m, v) => (v ? '-' + m(v) : m(0))
 export const signed = (m, v) => (v > 0.004 ? '+' + m(v) : m(v))
-// ---------------- Dashboard ----------------
+
 function kpis(recs) {
   // one definition everywhere (same as the shift report): gross = items sold, returns = items given back
   // (refund receipts + return lines in exchanges / no-receipt returns), all before cash rounding

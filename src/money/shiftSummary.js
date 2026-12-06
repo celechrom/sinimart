@@ -3,7 +3,7 @@ import { r2, money, fmtDT } from '../core/format'
 import { storeName } from '../core/model'
 import { isCashPay } from './payKinds'
 
-// ----- shift summary (cash drawer) -----
+// Shift summary (cash drawer)
 export const DENOMS = [100, 50, 20, 10, 5, 1, 0.5, 0.2, 0.1, 0.05]
 export function summarizeShift(db, sh) {
   const rec = db.receipts.filter((r) => r.shiftId === sh.id)

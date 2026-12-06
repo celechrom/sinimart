@@ -15,8 +15,8 @@ import { DuitNowCard, PosOptionsCard, PriceLevelsCard, AlertsCard } from './Setu
 import { askManagerPin } from '../staff/ManagerPin'
 
 const RECEIPT_LINE_MAX = 120
-// ---------------- Settings ----------------
-// ----- shop-wide settings: what may be saved -----
+
+// Shop-wide settings: what may be saved
 const dedupe = (list) => { const seen = new Set(); return (list || []).map((x) => String(x).trim()).filter((x) => { const k = x.toLowerCase(); if (!x || seen.has(k)) return false; seen.add(k); return true }) }
 export const negMode = (st) => st.negStockMode || (st.blockNegativeStock ? 'block' : 'warn')
 export function settingsErrors(f) {
@@ -45,7 +45,7 @@ export function settingsErrors(f) {
 }
 export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), paymentKinds: Object.fromEntries(dedupe(f.paymentTypes).map((t) => [t, payKind(f, t)])), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays), receiptHeader: String(f.receiptHeader || '').trim(), receiptFooter: String(f.receiptFooter || '').trim(), phone: String(f.phone || '').trim(), ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}), ...(f.discountPinPct != null ? { discountPinPct: Number(f.discountPinPct) } : {}) })
 const SET_TABS = [['shop', 'Shop rules'], ['pos', 'Payments & POS'], ['alerts', 'Owner alerts'], ['device', 'This device'], ['cloud', 'Cloud & data']]
-// H3: wiping sales is the owner's call only, needs a backup first, the owner PIN and the shop name typed out.
+// wiping sales is the owner's call only, needs a backup first, the owner PIN and the shop name typed out.
 // Receipt numbers keep counting up (never start again at 1), and the wipe is written in the audit log.
 function DangerZone({ db, setDb, user }) {
   const [open, setOpen] = useState(false)
@@ -93,7 +93,7 @@ export function SettingsPage({ db, setDb, cloud, user }) {
 
   const s = db.settings
   const [f, setF0] = useState(s)
-  // H1: remember what the form started from, so saving writes only the fields that were changed here
+  // remember what the form started from, so saving writes only the fields that were changed here
   const base = useRef(s)
   const setF = (v, fresh) => { if (fresh) base.current = v; setF0(v) }
   const [tax, setTax] = useState(null)
@@ -118,7 +118,7 @@ export function SettingsPage({ db, setDb, cloud, user }) {
     if (clash.length) { askConfirm(<><b>This page is out of date</b><p>{clash.length} field{clash.length === 1 ? ' was' : 's were'} changed somewhere else after you opened it. Save your version anyway?</p></>, { ok: 'SAVE MINE' }).then((ok) => ok && go()); return }
     go()
   }
-  // M3: a tax needs a name nobody else uses and a rate from 0 to 100 %
+  // a tax needs a name nobody else uses and a rate from 0 to 100 %
   const taxNameErr = tax && (!tax.name.trim() ? 'Type the name, e.g. SST' : db.taxes.some((t) => t.id !== tax.id && sameName(t.name, tax.name)) ? `There is already a tax called ${tax.name.trim()}` : '')
   const taxRateErr = tax && (tax.rate === '' || !isFinite(Number(tax.rate)) ? 'Type the rate' : Number(tax.rate) < 0 || Number(tax.rate) > 100 ? 'From 0 to 100 %' : '')
   const taxErr = tax ? taxNameErr || taxRateErr : ''

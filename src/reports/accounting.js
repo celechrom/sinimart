@@ -2,7 +2,7 @@
 import { isoDay, toCsv, r2 } from '../core/format'
 import { storeName } from '../core/model'
 
-// ----- accounting export (monthly) -----
+// Accounting export (monthly)
 export function dailySalesRows(db, receipts, payTypes) {
   const by = {}
   for (const r of receipts) {

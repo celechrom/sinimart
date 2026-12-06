@@ -5,7 +5,7 @@ import { can, storeName } from '../core/model'
 import { useStore } from '../core/store'
 import { useRange, filterReceipts, Delta } from './reportkit'
 
-// ---------------- Sales by item ----------------
+// Sales by item
 export function SalesByItem({ db, user }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -23,8 +23,8 @@ export function SalesByItem({ db, user }) {
         const parent = it?.parentId ? db.items.find((i) => i.id === it.parentId) : null
         by[k] ??= { name: (it && !l.unitQty ? it.name : null) || l.name, cat: (parent || it)?.categoryId || null, sku: it?.sku || '', qty: 0, gross: 0, disc: 0, net: 0, cost: 0 }
         const x = by[k]
-        // each line carries its own sign: refunds and items brought back in an exchange are negative (M6)
-        // quantities in the unit stock is counted in: a carton of 24 counts as 24 (M4)
+        // each line carries its own sign: refunds and items brought back in an exchange are negative
+        // quantities in the unit stock is counted in: a carton of 24 counts as 24
         x.qty = r2(x.qty + l.qty * (l.unitQty || 1)); x.gross += l.gross; x.disc += l.discountTotal || 0
         x.net += l.net ?? l.gross; x.cost += (l.cost || 0) * l.qty
       }
@@ -66,7 +66,7 @@ export function SalesByItem({ db, user }) {
   )
 }
 
-// ---------------- Discounts report ----------------
+// Discounts report
 export function DiscountsReport({ db }) {
   const s = db.settings
   const m = (n) => money(n, s)

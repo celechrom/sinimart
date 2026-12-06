@@ -10,7 +10,7 @@ import { askConfirm, toast, Toolbar } from '../core/ui'
 import { priceOf } from '../items/catalog'
 import { batchesLeft, daysTo } from './expiry'
 
-// ---------------- Expiry dates ----------------
+// Expiry dates
 export function Expiry({ db, setDb, user, cloud }) {
   const [aiPct, setAiPct] = useState(null)
   const [aiBusy, setAiBusy] = useState(false)

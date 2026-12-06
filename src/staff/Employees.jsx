@@ -7,7 +7,6 @@ import { hasPin, WEAK_PINS, pinInUse, hashPin } from '../core/pins'
 import { toast, Toolbar, Modal, askConfirm, Field } from '../core/ui'
 import { sameName, NAME_MAX } from '../core/valid'
 
-// ---------------- Employees ----------------
 export function Employees({ db, setDb, user }) {
   const [edit, setEdit] = useState(null)
   const [pinErr, setPinErr] = useState('')
@@ -15,7 +14,7 @@ export function Employees({ db, setDb, user }) {
   // PINs are stored scrambled: an existing PIN can't be shown, only replaced
   const open = (e) => { setPinErr(''); setEdit(e) }
   const pinOk = edit && (edit.newPin ? /^\d{4}$/.test(edit.newPin) && edit.newPin === edit.newPin2 : !!edit.id && hasPin(db.employees.find((x) => x.id === edit.id)))
-  // why SAVE is grey, said next to it (D3)
+  // why SAVE is grey, said next to it
   const empWhy = !edit ? '' : !edit.name.trim() ? 'Type the name' : db.employees.some((x) => x.id !== edit.id && sameName(x.name, edit.name)) ? 'Another employee has this name — add a surname or initial'
     : !edit.id && !edit.newPin ? 'Choose a 4-digit PIN' : edit.newPin && !/^\d{4}$/.test(edit.newPin) ? 'The PIN must be 4 digits' : edit.newPin && edit.newPin !== edit.newPin2 ? 'Type the same PIN again in "PIN again"' : ''
   const save = async () => {

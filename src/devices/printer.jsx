@@ -16,7 +16,7 @@ export const isNativeApp = inApp
 function mode() { const c = printerCfg(); if (c.mode !== 'auto') return c.mode; return inApp() ? 'native' : 'browser' }
 export const printerReady = () => mode() !== 'browser'
 
-// ---- ESC/POS builder ----
+// ESC/POS builder
 const ESC = 0x1b, GS = 0x1d
 class Esc {
   constructor(width) { this.b = [ESC, 0x40]; this.w = width }
@@ -157,7 +157,7 @@ export function drawerBytes() { return new Esc(32).drawer().bytes() }
 export function testBytes(width) { return new Esc(width).align('center').bold(true).big(true).line('SINI MART').big(false).bold(false).line('Printer test OK').line(new Date().toLocaleString('en-GB')).line('-'.repeat(width)).feed(4).cut().bytes() }
 export function rasterBytes(bits, wBytes, h, width) { return new Esc(width).align('center').image(bits, wBytes, h).feed(3).cut().bytes() }
 
-// ---- transports ----
+// Transports
 let usbDev = null, serialPort = null
 async function sendUsb(bytes) {
   if (!navigator.usb) throw new Error("This browser can't do USB printing — use the Sini Mart Android app for the USB printer")
@@ -201,7 +201,7 @@ export async function connectPrinter(kind) {
   if (kind === 'serial') { if (!navigator.serial) throw new Error('Serial printing needs Chrome or Edge on a PC'); serialPort = await navigator.serial.requestPort() }
 }
 
-// ---- label printer (price tags): its own printer, separate from the receipt printer ----
+// Label printer (price tags): its own printer, separate from the receipt printer
 // modes: browser (print dialog) · app (Bluetooth printer paired with the Android phone/till) · serial (PC, USB or Bluetooth COM) · usb (PC)
 // languages: tspl (Xprinter, TSC, Gprinter …) or escpos (Phomemo, many 58 mm thermal printers)
 const LKEY = 'sinimart-label-printer'

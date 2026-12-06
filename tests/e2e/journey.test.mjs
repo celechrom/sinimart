@@ -10,13 +10,6 @@ before(async () => { server = await serve(builds.real); browser = await launch()
 after(async () => { await browser?.close(); await server?.close() })
 
 const OWNER_PIN = '3917'
-const stored = (page) => page.evaluate(() => new Promise((done) => {
-  const open = indexedDB.open('sinimart-data')
-  open.onsuccess = () => { const get = open.result.transaction('kv').objectStore('kv').get('db'); get.onsuccess = () => done(get.result) }
-}))
-
-// the app writes to the device a moment after each change
-const saved = async (page, ready) => { for (let i = 0; i < 50; i++) { const db = await stored(page); if (db && ready(db)) return db; await page.waitForTimeout(100) } const x = await stored(page); throw new Error("not saved to the device: " + JSON.stringify(x.receipts.map((r) => [r.no, r.type, r.total])))  }
 
 for (const [name, width, height] of [['computer', 1280, 800], ['phone', 360, 740]]) {
   test(`first day on a ${name}`, { timeout: 150000 }, async () => {
@@ -53,7 +46,10 @@ for (const [name, width, height] of [['computer', 1280, 800], ['phone', 360, 740
     await dialog.getByRole('button', { name: 'SAVE' }).click()
     await seeText('Item saved')
     await look('item list')
-    const code = (await saved(page, (x) => x.items.length)).items[0].sku
+    // still there after the page is closed and opened again; the SKU the app gave it, as the item list shows it
+    await page.reload(); await page.waitForSelector('.bo-main')
+    const code = (await page.locator('tbody tr').filter({ hasText: 'TEST MILO 1KG' }).locator('.small.muted').first().innerText()).split('·')[0].trim()
+    assert.match(code, /^\d{12}$/)
 
     // ---- the till: choose the shop, a wrong PIN is refused ----
     await page.goto(server.url + '/pos.html')
@@ -97,9 +93,11 @@ for (const [name, width, height] of [['computer', 1280, 800], ['phone', 360, 740
     // closed or reloaded straight after the sale: the receipt must already be on the device
     await page.reload()
     await button('Menu', { exact: true }).waitFor()
-    await saved(page, (x) => x.receipts.length === 1)
-    await page.waitForTimeout(500)
-    assert.equal(await page.getByText('TEST MILO 1KG').count(), 0, 'the paid ticket must not come back to be charged again')
+    await menu('Receipts')
+    await page.getByRole('cell', { name: /00001/ }).waitFor()
+    await menu('Sales')
+    await button('Menu', { exact: true }).waitFor()
+    assert.equal(await page.locator('.tline').count(), 0, 'the paid ticket must not come back to be charged again')
 
     // ---- the internet drops: selling goes on ----
     await d.context.setOffline(true)
@@ -128,13 +126,21 @@ for (const [name, width, height] of [['computer', 1280, 800], ['phone', 360, 740
     await button('PRINT', { exact: true }).waitFor()
     assert.equal(await button('REFUND', { exact: true }).count(), 0, 'a refunded receipt offers no second refund')
 
-    // ---- what was saved, after closing and reopening the till ----
+    // ---- what was kept, after closing and reopening the till ----
     await page.reload()
     await button('Menu', { exact: true }).waitFor()
-    const db = await saved(page, (x) => x.receipts.length === 3)
-    assert.deepEqual(db.receipts.map((r) => [r.type, r.total]), [['sale', 3.5], ['sale', 3.52], ['refund', -3.5]])
-    const item = db.items[0]
-    assert.equal(item.stockBy?.st_1 ?? item.stock, 9, '10 in stock, 2 sold, 1 returned')
+    await menu('Receipts')
+    await page.getByRole('cell', { name: /00003/ }).waitFor()
+    const rows = (await page.locator('tbody tr').allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))
+    assert.equal(rows.length, 3)
+    assert.ok(rows.some((t) => /#00001/.test(t) && /Refunded/.test(t) && /RM 3\.50/.test(t)), rows.join(' / '))
+    assert.ok(rows.some((t) => /#00002/.test(t) && /RM 3\.52/.test(t)), rows.join(' / '))
+    assert.ok(rows.some((t) => /#00003/.test(t) && /Refund/.test(t) && /-RM 3\.50/.test(t)), rows.join(' / '))
+    await menu('Price check')
+    await page.keyboard.type(code); await page.keyboard.press('Enter')
+    await page.getByText('Sini Mart Riana Green').first().waitFor()
+    const stockLine = await page.locator('.row.small').filter({ hasText: 'Sini Mart Riana Green' }).first().innerText()
+    assert.match(stockLine, /\b9\b/, '10 in stock, 2 sold, 1 returned: ' + stockLine)
 
     assert.deepEqual([...found, ...d.errors.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e))], [])
     await d.context.close()

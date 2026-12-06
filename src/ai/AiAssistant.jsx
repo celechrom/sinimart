@@ -34,7 +34,7 @@ function Status({ cloud }) {
   )
 }
 
-// ---------------- AI home: what it does and where to find it ----------------
+// AI home: what it does and where to find it
 export function AiHome({ db, setDb, cloud, go }) {
   const [setup, setSetup] = useState(false)
   const tiles = [
@@ -86,7 +86,7 @@ export function AiHome({ db, setDb, cloud, go }) {
   )
 }
 
-// ---------------- Ask AI ----------------
+// Ask AI
 const ASKQ = 'sinimart-ask'
 const EXAMPLES = ['How much did each shop sell yesterday?', 'Which items will run out this week?', 'Compare this month with last month', 'Who gave the most discounts and refunds this week?', 'Berapa jualan Milo bulan ini?', 'What were my biggest expenses last month?']
 export function AskAi({ cloud }) {
@@ -120,7 +120,7 @@ export function AskAi({ cloud }) {
   )
 }
 
-// ---------------- Morning report ----------------
+// Morning report
 export function MorningReport({ db, setDb, cloud, go }) {
   const ai = db.settings.ai || {}
   const tg = db.settings.telegram, wa = db.settings.whatsapp
@@ -160,7 +160,7 @@ export function MorningReport({ db, setDb, cloud, go }) {
   )
 }
 
-// ---------------- Item check-up ----------------
+// Item check-up
 const isSellable = (i) => !i.hasVariants
 function chunk(list, n) { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out }
 
@@ -330,7 +330,7 @@ export function ItemCheckup({ db, setDb, cloud, go }) {
   )
 }
 
-// ---------------- Shift: why is the cash off? ----------------
+// Shift: why is the cash off?
 export function ShiftCashAi({ db, cloud, sh }) {
   const [text, setText] = useState(null), [busy, setBusy] = useState(false)
   if (!sh?.closedAt) return null
@@ -361,7 +361,7 @@ export function ShiftCashAi({ db, cloud, sh }) {
   )
 }
 
-// ---------------- New item from photo ----------------
+// New item from photo
 export function NewItemFromPhoto({ db, cloud, onClose, onUse }) {
   const [shots, setShots] = useState([])
   const [busy, setBusy] = useState(false)
@@ -406,7 +406,7 @@ export function NewItemFromPhoto({ db, cloud, onClose, onUse }) {
   )
 }
 
-// ---------------- Expiry: clearance discounts ----------------
+// Expiry: clearance discounts
 export async function suggestClearance(db, cloud, rows) {
   const since = Date.now() - 28 * DAY
   const sold = {}

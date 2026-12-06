@@ -118,7 +118,7 @@ async function makeInvoice(db, setDb, user, doc, fromQuote) {
   return made
 }
 
-// ---------------- the document on paper (screen preview, print, PDF) ----------------
+// The document on paper (screen preview, print, PDF)
 export function DocPaper({ db, doc }) {
   const s = db.settings, m = (n) => money(n, s), ds = docSettings(db), k = KINDS[doc.kind]
   const t = docTotals(db, doc), to = docTo(db, doc), shop = db.stores.find((x) => x.id === doc.storeId) || {}
@@ -167,7 +167,7 @@ export function DocPaper({ db, doc }) {
   )
 }
 
-// ---------------- one document: preview and what can be done with it ----------------
+// One document: preview and what can be done with it
 function DocView({ db, setDb, user, doc, onClose, onEdit, onOpen }) {
   const s = db.settings, m = (n) => money(n, s), k = KINDS[doc.kind]
   const [pay, setPay] = useState(null)
@@ -232,7 +232,7 @@ function DocView({ db, setDb, user, doc, onClose, onEdit, onOpen }) {
   )
 }
 
-// ---------------- making or changing a quotation, bill or invoice ----------------
+// Making or changing a quotation, bill or invoice
 function DocEditor({ db, doc0, onClose, onSave }) {
   const s = db.settings, m = (n) => money(n, s), k = KINDS[doc0.kind]
   const [f, setF] = useState(doc0)
@@ -313,7 +313,7 @@ function DocEditor({ db, doc0, onClose, onSave }) {
   )
 }
 
-// ---------------- business details printed on documents ----------------
+// Business details printed on documents
 function BusinessDetails({ db, setDb, onClose }) {
   const [f, setF] = useState(docSettings(db))
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })

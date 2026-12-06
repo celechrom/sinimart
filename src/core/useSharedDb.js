@@ -10,8 +10,6 @@ import { setLatestDb } from './live'
 import { sortedView } from './sorted'
 
 setAutoFreeze(false)
-// money records made on this device are written to it at once, so closing the app straight after can't lose them
-const URGENT = new Set(['receipts', 'shifts', 'creditTx', 'voucherTx', 'vouchers', 'expenses', 'documents', 'openTickets', 'timecards', 'receivings'])
 const asRow = (c) => ({ coll: c.coll, id: c.id, data: c.data, deleted: !c.data })
 
 // One data store shared by the POS app and the Back Office app (and, with cloud
@@ -24,7 +22,6 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
   const cur = useRef(null)
   const cloud = useRef(null)
   const pending = useRef([])   // changes not yet written to this device's storage
-  const hurry = useRef(false)  // one of them is a money record made here
   const stamp = useRef(null)   // stamp of the copy we last read or wrote
   const timer = useRef(null)
   const flushing = useRef(false)
@@ -37,7 +34,7 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
     if (flushing.current || !pending.current.length) return
     flushing.current = true
     try {
-      const mine = pending.current; pending.current = []; hurry.current = false
+      const mine = pending.current; pending.current = []
       let out = cur.current
       const raw = await readRaw()
       if (raw && raw._stamp && stamp.current && raw._stamp !== stamp.current) {
@@ -55,7 +52,9 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
       if (pending.current.length) timer.current = setTimeout(flush, 50)
     }
   }, [])
-  const schedule = useCallback(() => { clearTimeout(timer.current); timer.current = setTimeout(flush, hurry.current ? 0 : 400) }, [flush])
+  // every change is written to the device straight away (changes made in the same moment go together),
+  // so closing or leaving the app just after saving can't lose it
+  const schedule = useCallback(() => { clearTimeout(timer.current); timer.current = setTimeout(flush, 0) }, [flush])
 
   // toCloud: false for changes that came from the cloud (they are saved locally only)
   const commit = useCallback((next, { toCloud = true } = {}) => {
@@ -65,7 +64,6 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
     show(next)
     if (!ch.length) return
     pending.current.push(...ch)
-    if (toCloud && ch.some((c) => URGENT.has(c.coll))) hurry.current = true
     if (toCloud && cloud.current) cloud.current.enqueue(ch)
     schedule()
   }, [schedule])

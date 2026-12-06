@@ -37,7 +37,7 @@ export function useDaily(db, cloud, a, b, storeId) {
   return { rows: needCloud ? st.rows : local, fromCloud: needCloud, loading: st.loading, err: st.err, retry: () => setSt((x) => ({ ...x, n: x.n + 1 })), since }
 }
 
-// ---------------- Monthly & yearly ----------------
+// Monthly & yearly
 export function MonthlyReport({ db, user, cloud }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -88,7 +88,7 @@ export function MonthlyReport({ db, user, cloud }) {
   )
 }
 
-// ---------------- Slow-moving stock ----------------
+// Slow-moving stock
 export function SlowMovers({ db, user }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -130,7 +130,7 @@ export function SlowMovers({ db, user }) {
   )
 }
 
-// ---------------- Accounting export ----------------
+// Accounting export
 export function AccountingExport({ db, cloud }) {
   const s = db.settings
   const m = (n) => money(n, s)

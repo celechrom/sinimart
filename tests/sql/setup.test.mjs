@@ -76,7 +76,20 @@ test('the database refuses badly formed records', async () => {
   await assert.rejects(put('items', 'x'.repeat(201), '{}'), /docs_id_length/)
 })
 
-test('the lookups the app makes are covered by indexes', async () => {
-  const names = (await pg.query(`select indexname from pg_indexes where schemaname = 'public'`)).rows.map((r) => r.indexname)
-  for (const n of ['docs_org_updated', 'docs_org_coll_ts', 'members_user', 'ai_usage_org_at']) assert.ok(names.includes(n), n)
+test('the lookups the app makes can use an index', async () => {
+  // the app's own questions: changes since the last sync, one kind of record by date, my shops, AI use this month
+  // [question, the column the index must narrow down]
+  const lookups = [
+    [`select * from public.docs where org_id = '${org}' and updated_at > now() - interval '1 day' order by updated_at`, 'updated_at'],
+    [`select * from public.docs where org_id = '${org}' and coll = 'receipts' and ts >= 0 and ts < 9000000000000`, 'ts'],
+    [`select org_id from public.members where user_id = '${OWNER}'`, 'user_id'],
+    [`select count(*) from public.ai_usage where org_id = '${org}' and at > 0`, 'at'],
+  ]
+  await pg.exec('set enable_seqscan = off') // a tiny test table would be read whole anyway; ask whether an index *can* answer
+  try {
+    for (const [sql, col] of lookups) {
+      const plan = (await pg.query('explain ' + sql)).rows.map((r) => r['QUERY PLAN']).join(' ')
+      assert.match(plan, new RegExp(`Index Cond: .*\\b${col}\\b`), sql + '\n' + plan)
+    }
+  } finally { await pg.exec('set enable_seqscan = on') }
 })

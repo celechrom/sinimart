@@ -2,7 +2,7 @@
 import { r2, uid } from '../core/format'
 import { stockOf } from '../core/model'
 
-// ----- expiry dates: received batches; what is left is worked out first-expiry-first-out -----
+// Expiry dates: received batches; what is left is worked out first-expiry-first-out
 export function batchesLeft(db, itemId, storeId) {
   const item = db.items.find((i) => i.id === itemId)
   let left = Math.max(0, stockOf(item, storeId))

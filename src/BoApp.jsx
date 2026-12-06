@@ -21,7 +21,7 @@ const fromHash = () => { const h = location.hash.slice(1); return BO_SECTION_KEY
 export default function BoApp() {
   const [db, setDb, cloud] = useSharedDb('bo', { say: toast, onStalled: (s) => tellSyncStalled('bo', s) })
   const [user, setUser, setPaused] = useSessionUser(db, 'bo')
-  // M5 (round 4): auto-lock covers the screen instead of closing it; the same person's PIN brings it back as it was
+  // auto-lock covers the screen instead of closing it; the same person's PIN brings it back as it was
   const [locked, setLockedRaw] = useState(false)
   const [lockWarn, setLockWarn] = useState(0)
   const setLocked = (on) => { if (on) { try { document.activeElement?.blur?.() } catch { /* */ } } setLockedRaw(on); setPaused(on, user) }
@@ -31,7 +31,7 @@ export default function BoApp() {
   const setStoreId = (id) => { setStoreIdRaw(id); saveDeviceStore('bo', id) }
   const setSection = (s) => { setSectionRaw(s); try { history.replaceState(null, '', '#' + s) } catch { /* sandboxed */ } }
   useEffect(() => { const h = () => setSectionRaw(fromHash()); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h) }, [])
-  // H1 (round 4): this build is the newest the data has seen → record it; an older build is stopped below
+  // this build is the newest the data has seen → record it; an older build is stopped below
   useEffect(() => { if (db && BUILD_TIME > minBuildOf(db)) setDb((d) => { noteBuild(d); return d }) }, [!!db]) // eslint-disable-line react-hooks/exhaustive-deps
   useDeviceHeartbeat(db, setDb, cloud, 'bo', null)
   useCameraScanning(db)

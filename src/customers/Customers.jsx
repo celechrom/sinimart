@@ -9,7 +9,6 @@ import { NAME_MAX } from '../core/valid'
 import { findCode, levelsOf } from '../items/catalog'
 import { askReason, bigMoneyOk } from '../staff/ManagerPin'
 
-// ---------------- Customers ----------------
 export function Customers({ db, setDb, user }) {
   const custFile = useRef()
   const s = db.settings
@@ -18,7 +17,7 @@ export function Customers({ db, setDb, user }) {
   const [edit, setEdit] = useState(null)
   const list = db.customers.filter((c) => !q || (c.name + ' ' + c.phone + ' ' + c.email).toLowerCase().includes(q.toLowerCase()))
   const [shownCustomers, moreCustomers] = useMore(list, [q, db.customers.length].join('|'))
-  // M10: points and limits are checked (no silent zeroes); changes to an existing customer are logged with a reason
+  // points and limits are checked (no silent zeroes); changes to an existing customer are logged with a reason
   const cErr = (() => {
     if (!edit) return {}
     const pt = Number(edit.points), lim = Number(edit.creditLimit ?? 0), code = String(edit.code || '').trim()

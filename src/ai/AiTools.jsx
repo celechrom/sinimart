@@ -52,7 +52,7 @@ function ItemSelect({ db, text, value, onChange }) {
 }
 const bestMatch = (db, text, min = 0.55) => { const c = cands(db, text, 1)[0]; return c && c.s >= min ? c.i.id : null }
 
-// ---------------- spend meter ----------------
+// Spend meter
 export function UsageMeter({ cloud, db, setDb }) {
   const [u, setU] = useState(null), [busy, setBusy] = useState(false)
   const budget = Number(db.settings.ai?.budget) || 200
@@ -79,7 +79,7 @@ export function UsageMeter({ cloud, db, setDb }) {
   )
 }
 
-// ---------------- AI reorder ----------------
+// AI reorder
 export function AiReorder({ db, setDb, user, cloud, go }) {
   const { storeId } = useStore()
   const [cover, setCover] = useState(14), [busy, setBusy] = useState(false), [lines, setLines] = useState(null), [err, setErr] = useState('')
@@ -148,7 +148,7 @@ export function AiReorder({ db, setDb, user, cloud, go }) {
   )
 }
 
-// ---------------- promotion ideas ----------------
+// Promotion ideas
 export function AiPromo({ db, cloud, go }) {
   const { storeId } = useStore()
   const [busy, setBusy] = useState(false), [ideas, setIdeas] = useState(null), [err, setErr] = useState('')
@@ -186,7 +186,7 @@ export function AiPromo({ db, cloud, go }) {
   )
 }
 
-// ---------------- month-end pack ----------------
+// Month-end pack
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') }
 export function MonthEnd({ db, cloud }) {
   const [month, setMonth] = useState(lastMonth()), [lang, setLang] = useState('en'), [busy, setBusy] = useState(false), [out, setOut] = useState(null), [err, setErr] = useState('')
@@ -228,7 +228,7 @@ export function MonthEnd({ db, cloud }) {
   )
 }
 
-// ---------------- supplier statement check ----------------
+// Supplier statement check
 const refKey = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 const sameSup = (a, b) => { const x = normText(a), y = normText(b); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)) }
 const recTotal = (r) => (r.invoiceTotal != null && r.invoiceTotal !== '' ? Number(r.invoiceTotal) : r2((r.rows || []).filter((x) => x.include !== false).reduce((a, x) => a + (Number(x.amount) || 0), 0)))
@@ -298,7 +298,7 @@ export function StatementCheck({ db, cloud }) {
   )
 }
 
-// ---------------- shelf photo check ----------------
+// Shelf photo check
 export function ShelfCheck({ db, cloud }) {
   const { storeId } = useStore()
   const [shots, setShots] = useState([]), [busy, setBusy] = useState(false), [res, setRes] = useState(null), [err, setErr] = useState('')
@@ -338,7 +338,7 @@ export function ShelfCheck({ db, cloud }) {
   )
 }
 
-// ---------------- expiry dates from photos ----------------
+// Expiry dates from photos
 export function ExpiryPhoto({ db, setDb, cloud }) {
   const { storeId } = useStore()
   const [shots, setShots] = useState([]), [busy, setBusy] = useState(false), [rows, setRows] = useState(null), [err, setErr] = useState('')
@@ -376,7 +376,7 @@ export function ExpiryPhoto({ db, setDb, cloud }) {
   )
 }
 
-// ---------------- help box (cashiers and managers) ----------------
+// Help box (cashiers and managers)
 const HELPQ = 'sinimart-help'
 const HELP_EXAMPLES = ['How do I do a refund?', 'Macam mana nak tutup shift?', 'How do I receive stock from an invoice?', '怎么用二维码收款?', 'The cash is short — what do I do?']
 export function HelpBox({ db, user, cloud }) {
@@ -409,7 +409,7 @@ export function HelpBox({ db, user, cloud }) {
   )
 }
 
-// ---------------- item pictures: AI matches photos to items ----------------
+// Item pictures: AI matches photos to items
 export function PhotoMatch({ db, setDb, cloud }) {
   const [rows, setRows] = useState(null), [busy, setBusy] = useState(false), [prog, setProg] = useState(0), [replace, setReplace] = useState(false)
   const ref = useRef()

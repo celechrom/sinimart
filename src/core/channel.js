@@ -31,7 +31,7 @@ export function versionText() {
   return 'Preview'
 }
 
-// H1 (round 4): the newest build that has used this data, per channel. A till on an older build must update.
+// the newest build that has used this data, per channel. A till on an older build must update.
 export const BUILD_TIME = Number(BUILD.time) || 0
 export const minBuildOf = (db) => Number(db?.settings?.minBuild?.[CHANNEL]) || 0
 export const isOutdated = (db) => !!BUILD_TIME && minBuildOf(db) > BUILD_TIME

@@ -54,7 +54,7 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
   const cur = flat.find((x) => x[0] === section) || flat[0]
   const isManager = can(db, user, 'bo.approveStock')
   const props = { db, setDb, user, isManager, cloud }
-  // D9: menu groups fold away; the group of the open page always stays open
+  // menu groups fold away; the group of the open page always stays open
   const [closed, setClosed] = useState(() => readJson('sinimart-bo-groups', []))
   const shut = (g, list) => closed.includes(g) && !list.some((x) => x[0] === cur?.[0])
   const toggleGrp = (g) => { const n = closed.includes(g) ? closed.filter((x) => x !== g) : [...closed, g]; setClosed(n); writeJson('sinimart-bo-groups', n) }

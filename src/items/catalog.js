@@ -50,5 +50,5 @@ export function levelPrice(item, levelId) {
 }
 
 export const parseCodes = (text) => [...new Set(String(text || '').split(/[\s,;|]+/).map((x) => x.trim()).filter(Boolean))]
-// ----- price levels (e.g. WHOLESALE): customers or a ticket can use their own price list -----
+// Price levels (e.g. WHOLESALE): customers or a ticket can use their own price list
 export const levelsOf = (db) => db.settings.priceLevels || []

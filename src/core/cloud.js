@@ -1,4 +1,4 @@
-// ---------- Cloud sync (Supabase) ----------
+// Cloud sync (Supabase)
 // Local-first: every device keeps working offline on its own copy. Changes are
 // queued in an outbox and pushed as documents; other devices receive them in real
 // time. Stock is never synced as a number — it is the sum of the stock history
@@ -21,7 +21,7 @@ export const META = ['settings', 'counters']
 const HEAVY = { receipts: 'date', stockMoves: 'date', timecards: 'in', shifts: 'openedAt', receivings: 'createdAt', transfers: 'createdAt', auditLog: 'at', priceHistory: 'at', batches: 'receivedAt' }
 const LOCAL_ONLY_SETTINGS = ['nextReceiptNo']
 
-// ----- config (per device) -----
+// Config (per device)
 const CFG = 'sinimart-cloud'
 // "stuck": changes waiting and none accepted for this long. SINCE / TOLD are kept so a restart doesn't hide it.
 export const STALL_MS = 30 * 60000
@@ -51,7 +51,7 @@ export function nextDeviceNo(kind) {
   return `${deviceCode()}-${String(c.seq[kind]).padStart(5, '0')}`
 }
 
-// ----- diff between two immutable db versions (immer keeps unchanged docs identical) -----
+// Diff between two immutable db versions (immer keeps unchanged docs identical)
 export function diffDb(prev, next) {
   const ch = []
   if (!prev || !next) return ch
@@ -109,7 +109,7 @@ export function prune(d, days, storeId) {
   }
 }
 
-// ----- the engine -----
+// The engine
 export class Cloud {
   constructor(cfg, h) {
     this.cfg = cfg; this.h = h // h: { getDb, applyRows(rows), setStock(levels), onStatus(s), onStalled(s), keep: { read, write } }
@@ -265,7 +265,7 @@ export function applyStockLevels(d, levels) {
   }
 }
 
-// ----- account & first-time setup -----
+// Account & first-time setup
 export function makeClient(url, key) { if (window.__SM_TEST_CLIENT) return window.__SM_TEST_CLIENT(); return createClient(url, key, { auth: { persistSession: true, storageKey: 'sinimart-auth', autoRefreshToken: true }, global: { fetch: (u, o) => fetchT(u, o, cloudLimit(u)) } }) }
 export async function signIn(client, email, password) { const { data, error } = await client.auth.signInWithPassword({ email, password }); if (error) throw error; return data }
 export async function signUp(client, email, password) { const { data, error } = await client.auth.signUp({ email, password }); if (error) throw error; return data }
@@ -315,7 +315,7 @@ export async function downloadAll(client, orgId, days, onProgress) {
   return migrate(d)
 }
 
-// ----- reports over the full cloud history -----
+// Reports over the full cloud history
 const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kuala_Lumpur' } catch { return 'Asia/Kuala_Lumpur' } }
 const storeArg = (storeId) => (!storeId || storeId === ALL ? null : storeId)
 export async function cloudReport(cloud, fn, a, b, storeId) {

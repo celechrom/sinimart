@@ -75,7 +75,7 @@ function PackSizes({ preview, onChange }) {
     </div>
   )
 }
-// ---------------- Items ----------------
+
 export function Items({ db, setDb, user, cloud }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -290,7 +290,7 @@ export function Items({ db, setDb, user, cloud }) {
     </>
   )
 }
-// ---------- Item editor: per-shop stock & price, variants, photo ----------
+// Item editor: per-shop stock & price, variants, photo
 const comb = (opts) => opts.filter((o) => o.name.trim() && o.values.length).reduce((acc, o) => acc.flatMap((a) => o.values.map((v) => [...a, v])), [[]]).filter((x) => x.length)
 // money shown with two decimals when the editor opens (21.9 → 21.90); empty stays empty
 const m2 = (v) => (v === '' || v == null || !isFinite(Number(v)) ? (v ?? '') : Number(v).toFixed(2))
@@ -319,7 +319,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
   const setOpt = (k, patch) => { const o = opts.map((x, j) => (j === k ? { ...x, ...patch } : x)); setOpts(o); syncVariants(o) }
   const pickPhoto = async (file) => { try { const url = await photoToDataUrl(file); const key = 'img_' + id + '_' + Date.now().toString(36); await putImage(key, url); setF({ ...f, image: key }) } catch { toast('Could not read that photo') } }
   const neg = (v) => v !== '' && v != null && Number(v) < 0
-  // each problem is shown beside the field it belongs to (N13)
+  // each problem is shown beside the field it belongs to
   const bad = (v) => v !== '' && v != null && (isNaN(Number(v)) || Number(v) < 0)
   const errs = {
     price: bad(f.price) ? "Price can't be negative" : Number(f.price) > 99999.99 ? 'The most is 99,999.99' : '',
@@ -328,7 +328,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
     shopStock: Object.fromEntries(db.stores.map((x) => { const v = f.stockBy?.[x.id]; return [x.id, v === '' || v == null ? '' : isNaN(Number(v)) ? 'Not a number' : f.soldBy !== 'weight' && !Number.isInteger(Number(v)) ? 'Whole number (sold by the piece)' : ''] })),
     other: [...Object.values(f.levelPrices || {}), ...(f.units || []).flatMap((u) => [u.price, u.cost]), ...(vOn ? vars.flatMap((v) => [v.price, v.cost]) : [])].some(neg) ? 'Pack, variant and price-level prices can\'t be negative' : '',
   }
-  // M4: pack sizes — 2 or more inside, each barcode belongs to one thing only
+  // pack sizes — 2 or more inside, each barcode belongs to one thing only
   const ownCodes = [f.barcode, ...parseCodes(f.barcodesText || '')].map((c) => String(c).trim()).filter(Boolean)
   const others = db.items.filter((i) => i.id !== f.id && i.parentId !== f.id)
   const taken = ownCodes.map((c) => ({ c, hit: findBarcode(others, c) })).find((x) => x.hit)

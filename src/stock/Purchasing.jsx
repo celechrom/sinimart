@@ -61,7 +61,7 @@ function poText(db, po) {
   return L.join('\n')
 }
 
-// ---------------- Purchase orders ----------------
+// Purchase orders
 export function PurchaseOrders({ db, setDb, user }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -234,7 +234,7 @@ function ReceivePO({ db, po, onClose, onSave }) {
   )
 }
 
-// ---------------- Transfers between shops ----------------
+// Transfers between shops
 const TO_STATUS = { in_transit: ['In transit', 'badge amber'], received: ['Received', 'badge green'], received_short: ['Received short', 'badge red'], cancelled: ['Cancelled', 'badge'] }
 export function Transfers({ db, setDb, user }) {
   const { storeId } = useStore()
@@ -265,7 +265,7 @@ export function Transfers({ db, setDb, user }) {
     toast(t.lines.length ? `${t.no} cancelled — stock is back at ${storeName(db, t.from)}` : `${t.no} deleted`)
   }
   const receive = async (t, q) => {
-    // M4 (round 4): a short delivery is confirmed with what is missing, and the transfer says "Received short"
+    // a short delivery is confirmed with what is missing, and the transfer says "Received short"
     const missing = t.lines.map((l) => { const n = Math.min(l.qty, Math.max(0, r2(Number(q[l.itemId]) || 0))); const it = db.items.find((i) => i.id === l.itemId); return { name: it?.name || '?', short: r2(l.qty - n), value: r2((l.qty - n) * (Number(it?.cost) || 0)) } }).filter((x) => x.short > 0)
     if (missing.length && !(await askConfirm(<><b>{r2(missing.reduce((a, x) => a + x.short, 0))} unit{missing.reduce((a, x) => a + x.short, 0) === 1 ? '' : 's'} missing — cost {money(r2(missing.reduce((a, x) => a + x.value, 0)), db.settings)}</b>
       {missing.slice(0, 5).map((x) => <p key={x.name}>{x.name}: {x.short} short</p>)}<p>{storeName(db, t.from)} sent them, but they did not arrive. Save as received short?</p></>, { ok: 'YES, RECEIVED SHORT' }))) return
@@ -298,7 +298,7 @@ function TransferEditor({ db, user, t: init, onClose, onSend }) {
   const items = db.items.filter((i) => i.trackStock && !i.hasVariants)
   const matches = searchItems(items.filter((i) => !t.lines.some((l) => l.itemId === i.id)), q, 8)
   const add = (i) => { setT({ ...t, lines: [...t.lines, { itemId: i.id, qty: 1 }] }); setQ('') }
-  // H4: whole numbers for pieces, at least 1, never more than the source shop has
+  // whole numbers for pieces, at least 1, never more than the source shop has
   const lineErr = (l) => { const it = db.items.find((i) => i.id === l.itemId); const n = Number(l.qty); const src = stockOf(it, t.from)
     return l.qty === '' || isNaN(n) ? 'Type a quantity' : n <= 0 ? 'At least 1' : it?.soldBy !== 'weight' && !Number.isInteger(n) ? 'Whole number' : n > src ? `Only ${src} at ${storeName(db, t.from)}` : '' }
   const errs = t.lines.map(lineErr)

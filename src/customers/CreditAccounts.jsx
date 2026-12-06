@@ -10,7 +10,7 @@ import { receiveCreditPayment } from '../money/money'
 import { CreditHistory } from '../sales/TicketLog'
 import { bigMoneyOk, askReason } from '../staff/ManagerPin'
 
-// ---------------- Customer credit (hutang) ----------------
+// Customer credit (hutang)
 export function CreditAccounts({ db, setDb, user }) {
   const s = db.settings
   const m = (n) => money(n, s)

@@ -31,7 +31,7 @@ const SIZES = {
 const GRID = { 1: [1, 1], 2: [1, 2], 4: [2, 2], 6: [2, 3] }
 const gridFor = (n, w, h) => { const [c, r] = GRID[n] || [1, 1]; return w > h ? [r, c] : [c, r] }
 
-// ---------- text measuring (same browser fonts as the drawing) ----------
+// Text measuring (same browser fonts as the drawing)
 let ctx
 function textW(t, size, weight = 900) { ctx = ctx || document.createElement('canvas').getContext('2d'); ctx.font = `${weight} ${size}px ${FONT}`; return ctx.measureText(t).width }
 function fitSize(t, maxW, start, min = 10, weight = 900) { let s = start; while (s > min && textW(t, s, weight) > maxW) s -= 2; return s }
@@ -51,7 +51,7 @@ function fitLines(t, maxW, start, maxLines, min = 12) { for (let s = start; s >=
 const rtl = (lang) => (lang === 'ar' ? { direction: 'rtl', unicodeBidi: 'embed' } : {})
 const fmtD = (s) => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}/${m}/${y}` }
 
-// ---------- one poster page ----------
+// One poster page
 export function PosterPage({ spec, entries, pageNo, pages, svgRef }) {
   const { w, h } = SIZES[spec.size]
   const langs = spec.langs.length ? spec.langs : ['en'], lang = langs[0], T = L[lang], others = langs.slice(1)
@@ -142,7 +142,7 @@ function Card({ e, x, y, w, h, T, lang, m }) {
   )
 }
 
-// ---------- export helpers ----------
+// Export helpers
 async function svgToPng(svg, scale = 2) {
   const { width, height } = svg.viewBox.baseVal
   const xml = new XMLSerializer().serializeToString(svg)
@@ -155,7 +155,7 @@ async function svgToPng(svg, scale = 2) {
   } finally { URL.revokeObjectURL(url) }
 }
 
-// ---------- the screen ----------
+// The screen
 export function Posters({ db, setDb, cloud }) {
   const s = db.settings
   const today = isoDay(new Date()), week = isoDay(new Date(Date.now() + 6 * 86400000))

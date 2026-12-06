@@ -1,8 +1,8 @@
-// ---------- Multi-shop, permissions and item helpers ----------
+// Multi-shop, permissions and item helpers
 import { r2 } from './format'
 import { priceOf } from '../items/catalog'
 import { payKind } from '../money/payKinds'
-// ----- shops -----
+// Shops
 export const DEFAULT_STORES = [
   { id: 'st_1', name: 'Sini Mart Riana Green', address: '', phone: '' },
   { id: 'st_2', name: 'Sini Mart Seri Riana', address: '', phone: '' },
@@ -33,7 +33,7 @@ export function viewItems(db, storeId) {
 }
 export const storeName = (db, id) => (id === ALL ? 'All shops' : db.stores.find((s) => s.id === id)?.name || '—')
 
-// ----- permissions -----
+// Permissions
 export const POS_PERMS = [
   ['acceptPayments', 'Take payments'],
   ['restrictedDiscounts', 'Give manager-only discounts'],
@@ -93,7 +93,7 @@ export function can(db, user, perm) {
 export const canBackOffice = (db, user) => !!roleOf(db, user).backOffice
 export const userStores = (db, user) => (!user?.storeIds?.length ? db.stores : db.stores.filter((s) => user.storeIds.includes(s.id)))
 
-// ----- migration from single-shop data (v2) -----
+// Migration from single-shop data (v2)
 export function migrateMulti(db) {
   if (!db.stores?.length) {
     db.stores = structuredClone(DEFAULT_STORES)
@@ -167,13 +167,13 @@ export function migrateMulti(db) {
     // owner's rule (1 Dec 2026): cashiers and managers sell only with an open shift; the owner always can
     if (!st.shiftRuleV2) { st.requireShift = true; st.shiftRuleV2 = true }
     if (!st.lockDefault5) { if (!st.autoLockMin) st.autoLockMin = 5; st.lockDefault5 = true }
-    // round 4: cash only moves inside an open shift (every role); big manual discounts need a manager
+    // cash only moves inside an open shift (every role); big manual discounts need a manager
     if (st.cashNeedsShift === undefined) st.cashNeedsShift = true
     if (st.discountPinPct === undefined) st.discountPinPct = 20
     // receipts follow each till's screen language unless the owner picked one (an old default forced English)
     if (!st.receiptLangV2) { if (st.receiptLang === 'en') st.receiptLang = ''; st.receiptLangV2 = true }
   }
-  // M3 (round 4): taxes saved before the 0–100 % rule are switched off (the owner sees why in Settings)
+  // taxes saved before the 0–100 % rule are switched off (the owner sees why in Settings)
   for (const t of db.taxes || []) if (!(Number(t.rate) >= 0 && Number(t.rate) <= 100)) { t.enabled = false; t.badRate = true }
   db.damaged = db.damaged || []
   db.purchaseOrders = db.purchaseOrders || []

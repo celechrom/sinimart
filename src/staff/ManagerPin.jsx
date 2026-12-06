@@ -10,7 +10,7 @@ import { money } from '../core/format'
 import { readJson, writeJson } from '../core/device'
 import { openShiftOf } from '../money/money'
 
-// ---------- lockout: 5 wrong PINs → 30 s, 10 → 5 min (and the owner hears about it) ----------
+// Lockout: 5 wrong PINs → 30 s, 10 → 5 min (and the owner hears about it)
 const GK = 'sinimart-pin-guard'
 const load = () => readJson(GK, { fails: 0, until: 0 })
 const save = (g) => writeJson(GK, g)
@@ -35,7 +35,7 @@ export function useLockCountdown() {
 // who counts as a manager: owner, or a role that may approve stock (managers)
 export const isManagerUser = (db, u) => !!u && (roleOf(db, u).fixed || can(db, u, 'bo.approveStock'))
 
-// ---------- askManagerPin({ db, title, why, need }) → employee or null ----------
+// AskManagerPin({ db, title, why, need }) → employee or null
 const Bus = { set: null }
 export function askManagerPin(opts) { return new Promise((resolve) => { if (!Bus.set) return resolve(null); Bus.set({ ...opts, resolve }) }) }
 
@@ -83,11 +83,11 @@ export function ManagerPinHost() {
   )
 }
 
-// ---------- big money: one approval rule for everything worth money (round 4) ----------
+// Big money: one approval rule for everything worth money (round 4)
 // Top ups, payments, vouchers, returns without a receipt and pay outs are added up per person for the
 // open shift (or today when no shift is open) — two RM 499.95 top ups count as RM 999.90.
 export const bigLimit = (db) => Number(db.settings.bigMoneyLimit) > 0 ? Number(db.settings.bigMoneyLimit) : 500
-// round 5: ONE running total per person per shift across everything worth money — a voucher, a top up and a pay out
+// ONE running total per person per shift across everything worth money — a voucher, a top up and a pay out
 // all count against the same limit (no more using the limit up once per kind)
 export const MONEY_TYPES = ['topup', 'voucher_sold', 'voucher_issued', 'payout', 'return_no_receipt', 'credit_adjust']
 export function runningTotal(db, userId, storeId) {
@@ -97,7 +97,7 @@ export function runningTotal(db, userId, storeId) {
     .reduce((a, e) => a + Math.abs(Number(e.amount) || 0), 0) * 100) / 100
 }
 // money one customer has paid in today (top ups and payments, any member of staff)
-// round 6: counted from the open shift (or today when none is open), reversed top ups left out
+// counted from the open shift (or today when none is open), reversed top ups left out
 export function customerToday(db, customerId, storeId) {
   const sh = openShiftOf(db, storeId), since = sh ? sh.openedAt : new Date().setHours(0, 0, 0, 0)
   return Math.round((db.creditTx || []).filter((t) => t.customerId === customerId && t.type === 'payment' && !t.reversed && !t.reversalOf && t.at >= since && (!sh || !t.storeId || t.storeId === storeId)).reduce((a, t) => a + Math.max(0, t.amount), 0) * 100) / 100
@@ -117,7 +117,7 @@ export async function bigMoneyOk(db, user, amount, what, opts = {}) {
   return askManagerPin({ db, title: opts.owner ? 'Owner approval' : 'Manager approval', why, ...(opts.owner ? { need: (e) => roleOf(db, e).fixed } : {}) })
 }
 
-// ---------- askReason({ title, why, options }) → text or null ----------
+// AskReason({ title, why, options }) → text or null
 const RBus = { set: null }
 export function askReason(opts) { return new Promise((resolve) => { if (!RBus.set) return resolve(null); RBus.set({ ...opts, resolve }) }) }
 export function ReasonHost() {
