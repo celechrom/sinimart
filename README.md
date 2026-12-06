@@ -86,12 +86,14 @@ Updates install over the old app only when signed with the same key. For a perma
 
 The browser tests need Chromium once: `npx playwright install chromium`. GitHub runs all of this on every change (Actions → **Tests**), and *Send the beta version to the shops* stops if `npm test` fails. Rolling back never waits for tests. The tests use a stand-in database and a stand-in AI, never the shop's cloud.
 
-## Source map
-- PosApp.jsx / BoApp.jsx — the two apps · useSharedDb.js — local store (IndexedDB, immer) + sync
-- cloud.js, Cloud.jsx — Supabase sync engine & setup screen · persist.js — local storage
-- model.js — shops, per-shop stock/prices, variants, roles & permissions · store.jsx — current shop
-- POS.jsx, Payment.jsx — selling · BackOffice.jsx, Manage.jsx, Reports.jsx, reportkit.jsx — back office
-- Purchasing.jsx — purchase orders & transfers · Receive.jsx + ocr/ — invoice scanning · TimeClock.jsx · Admin.jsx (roles, shops)
+## Source map (src/)
+- `PosApp.jsx`, `BoApp.jsx`, `CdsApp.jsx` — the till, the Back Office and the customer display · `BackOffice.jsx` — the Back Office menu (one list: page, menu entry, permission)
+- `core/` — shop data on the device (`useSharedDb.js`, `persist.js`, `data.js`), cloud sync (`cloud.js`), shops / roles / permissions (`model.js`), formats (`format.js`), device-only settings (`device.js`), the Android app link (`native.js`), owner alerts, translations, shared screen parts (`ui.jsx`)
+- `items/` — item list and editor, catalogue (scans, search, prices), units, price history, price tags, posters, promotions, bulk pricing
+- `sales/` — the till (`POS.jsx`, `Payment.jsx`), ticket totals and receipts (`ticket.js`), promotions, refunds, receipts screen, customer display link
+- `money/` — every money write (`money.js`), payment kinds, shifts and the cash drawer, vouchers, expenses and profit & loss, quotations / invoices / bills
+- `customers/` — customers, credit (hutang) and prepaid · `stock/` — stock & valuation, receiving (with `ocr/`), purchase orders, transfers, suppliers, expiry, bundles · `staff/` — employees, time clock, manager PIN
+- `reports/` — sales summary, reports, monthly, accounting export, void log · `devices/` — printers, scanner, displays · `ai/` — the AI assistant · `settings/` — settings, setup, shops and roles, cloud sync screen
 
 ## AI assistant (Claude)
 
