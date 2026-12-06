@@ -27,7 +27,7 @@ test('a cashier has Item list and Receive stock on the POS, and no Back Office b
   await nav.locator('[data-page="receive"]').waitFor()
   assert.equal(await nav.getByText('Open Back Office').count(), 0, 'no Back Office button for a cashier')
 
-  // the item list: find, open and change an item; no import, no delete, no cost
+  // the item list: find, open and change an item (price and cost); no import, no delete, no cost column
   await nav.locator('[data-page="items"]').click()
   const main = page.locator('.bo-main')
   await main.getByRole('button', { name: 'ADD ITEM' }).waitFor()
@@ -38,11 +38,14 @@ test('a cashier has Item list and Receive stock on the POS, and no Back Office b
   const modal = page.locator('.modal').last()
   await modal.getByText('Edit item').waitFor()
   assert.equal(await modal.getByRole('button', { name: 'Delete' }).count(), 0, 'a cashier cannot delete items')
-  assert.equal(await modal.getByLabel('Cost', { exact: true }).count(), 0)
   await modal.getByLabel(/^Price \(/).fill('3.70')
+  await modal.getByLabel('Cost', { exact: true }).fill('2.40') // a cashier can enter the cost
   await modal.getByRole('button', { name: 'SAVE', exact: true }).click()
   await page.getByText('Item saved').waitFor()
   await main.locator('tr.click').first().getByText('3.70').waitFor()
+  await main.locator('tr.click').first().click()
+  assert.equal(Number(await page.locator('.modal').last().getByLabel('Cost', { exact: true }).inputValue()), 2.4, 'the cost was saved')
+  await page.keyboard.press('Escape')
 
   // receive stock opens
   await openMenu(page); await nav.locator('[data-page="receive"]').click()

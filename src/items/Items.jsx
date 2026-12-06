@@ -77,7 +77,8 @@ function PackSizes({ preview, onChange }) {
 }
 
 // posMode: the Item list on the POS — everyone can find, add and edit items there; importing, pasting
-// and deleting stay with roles that manage items, and cost shows only to roles that may see it
+// and deleting stay with roles that manage items; everyone can enter the cost in the item window, but the
+// cost and margin columns and the cost in Export show only to roles that may see item cost
 export function Items({ db, setDb, user, cloud, posMode = false }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -289,7 +290,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
         </Modal>
       })()}
       {fromPhoto && <NewItemFromPhoto db={db} cloud={cloud} onClose={() => setFromPhoto(false)} onUse={(x) => { setFromPhoto(false); setEdit({ ...newItem(), ...x }) }} />}
-      {edit && <ItemModal db={db} setDb={setDb} item={edit} onClose={() => setEdit(null)} onSave={save} onDelete={canBulk ? () => remove(edit) : null} showCost={showCost} />}
+      {edit && <ItemModal db={db} setDb={setDb} item={edit} onClose={() => setEdit(null)} onSave={save} onDelete={canBulk ? () => remove(edit) : null} showCost={showCost || posMode} />}
     </>
   )
 }

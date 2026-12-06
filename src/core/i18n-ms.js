@@ -393,6 +393,7 @@ export const MS_PATTERNS = [
   [/^Credit limit reached — (.+) can owe (.+) more$/, 'Had kredit dicapai — $1 hanya boleh berhutang $2 lagi'],
   [/^(\d+) items?$/, (_, n) => `${n} barang`],
   [/^(\d+) variants$/, (_, n) => `${n} varian`],
+  [/^(.+) (\S+ [\d,.]+) is below its cost (\S+ [\d,.]+)$/, (_, n, p, c) => `${n} ${p} di bawah kosnya ${c}`],
   [/^Stock · (.+)$/, (_, x) => `Stok · ${x}`],
   [/^In stock \(([^)]+)\)$/, (_, u) => `Dalam stok (${u})`],
   [/^Price \(([^)]+)\) — empty = ask at sale$/, (_, c) => `Harga (${c}) — kosong = tanya semasa jualan`],
