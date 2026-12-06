@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { Download, ArrowUpDown } from 'lucide-react'
 import { money, r2, toCsv, downloadFile } from '../core/format'
 import { can, storeName } from '../core/model'
@@ -14,13 +14,15 @@ export function SalesByItem({ db, user }) {
   const [cat, setCat] = useState('all')
   const [sort, setSort] = useState(['net', -1])
   const showCost = can(db, user, 'bo.viewCost')
+  // looked up once per line, so keep them by id instead of searching the whole item list each time
+  const itemById = useMemo(() => new Map(db.items.map((i) => [i.id, i])), [db.items])
   const agg = (recs) => {
     const by = {}
     for (const r of recs) {
       for (const l of r.lines) {
         const k = l.itemId || l.name
-        const it = db.items.find((i) => i.id === l.itemId)
-        const parent = it?.parentId ? db.items.find((i) => i.id === it.parentId) : null
+        const it = itemById.get(l.itemId)
+        const parent = it?.parentId ? itemById.get(it.parentId) : null
         by[k] ??= { name: (it && !l.unitQty ? it.name : null) || l.name, cat: (parent || it)?.categoryId || null, sku: it?.sku || '', qty: 0, gross: 0, disc: 0, net: 0, cost: 0 }
         const x = by[k]
         // each line carries its own sign: refunds and items brought back in an exchange are negative
