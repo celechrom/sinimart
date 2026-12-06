@@ -37,19 +37,6 @@ export function viewItems(db, storeId) {
 }
 export const storeName = (db, id) => (id === ALL ? 'All shops' : db.stores.find((s) => s.id === id)?.name || '—')
 
-// ----- variants -----
-// A parent item (hasVariants) groups variant items (parentId). Variants are normal
-// items with their own price/cost/SKU/barcode/stock, so selling, receiving and
-// reports work on them unchanged.
-export const isParent = (i) => !!i.hasVariants
-export const variantsOf = (db, parentId) => db.items.filter((i) => i.parentId === parentId)
-export const sellableItems = (items) => items.filter((i) => !i.hasVariants)
-export function fullName(item, db) {
-  if (!item?.parentId) return item?.name
-  const p = db.items.find((x) => x.id === item.parentId)
-  return p ? `${p.name} (${item.variantName})` : item.name
-}
-
 // ----- permissions -----
 export const POS_PERMS = [
   ['acceptPayments', 'Take payments'],

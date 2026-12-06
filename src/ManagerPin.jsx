@@ -88,7 +88,6 @@ export const bigLimit = (db) => Number(db.settings.bigMoneyLimit) > 0 ? Number(d
 // round 5: ONE running total per person per shift across everything worth money — a voucher, a top up and a pay out
 // all count against the same limit (no more using the limit up once per kind)
 export const MONEY_TYPES = ['topup', 'voucher_sold', 'voucher_issued', 'payout', 'return_no_receipt', 'credit_adjust']
-export const MONEY_IN = MONEY_TYPES, MONEY_OUT = MONEY_TYPES
 export const openShiftOf = (db, storeId) => (storeId ? db.shifts.find((x) => !x.closedAt && x.storeId === storeId) : null)
 export function runningTotal(db, userId, storeId) {
   const sh = openShiftOf(db, storeId), today = new Date().setHours(0, 0, 0, 0)

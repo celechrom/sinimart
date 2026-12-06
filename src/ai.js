@@ -37,4 +37,3 @@ export async function photoForAi(file, max = 1600) {
 const TZ = 8 * 3600000, DAY = 86400000
 export const myDayStart = (ms = Date.now()) => Math.floor((ms + TZ) / DAY) * DAY - TZ
 export const ymd = (ms) => new Date(ms + TZ).toISOString().slice(0, 10)
-export const fromYmd = (s) => Date.parse(String(s).slice(0, 10) + 'T00:00:00Z') - TZ

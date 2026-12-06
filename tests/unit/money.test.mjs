@@ -3,7 +3,7 @@ import './resolve.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { seedDb, calcTicket, roundCash, r2, money, cleanPrice, takeReceiptNo, toCsv, parseTable, phoneOk, emailOk } = await import('../../src/lib.js')
+const { seedDb, calcTicket, roundCash, r2, money, takeReceiptNo, toCsv, parseTable, phoneOk, emailOk } = await import('../../src/lib.js')
 const { planRefund, pointsFor, refundableLeft } = await import('../../src/refunds.js')
 const { withAmount, crcOk, crc16, describeQr } = await import('../../src/duitnow.js')
 const { parseNum, runItemImport } = await import('../../src/itemImport.js')
@@ -37,8 +37,6 @@ test('a discount can never take a ticket below zero', () => {
 })
 
 test('typed prices and contacts are checked', () => {
-  assert.equal(cleanPrice('3.456'), 3.46)
-  assert.equal(cleanPrice(''), null)
   assert.equal(parseNum('RM 3,50'), 3.5)
   assert.equal(parseNum('1,234.50'), 1234.5)
   assert.equal(parseNum('1e3'), undefined)

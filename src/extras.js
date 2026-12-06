@@ -7,7 +7,6 @@ import { isCash, lowLevel } from './retail'
 
 // ----- barcodes: main + extra barcodes (same product, different packaging / supplier) -----
 export const codesOf = (item) => [item?.barcode, ...(item?.barcodes || [])].filter(Boolean)
-export const hasCode = (item, code) => !!code && codesOf(item).includes(code)
 export const parseCodes = (text) => [...new Set(String(text || '').split(/[\s,;|]+/).map((x) => x.trim()).filter(Boolean))]
 
 // ----- bundles / hampers: selling one takes each component out of stock -----

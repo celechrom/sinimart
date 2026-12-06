@@ -78,7 +78,6 @@ export function askScan() {
 
 // Settings → Camera scanning: on by default. Off hides every camera button.
 const cam = { on: true }
-export const cameraOn = () => cam.on
 
 // a small camera button: onCode(text) gets the scanned code
 export function ScanButton({ onCode, title = 'Scan with the camera', className = 'btn sm' }) {

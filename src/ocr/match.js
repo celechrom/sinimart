@@ -84,7 +84,6 @@ export function matchRow(row, db, supplierName = '') {
 }
 
 export const MATCH_OK = 0.8   // auto-accepted (green)
-export const MATCH_CHECK = 0.5 // suggested, needs a look (amber)
 
 const COMMON_PACKS = [6, 10, 12, 20, 24, 30, 36, 48]
 // Decide units-per-invoice-line using the item's current unit cost as a sanity check.
@@ -104,12 +103,6 @@ export function inferPack(row, item, learnedPack) {
   return best ? { packSize: best.p, priceOk: true } : { packSize: base, priceOk: false }
 }
 
-// OCR pages -> draft receiving (header + review rows)
-import { parseInvoice } from './parse'
-export function buildDraft(pages, db) {
-  const { header, rows } = parseInvoice(pages, db.suppliers || [])
-  return draftFromRows(header, rows, db)
-}
 // header { supplier, invoiceNo, date, total } + rows { desc, code, barcode, qty, unitPrice, amount, packSize, packHints } → draft
 export function draftFromRows(header, rows, db) {
   const known = (db.suppliers || []).find((s) => normText(s.name) === normText(header.supplier))

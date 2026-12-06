@@ -7,23 +7,6 @@ export const uid = (p = '') => p + Math.random().toString(36).slice(2, 9) + Date
 
 export const TILE_COLORS = ['#ff7518', '#e53935', '#d81b60', '#8e24aa', '#3949ab', '#1e88e5', '#00897b', '#43a047', '#7cb342', '#fdd835', '#6d4c41', '#757575']
 
-export function loadDb() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return migrate(JSON.parse(raw))
-  } catch { /* storage unavailable */ }
-  return seedDb()
-}
-export function saveDb(db) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); return true } catch { return false }
-}
-// POS and Back Office are separate apps sharing one store. When the other app
-// (another tab/window on this device) saves, reload our copy.
-export function onExternalChange(cb) {
-  const h = (e) => { if (e.key === STORAGE_KEY && e.newValue) { try { cb(migrate(JSON.parse(e.newValue))) } catch { /* ignore */ } } }
-  window.addEventListener('storage', h)
-  return () => window.removeEventListener('storage', h)
-}
 export function migrate(db) {
   const base = seedDb()
   for (const k of Object.keys(base)) if (db[k] === undefined) db[k] = base[k]
@@ -64,8 +47,6 @@ export const emailOk = (v) => !String(v || '').trim() || /^[^\s@]+@[^\s@]+\.[^\s
 // Limits for prices typed at the counter (bug report M7): above BIG_AMOUNT the cashier confirms
 export const MAX_PRICE = 99999.99
 export const BIG_AMOUNT = 5000
-// Prices are stored in sen (2 decimals); null/'' stays null (variable price)
-export const cleanPrice = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : r2(Number(v)))
 
 export function roundCash(amount, step) {
   if (!step) return r2(amount)
