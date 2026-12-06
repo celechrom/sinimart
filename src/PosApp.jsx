@@ -1,7 +1,7 @@
 // Sini Mart POS — the counter app (sales, receipts, shift, receive stock)
 import { useCameraScanning } from './devices/Scanner'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MessageCircle, ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X } from 'lucide-react'
+import { MessageCircle, Package, ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X } from 'lucide-react'
 import { askManagerPin, ManagerPinHost, ReasonHost } from './staff/ManagerPin'
 import { LangToggle } from './core/LangToggle'
 import { UpdateBanner, Outdated } from './core/Update'
@@ -15,9 +15,10 @@ import POS, { loadDraft, saveDraft, emptyTicket } from './sales/POS'
 import { Shifts } from './money/Shifts'
 import { Receipts } from './sales/Receipts'
 import ReceiveStock from './stock/Receive'
+import { Items } from './items/Items'
 import { HelpBox } from './ai/AiTools'
 import mascot from './assets/mascot.png'
-import { can, canBackOffice, roleOf, userStores, storeName, lockMinutes } from './core/model'
+import { can, posBackOffice, roleOf, userStores, storeName, lockMinutes } from './core/model'
 import { StoreCtx, StorePicker, loadDeviceStore, saveDeviceStore } from './core/store'
 import { ClockInOut } from './staff/TimeClock'
 import { LabelsPage } from './items/Labels'
@@ -192,7 +193,9 @@ export default function PosApp() {
     ['receipts', 'Receipts', ReceiptText, null, () => <Receipts {...props} onExchange={startExchange} training={training} />],
     ['pricecheck', 'Price check', ScanSearch, null, () => <PriceCheck db={db} storeId={storeId} user={user} />],
     ['shift', 'Shift', Clock, 'pos.shift', () => <Shifts {...props} training={training} />],
-    ['receive', 'Receive stock', ScanLine, 'pos.receiveStock', () => <ReceiveStock {...props} />],
+    // Item list and Receive stock: everyone (a cashier's stock waits for a manager's approval)
+    ['items', 'Item list', Package, null, () => <Items {...props} />],
+    ['receive', 'Receive stock', ScanLine, null, () => <ReceiveStock {...props} />],
     ['labels', 'Price tags', Tags, 'pos.labels', () => <LabelsPage {...props} />],
     ['voids', 'Void log', ShieldAlert, 'pos.viewAllReceipts', () => <AuditLog {...props} />],
     ['help', 'Help', MessageCircle, null, () => <HelpBox {...props} />],
@@ -229,7 +232,7 @@ export default function PosApp() {
               ))}
               <button onClick={() => { setDrawer(false); setUser(null) }}><Lock size={22} />Lock / switch user</button>
               {can(db, user, 'pos.vouchers') && <button onClick={() => { setDrawer(false); setVoucher(true) }}><Gift size={22} />Sell gift voucher</button>}
-              {canBackOffice(db, user) && <a className="navlink" href="./backoffice.html" target="_blank" rel="noopener"><button tabIndex={-1}><ExternalLink size={22} />Open Back Office</button></a>}
+              {posBackOffice(db, user) && <a className="navlink" href="./backoffice.html" target="_blank" rel="noopener"><button tabIndex={-1}><ExternalLink size={22} />Open Back Office</button></a>}
               <hr />
               <div className="nav-group"><ShieldCheck size={14} />Manager (PIN needed)</div>
               <button onClick={async () => {

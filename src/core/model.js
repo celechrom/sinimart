@@ -91,6 +91,9 @@ export function can(db, user, perm) {
   return false
 }
 export const canBackOffice = (db, user) => !!roleOf(db, user).backOffice
+// cashiers never see the Back Office button on the POS (they have Item list and Receive stock on the POS itself)
+export const isCashierRole = (db, user) => { const r = roleOf(db, user); return !r.fixed && (r.id === 'r_cashier' || /cashier|juruwang/i.test(r.name || '')) }
+export const posBackOffice = (db, user) => canBackOffice(db, user) && !isCashierRole(db, user)
 export const userStores = (db, user) => (!user?.storeIds?.length ? db.stores : db.stores.filter((s) => user.storeIds.includes(s.id)))
 
 // Migration from single-shop data (v2)

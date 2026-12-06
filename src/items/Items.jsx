@@ -21,7 +21,7 @@ export function ItemThumb({ db, item, size = 32 }) {
   const img = useImage(item.image)
   if (img) return <img src={img} alt="" loading="lazy" decoding="async" className="thumb" style={{ width: size, height: size }} />
   const color = item.color || db.categories.find((c) => c.id === item.categoryId)?.color || '#9e9e9e'
-  return <span className="dot" style={{ width: size, height: size, borderRadius: 6, background: color, color: textOn(color), fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(item.name)}</span>
+  return <span className="dot" data-notr style={{ width: size, height: size, borderRadius: 6, background: color, color: textOn(color), fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(item.name)}</span>
 }
 // Pack sizes of one product (Loyverse options like 1 PCS / 1 BUNGKUS / 1 PKT), asked once in the import check.
 // The owner chooses the size the stock is counted in — any size — and what each other size holds,
@@ -76,12 +76,15 @@ function PackSizes({ preview, onChange }) {
   )
 }
 
-export function Items({ db, setDb, user, cloud }) {
+// posMode: the Item list on the POS — everyone can find, add and edit items there; importing, pasting
+// and deleting stay with roles that manage items, and cost shows only to roles that may see it
+export function Items({ db, setDb, user, cloud, posMode = false }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
-  const canEdit = can(db, user, 'bo.items')
-  const showCost = can(db, user, 'bo.viewCost')
+  const canBulk = can(db, user, 'bo.items')
+  const canEdit = posMode || canBulk
+  const showCost = can(db, user, 'bo.viewCost') || (posMode && can(db, user, 'pos.viewCost'))
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('all')
   const [stock, setStockF] = useState('all')
@@ -113,9 +116,9 @@ export function Items({ db, setDb, user, cloud }) {
       // pack sizes: the item's row is its stock unit (Holds 1), then one row per size with what it holds
       const packs = !p && i.units?.length ? i.units : []
       const yn = (v) => (v ? 'Y' : 'N')
-      return [[i.id, p ? p.name : i.name, packs.length ? baseUnit(i) : i.variantName || '', packs.length ? 1 : '', catName((p || i).categoryId), i.sku, i.barcode, (i.barcodes || []).join(' '), i.price ?? '', i.cost, yn(i.soldBy === 'weight'), yn(i.trackStock), i.lowStock, yn(i.available !== false), yn(i.ageCheck),
+      return [[i.id, p ? p.name : i.name, packs.length ? baseUnit(i) : i.variantName || '', packs.length ? 1 : '', catName((p || i).categoryId), i.sku, i.barcode, (i.barcodes || []).join(' '), i.price ?? '', showCost ? i.cost : '', yn(i.soldBy === 'weight'), yn(i.trackStock), i.lowStock, yn(i.available !== false), yn(i.ageCheck),
         ...db.stores.flatMap((x) => [stockOf(i, x.id), i.priceBy?.[x.id] ?? '']), ...levelsOf(db).map((lv) => i.levelPrices?.[lv.id] ?? '')],
-      ...packs.map((u) => [i.id, '', u.name, u.qty, '', '', u.barcode || '', '', u.price ?? '', u.cost ?? '', '', '', '', yn(i.available !== false), yn(i.ageCheck),
+      ...packs.map((u) => [i.id, '', u.name, u.qty, '', '', u.barcode || '', '', u.price ?? '', showCost ? u.cost ?? '' : '', '', '', '', yn(i.available !== false), yn(i.ageCheck),
         ...db.stores.flatMap((x) => ['', u.priceBy?.[x.id] ?? '']), ...levelsOf(db).map(() => '')])]
     }),
   ]))
@@ -217,9 +220,9 @@ export function Items({ db, setDb, user, cloud }) {
         <td><div className="row" style={{ gap: 10, paddingLeft: child ? 34 : 0 }}>
           {vs ? <button className="iconbtn" style={{ padding: 2 }} onClick={(e) => { e.stopPropagation(); setOpen({ ...open, [i.id]: !open[i.id] }) }}>{open[i.id] ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button> : !child && <span style={{ width: 20 }} />}
           <ItemThumb db={db} item={i} />
-          <div>{child ? i.variantName : i.name}{vs && <span className="badge gray" style={{ marginLeft: 6 }}>{vs.length} variants</span>}{i.available === false && <span className="badge gray" style={{ marginLeft: 6 }}>hidden</span>}
+          <div><span data-notr>{child ? i.variantName : i.name}</span>{vs && <span className="badge gray" style={{ marginLeft: 6 }}>{`${vs.length} variants`}</span>}{i.available === false && <span className="badge gray" style={{ marginLeft: 6 }}>hidden</span>}
             {!vs && <div className="small muted">{i.sku}{i.barcode ? ' · ' + i.barcode : ''}</div>}</div></div></td>
-        <td className="hide-sm">{child ? '' : catName(i.categoryId)}</td>
+        <td className="hide-sm" data-notr>{child ? '' : catName(i.categoryId)}</td>
         <td className="num">{vs ? (prices.length ? (Math.min(...prices) === Math.max(...prices) ? m(prices[0]) : `${m(Math.min(...prices))} – ${m(Math.max(...prices))}`) : '—') : i.price == null ? 'Variable' : m(storeId === ALL ? i.price : priceOf(i, storeId))}{i.soldBy === 'weight' ? '/kg' : ''}{!vs && storeId !== ALL && i.priceBy?.[storeId] != null && <span className="badge" style={{ marginLeft: 4 }}>shop price</span>}</td>
         {showCost && <td className="num hide-sm">{vs ? '' : m(i.cost)}</td>}
         {showCost && <td className="num hide-sm">{vs ? '' : margin}</td>}
@@ -239,20 +242,20 @@ export function Items({ db, setDb, user, cloud }) {
         <select aria-label="Stock level" className="input" value={stock} onChange={(e) => setStockF(e.target.value)}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select>
         <SearchBox value={q} onChange={setQ} ph="Name, SKU, barcode" />
         <div style={{ flex: 1 }} />
-        {canEdit && <><input ref={fileRef} type="file" accept=".csv,.txt,.tsv" hidden onChange={(e) => { if (e.target.files[0]) importCsv(e.target.files[0]); e.target.value = '' }} />
+        {canBulk && <><input ref={fileRef} type="file" accept=".csv,.txt,.tsv" hidden onChange={(e) => { if (e.target.files[0]) importCsv(e.target.files[0]); e.target.value = '' }} />
           <button className="btn" onClick={() => fileRef.current.click()}><Upload size={16} />Import CSV</button>
           <button className="btn" onClick={() => setPaste('')}><ClipboardPaste size={16} />Paste from Excel</button></>}
         <button className="btn" onClick={exportCsv}><Download size={16} />Export</button>
       </Toolbar>
       <div className="card tbl-wrap">
         <table className="tbl">
-          <thead><tr><th>Item name</th><th className="hide-sm">Category</th><th className="num">Price</th>{showCost && <th className="num hide-sm">Cost</th>}{showCost && <th className="num hide-sm">Margin</th>}<th className="num">Stock · {storeName(db, storeId)}</th></tr></thead>
+          <thead><tr><th>Item name</th><th className="hide-sm">Category</th><th className="num">Price</th>{showCost && <th className="num hide-sm">Cost</th>}{showCost && <th className="num hide-sm">Margin</th>}<th className="num">{`Stock · ${storeName(db, storeId)}`}</th></tr></thead>
           <tbody>{shownRows.map((i) => [<ItemRow key={i.id} i={i} />, ...(i.hasVariants && open[i.id] ? kids(i.id).map((v) => <ItemRow key={v.id} i={v} child />) : [])])}
             {!rows.length && <tr><td colSpan={6} className="muted">No items</td></tr>}</tbody>
         </table>
         {moreRows}
       </div>
-      <div className="muted small">{rows.length} item{rows.length === 1 ? '' : 's'} · Import reads columns such as Name, Category, SKU, Barcode, Price, Cost, Stock (English or Malay headings, Loyverse exports too), plus "Stock: &lt;shop name&gt;" and "Price: &lt;shop name&gt;"</div>
+      <div className="muted small"><span>{`${rows.length} ${rows.length === 1 ? 'item' : 'items'}`}</span>{canBulk && <> · Import reads columns such as Name, Category, SKU, Barcode, Price, Cost, Stock (English or Malay headings, Loyverse exports too), plus "Stock: &lt;shop name&gt;" and "Price: &lt;shop name&gt;"</>}</div>
       {paste != null && <Modal wide title="Paste items from Excel or Google Sheets" onClose={() => setPaste(null)} footer={<button className="btn primary" disabled={!paste.trim()} onClick={() => { importRows(parseTable(paste)); setPaste(null) }}>CHECK & IMPORT</button>}>
         <div className="muted small" style={{ marginBottom: 8 }}>In Excel, select your item list <b>including the heading row</b> (e.g. Name, Barcode, Price, Cost, Category, Stock), copy, and paste here. Existing items are matched by barcode or SKU and updated. You see a check of every row before anything is saved.</div>
         <textarea className="input" rows={12} style={{ fontFamily: 'monospace', fontSize: 12 }} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'Name\tBarcode\tPrice\tCost\tCategory\tStock\nMILO 1KG\t9556001000059\t21.90\t17.20\tDRINKS\t24'} />
@@ -286,7 +289,7 @@ export function Items({ db, setDb, user, cloud }) {
         </Modal>
       })()}
       {fromPhoto && <NewItemFromPhoto db={db} cloud={cloud} onClose={() => setFromPhoto(false)} onUse={(x) => { setFromPhoto(false); setEdit({ ...newItem(), ...x }) }} />}
-      {edit && <ItemModal db={db} setDb={setDb} item={edit} onClose={() => setEdit(null)} onSave={save} onDelete={() => remove(edit)} showCost={showCost} />}
+      {edit && <ItemModal db={db} setDb={setDb} item={edit} onClose={() => setEdit(null)} onSave={save} onDelete={canBulk ? () => remove(edit) : null} showCost={showCost} />}
     </>
   )
 }
@@ -421,7 +424,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
           <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>{levels.map((lv) => <label key={lv.id} className="small" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lv.name}<input className="input rv-n" style={{ width: 120 }} type="number" step="0.01" placeholder={f.price === '' || f.price == null ? '' : String(f.price)} value={f.levelPrices[lv.id] ?? ''} onChange={(e) => setF({ ...f, levelPrices: { ...f.levelPrices, [lv.id]: e.target.value } })} /></label>)}</div>
         </Field>}
         <Field label="Per shop">
-          <table className="tbl"><thead><tr><th>Shop</th>{f.trackStock && <th className="num">In stock ({f.unitName})</th>}<th className="num">Price at this shop</th>{f.trackStock && <th className="num">Low stock alert</th>}</tr></thead>
+          <table className="tbl"><thead><tr><th>Shop</th>{f.trackStock && <th className="num">{`In stock (${f.unitName})`}</th>}<th className="num">Price at this shop</th>{f.trackStock && <th className="num">Low stock alert</th>}</tr></thead>
             <tbody>{db.stores.map((x) => <tr key={x.id}><td>{x.name}</td>
               {f.trackStock && <td className="num">{stockNote ? <span className="muted small">{stockNote}</span> : <><input className="input rv-n" type="number" step="any" aria-label={'In stock at ' + x.name} aria-invalid={!!errs.shopStock[x.id]} value={f.stockBy[x.id] ?? 0} onChange={(e) => setF({ ...f, stockBy: { ...f.stockBy, [x.id]: e.target.value } })} />{errs.shopStock[x.id] && <div className="field-err">{errs.shopStock[x.id]}</div>}</>}</td>}
               <td className="num"><input className="input rv-n" style={{ width: 110 }} type="number" step="0.01" aria-label={'Price at ' + x.name} aria-invalid={!!errs.shopPrice[x.id]} placeholder={f.price === '' || f.price == null ? 'Variable' : String(f.price)} value={f.priceBy[x.id] ?? ''} onChange={(e) => setF({ ...f, priceBy: { ...f.priceBy, [x.id]: e.target.value } })} />{errs.shopPrice[x.id] && <div className="field-err">{errs.shopPrice[x.id]}</div>}</td>
@@ -442,7 +445,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
             {[['CARTON', 24], ['CARTON', 12], ['PACK', 6], ['DOZEN', 12], ['BOX', 10]].map(([n, q]) => <button key={n + q} className="btn sm" onClick={() => setF({ ...f, units: [...f.units, { id: uid('u_'), name: n, qty: q, price: '', cost: '', barcode: '' }] })}><Plus size={12} />{n} {q}</button>)}
             <button className="btn sm" onClick={() => setF({ ...f, units: [...f.units, { id: uid('u_'), name: '', qty: 2, price: '', cost: '', barcode: '' }] })}><Plus size={12} />Other</button>
           </div>
-          <div className="muted small">Scanning a carton's barcode at the POS sells the whole carton; stock goes down by the {f.unitName} inside. Purchase orders and invoices can use cartons too.</div>
+          <div className="muted small">{`Scanning a carton's barcode at the POS sells the whole carton; stock goes down by the ${f.unitName} inside. Purchase orders and invoices can use cartons too.`}</div>
         </Field>
       </> : <>
         <div className="grid2" style={{ marginTop: 14 }}>

@@ -5,7 +5,7 @@ import { money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, phoneMsg, emailOk, TILE
 import { calcTicket, isVariableDisc, discValue, discLabel } from './ticket'
 import { Modal, Field, initials, toast, askConfirm, rowButton } from '../core/ui'
 import Payment from './Payment'
-import { viewItems, can, roleOf, canBackOffice } from '../core/model'
+import { viewItems, can, roleOf } from '../core/model'
 import { useStore } from '../core/store'
 import { useImage } from '../core/images'
 import { logAudit } from '../core/audit'
@@ -498,7 +498,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
                     {shelf ? <p>{canLayout ? 'Put your most sold items on this shelf for fast access.' : 'This shelf is empty.'}</p>
                       : <p>{canLayout ? 'Add a shelf with your most sold items for fast access.' : 'No shelves yet.'}</p>}
                     {canLayout ? (shelf ? <button className="btn primary big" onClick={() => { setEditing(true); setSelSlot(null) }}>EDIT SHELF</button> : <button className="btn primary big" onClick={() => setModal({ type: 'newpage' })}>ADD A SHELF</button>) : null}
-                    {!db.items.length ? <p className="small"><b>No items yet.</b> {canBackOffice(db, user) ? <>Add them in the Back Office → Items (type them in, paste from Excel or import your list). <a href="./backoffice.html" target="_blank" rel="noopener">Open Back Office</a></> : 'Ask the owner or a manager to add the items in the Back Office.'}</p>
+                    {!db.items.length ? <p className="small"><b>No items yet.</b> Add them in Menu → Item list.</p>
                       : <p className="small muted">Use search to find any item, or scan a barcode.</p>}
                   </div>
                 )}
