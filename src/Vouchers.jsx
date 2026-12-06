@@ -7,11 +7,12 @@ import { Modal, Field, toast, printNode, askConfirm } from './ui'
 import { storeName, can, roleOf } from './model'
 import { bigMoneyOk, askManagerPin } from './ManagerPin'
 import { notify } from './extras'
-import { isCash, logAudit } from './retail'
+import { logAudit } from './retail'
 import { cashOk } from './valid'
 import { newVoucherCode, voucherBalance, voucherState } from './extras'
 import { printerReady, sendBytes, voucherBytes, printerCfg } from './printer'
 import { Barcode } from './Labels'
+import { isCashPay } from './payKinds'
 
 const expiryFrom = (db, from = Date.now()) => { const months = Number(db.settings.voucherMonths) || 0; if (!months) return null; const d = new Date(from); d.setMonth(d.getMonth() + months); return isoDay(d) }
 
@@ -42,7 +43,7 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
   const step = Number(s.cashRounding) >= 0.05 ? 0.05 : 0.01
   // cash for vouchers is counted in the open shift's drawer, rounded to 5 sen like any cash sale (M10)
   const shift = db.shifts.find((x) => !x.closedAt && x.storeId === storeId)
-  const cash = isCash(f.method)
+  const cash = isCashPay(s, f.method)
   const collect = cash ? roundCash(value * count, s.cashRounding) : r2(value * count)
   const blocked = cash && !shift
   // N15: whole numbers only, values a customer can actually pay in cash
@@ -67,7 +68,7 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
       d.vouchers = [...(d.vouchers || []), ...list]
       const total = r2(value * count)
       const sh = d.shifts.find((x) => !x.closedAt && x.storeId === storeId)
-      if (sh && isCash(f.method)) sh.moves.push({ id: uid(), kind: 'in', amount: roundCash(total, d.settings.cashRounding), note: 'Gift voucher ' + list.map((v) => v.code).join(', '), at: Date.now(), by: user.id })
+      if (sh && isCashPay(d.settings, f.method)) sh.moves.push({ id: uid(), kind: 'in', amount: roundCash(total, d.settings.cashRounding), note: 'Gift voucher ' + list.map((v) => v.code).join(', '), at: Date.now(), by: user.id })
       logAudit(d, { type: 'voucher_sold', storeId, employeeId: user.id, detail: `${count} × ${m(value)} by ${f.method}` + (by.id !== user.id ? ` (approved by ${by.name})` : ''), amount: total })
       return d
     })
@@ -84,7 +85,7 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
         <button className="btn" disabled={!f.phone.replace(/\D/g, '')} onClick={() => openExternal(waLink(f.phone, voucherMsg(db, made)))}><MessageCircle size={16} />WhatsApp</button>
       </div>
       {made.length > 5 && <button className="btn block" style={{ marginTop: 10 }} onClick={() => { for (const v of made) printVoucher(db, v) }}><Printer size={16} />PRINT ALL {made.length}</button>}
-      {!isCash(f.method) && <div className="muted small" style={{ marginTop: 8 }}>Paid by {f.method} — not counted in the cash drawer.</div>}
+      {!isCashPay(s, f.method) && <div className="muted small" style={{ marginTop: 8 }}>Paid by {f.method} — not counted in the cash drawer.</div>}
     </Modal>
   )
   return (

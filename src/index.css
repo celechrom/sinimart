@@ -685,3 +685,8 @@ img, video, canvas { max-width: 100%; }
 .ih-item.gone { background: var(--surface-2); }
 .ih-item .ih-step { padding-left: 12px; border-left: 2px solid var(--line); margin-top: 3px; }
 .tline .added-by { color: var(--muted); font-size: 12px; margin-top: 2px; }
+/* Settings → payment types: one row per type with its kind */
+.pay-kinds { display: flex; flex-direction: column; gap: 6px; margin: -4px 0 14px; }
+.pay-kind { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.pay-kind > span { flex: 0 0 120px; overflow-wrap: anywhere; }
+.pay-kind select { flex: 0 1 280px; min-width: 0; }

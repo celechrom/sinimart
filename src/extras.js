@@ -3,9 +3,10 @@
 import { r2, uid, money, fmtDT, fmtDate, isoDay, startOfDay, addDays, toCsv } from './lib'
 import { addStock, stockOf, storeName } from './model'
 import { fetchT } from './net'
-import { isCash, lowLevel } from './retail'
+import { lowLevel } from './retail'
 import { latestDb } from './live'
 import { readJson, writeJson, savedNames, forget } from './device'
+import { isCashPay, VOUCHER } from './payKinds'
 
 // ----- barcodes: main + extra barcodes (same product, different packaging / supplier) -----
 export { codesOf } from './catalog'
@@ -59,7 +60,7 @@ export const levelsOf = (db) => db.settings.priceLevels || []
 export { levelPrice } from './catalog'
 
 // ----- gift vouchers: balance = value + sum of the voucher ledger (redemptions are negative) -----
-export const VOUCHER = 'Voucher'
+export { VOUCHER }
 export function voucherBalance(db, v) {
   if (!v) return 0
   return r2(Number(v.value) + (db.voucherTx || []).filter((t) => t.voucherId === v.id).reduce((a, t) => a + t.amount, 0))
@@ -110,7 +111,7 @@ export function daysLeft(stock, sold, days) {
 export const DENOMS = [100, 50, 20, 10, 5, 1, 0.5, 0.2, 0.1, 0.05]
 export function summarizeShift(db, sh) {
   const rec = db.receipts.filter((r) => r.shiftId === sh.id)
-  const cashOf = (r) => r.payments.filter((p) => isCash(p.type)).reduce((a, p) => a + p.amount, 0)
+  const cashOf = (r) => r.payments.filter((p) => isCashPay(db.settings, p.type)).reduce((a, p) => a + p.amount, 0)
   // cash in vs cash given back (a return without a receipt is a sale with negative cash: it is a refund)
   const cashSales = r2(rec.reduce((a, r) => a + Math.max(0, cashOf(r)), 0))
   const cashRefunds = r2(rec.reduce((a, r) => a + Math.max(0, -cashOf(r)), 0))

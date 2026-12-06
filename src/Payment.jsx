@@ -2,19 +2,21 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, Banknote, CreditCard, QrCode, Wallet, Check, Printer, Mail, Trash2, SplitSquareHorizontal, BookUser, Gift, MessageCircle, Undo2 } from 'lucide-react'
 import { money, r2, roundCash, fmtDT, waLink, openExternal, emailOk, fmtIso } from './lib'
 import { toast, askConfirm } from './ui'
-import { isCash, balanceOf } from './retail'
+import { balanceOf } from './retail'
 import { printReceiptDirect, openDrawer, printerCfg } from './printer'
 import { cdsSend } from './cds'
-import { VOUCHER, findVoucher, voucherState, voucherBalance } from './extras'
+import { findVoucher, voucherState, voucherBalance } from './extras'
 import { tr, getLang } from './i18n'
 import { saleQrText, qrDataUrl, shopQr } from './duitnow'
 import { clip, RESERVED_PAY } from './valid'
 import { useStore } from './store'
 import { Modal } from './ui'
 import { pointsFor } from './refunds'
+import { CREDIT, VOUCHER, payKind, isCashPay } from './payKinds'
 
-export const CREDIT = 'Credit (hutang)'
-const iconFor = (t) => (isCash(t) ? Banknote : /card|kad/i.test(t) ? CreditCard : /qr/i.test(t) ? QrCode : t === CREDIT ? BookUser : t === VOUCHER ? Gift : Wallet)
+export { CREDIT }
+const ICON = { cash: Banknote, card: CreditCard, qr: QrCode, credit: BookUser, voucher: Gift }
+const iconFor = (s, t) => ICON[payKind(s, t)] || Wallet
 
 export default function Payment({ db, calc, ticket, customer, onBack, onComplete, onNewSale, canCredit, training }) {
   const s = db.settings
@@ -47,7 +49,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     setDone({ change, receipt: receipt || null, total: r2(calc.total + round) })
     cdsSend({ type: 'done', total: r2(calc.total + round), change, saved: (calc.promos || []).reduce((a, x) => a + x.amount, 0), currency: s.currency })
     const pc = printerCfg()
-    if (!training && pc.drawerOnCash && pays.some((p) => isCash(p.type) && p.amount !== 0)) openDrawer()
+    if (!training && pc.drawerOnCash && pays.some((p) => isCashPay(s, p.type) && p.amount !== 0)) openDrawer()
     if (pc.autoPrint && receipt) printReceiptDirect(receipt, db)
   }
 
@@ -73,7 +75,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
 
   const pay = async (type, sure) => {
     if (type === VOUCHER) { setVcode(''); return }
-    const isC = isCash(type)
+    const isC = isCashPay(s, type)
     if (remaining <= 0) return
     if (isC && noShift) { toast(shiftMsg); return }
     if (type === CREDIT) {
@@ -108,8 +110,8 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   }
   // exchange where the customer gets money back
   const payBack = async (type) => {
-    const due = isCash(type) ? roundCash(calc.total, s.cashRounding) : calc.total
-    if (isCash(type) && noShift) { toast(shiftMsg); return }
+    const due = isCashPay(s, type) ? roundCash(calc.total, s.cashRounding) : calc.total
+    if (isCashPay(s, type) && noShift) { toast(shiftMsg); return }
     if (!(await askConfirm(<><b>Give back {m(Math.abs(due))} by {type}?</b><p>This finishes the {pureReturn ? 'return' : 'exchange'} and can't be undone.</p></>, { ok: 'GIVE BACK' }))) return
     finish([{ type, amount: due, tendered: due }], r2(due - calc.total), 0)
   }
@@ -156,7 +158,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
           <div className="pay-card">
             {noShift && <div className="rv-warn" style={{ marginBottom: 8 }}>No shift is open in this shop — cash can't be taken or given back until one is opened.</div>}
             <div className="paytypes">
-              {giveBack ? s.paymentTypes.map((t) => { const Ic = iconFor(t); return <button key={t} onClick={() => payBack(t)}><Undo2 size={22} /><Ic size={22} />{t.toUpperCase()}</button> })
+              {giveBack ? s.paymentTypes.map((t) => { const Ic = iconFor(s, t); return <button key={t} onClick={() => payBack(t)}><Undo2 size={22} /><Ic size={22} />{t.toUpperCase()}</button> })
                 : <button onClick={() => finish([{ type: s.paymentTypes[0] || 'Cash', amount: 0, tendered: 0 }], 0, 0)}><Check size={26} />COMPLETE</button>}
             </div>
           </div>
@@ -214,11 +216,11 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
           <div className="quick">{quick.map((v) => <button key={v} onClick={() => setCash(String(v))}>{m(v)}</button>)}</div>
           {noShift && <div className="rv-warn" style={{ margin: '8px 0' }}>No shift is open in this shop — take card, QR or e-wallet, or open a shift for cash.</div>}
           <div className="paytypes">
-            {payTypes.map((t) => { const Ic = iconFor(t); return <button key={t} onClick={() => pay(t)}><Ic size={26} />{label(t)}</button> })}
+            {payTypes.map((t) => { const Ic = iconFor(s, t); return <button key={t} onClick={() => pay(t)}><Ic size={26} />{label(t)}</button> })}
           </div>
           {(qrText || qrImg) && <button className="btn block" style={{ marginTop: 10 }} onClick={() => setShowQr(true)}><QrCode size={18} />SHOW DUITNOW QR{qrText ? ' · ' + m(remaining) : ''}</button>}
         </div>
-        {showQr && <Modal title={qrText ? `Scan to pay ${m(remaining)}` : 'Scan to pay with DuitNow QR'} onClose={() => setShowQr(false)} footer={<button className="btn primary" onClick={() => { setShowQr(false); const t = s.paymentTypes.find((x) => /qr|duitnow/i.test(x)); if (t) pay(t, true) }}>CUSTOMER HAS PAID</button>}>
+        {showQr && <Modal title={qrText ? `Scan to pay ${m(remaining)}` : 'Scan to pay with DuitNow QR'} onClose={() => setShowQr(false)} footer={<button className="btn primary" onClick={() => { setShowQr(false); const t = s.paymentTypes.find((x) => payKind(s, x) === 'qr'); if (t) pay(t, true) }}>CUSTOMER HAS PAID</button>}>
           <div style={{ textAlign: 'center' }}><img src={qrText ? qrDataUrl(qrText, 320) : qrImg} alt="DuitNow QR" style={{ width: 300, height: 300, objectFit: 'contain' }} />
             <div className="muted small">{qrText ? 'The amount is already filled in.' : 'The customer types the amount: ' + m(remaining)} Check the payment notification before you press "Customer has paid".</div></div>
         </Modal>}

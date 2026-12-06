@@ -29,6 +29,7 @@ import { CREDIT } from './Payment'
 import { addCredit, logAudit } from './retail'
 import { planRefund, refundableLeft, pointsForRefund, applyRefundPoints, addRefunded, returnCredit } from './refunds'
 import { readJson, writeJson } from './device'
+import { isCashPay } from './payKinds'
 
 // [key, label, icon, permission]
 const SECTIONS = [
@@ -376,7 +377,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
     const amount = r2(parts.reduce((a, x) => a + x.amount, 0))
     if (Math.abs(amount - p.amount) > 0.001) { toast('The refund split must add up to ' + m(p.amount)); return }
     // H5 (round 4): cash given back comes out of an open shift's drawer
-    if (s.cashNeedsShift !== false && parts.some((x) => /cash|tunai/i.test(x.type)) && !db.shifts.some((x) => !x.closedAt && x.storeId === orig.storeId)) { toast(`Open a shift at ${storeName(db, orig.storeId)} first — cash given back is counted in the shift`); return }
+    if (s.cashNeedsShift !== false && parts.some((x) => isCashPay(s, x.type)) && !db.shifts.some((x) => !x.closedAt && x.storeId === orig.storeId)) { toast(`Open a shift at ${storeName(db, orig.storeId)} first — cash given back is counted in the shift`); return }
     const pts = pointsForRefund(orig, amount, p.final)
     const rec = buildReceipt({
       no: loadCfg()?.orgId ? nextDeviceNo('receipt') : s.nextReceiptNo, date: Date.now(), lines: p.rl,

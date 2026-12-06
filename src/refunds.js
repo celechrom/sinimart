@@ -4,7 +4,7 @@
 // - cash refunds are rounded to 5 sen like cash sales
 // - loyalty points earned on the sale are taken back, points spent on it are given back
 import { r2, roundCash } from './lib'
-import { isCash } from './retail'
+import { isCashPay } from './payKinds'
 
 const key = (p) => (p.voucherId ? 'v:' + p.voucherId : 't:' + p.type)
 
@@ -48,10 +48,10 @@ export function planRefund(db, orig, raw, final, step) {
   else {
     split = methods.map((x) => ({ ...x, amount: r2(amount * x.left / total) }))
     // cash goes back in 5 sen steps; the difference moves to a non-cash method if there is one
-    for (const x of split) if (isCash(x.type)) x.amount = Math.min(x.left, roundCash(x.amount, step))
+    for (const x of split) if (isCashPay(db.settings, x.type)) x.amount = Math.min(x.left, roundCash(x.amount, step))
     const diff = r2(amount - split.reduce((a, x) => a + x.amount, 0))
     if (diff) {
-      const other = split.filter((x) => !isCash(x.type)).sort((a, b) => b.amount - a.amount)[0]
+      const other = split.filter((x) => !isCashPay(db.settings, x.type)).sort((a, b) => b.amount - a.amount)[0]
       if (other) other.amount = Math.max(0, Math.min(other.left, r2(other.amount + diff)))
     }
   }

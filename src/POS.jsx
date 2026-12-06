@@ -7,7 +7,7 @@ import Payment from './Payment'
 import { viewItems, can, roleOf, canBackOffice } from './model'
 import { useStore } from './store'
 import { useImage } from './images'
-import { unitsOf, findCode, fmtQty, lowLevel, logAudit, balanceOf, promoPriceFor, addCredit, isCash } from './retail'
+import { unitsOf, findCode, fmtQty, lowLevel, logAudit, balanceOf, promoPriceFor, addCredit } from './retail'
 import { cdsSend } from './cds'
 import { openDrawer as kickDrawer } from './printer'
 import { isBundle, bundleAvail, levelsOf, levelPrice, notify } from './extras'
@@ -20,6 +20,7 @@ import { askReason, askManagerPin, isManagerUser, bigMoneyOk, bigLimit } from '.
 import { uniqueName, clip, TICKET_NAME_MAX, NAME_MAX, cashOk } from './valid'
 import { readJson, writeJson, readText, writeText, forget } from './device'
 import { searchItems } from './catalog'
+import { isCashPay } from './payKinds'
 
 export const emptyTicket = () => ({ lines: [], discountIds: [], customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
@@ -781,14 +782,14 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
   })()
   const lastTopOk = reverseWhy === '' ? lastTop : null
   const reverseTop = async (t) => {
-    if (await askConfirm(<><b>Reverse {money(t.amount, s)} {t.note === 'Top up' ? 'top up' : 'payment'} at {new Date(t.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}?</b><p>{cur.name}'s balance goes back by {money(t.amount, s)}.{isCash(t.method) ? ' The cash is taken out of the drawer.' : ''}</p></>, { ok: 'REVERSE' }) !== true) return
+    if (await askConfirm(<><b>Reverse {money(t.amount, s)} {t.note === 'Top up' ? 'top up' : 'payment'} at {new Date(t.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}?</b><p>{cur.name}'s balance goes back by {money(t.amount, s)}.{isCashPay(s, t.method) ? ' The cash is taken out of the drawer.' : ''}</p></>, { ok: 'REVERSE' }) !== true) return
     const by = isManagerUser(db, user) ? user : await askManagerPin({ db, title: 'Manager approval', why: 'Reversing a payment needs a manager or the owner.' }); if (!by) return
     setDb((d) => {
       const o = (d.creditTx || []).find((x) => x.id === t.id); if (!o || o.reversed) return d
       o.reversed = true
       addCredit(d, { customerId: cur.id, type: 'payment', amount: -t.amount, method: t.method, storeId, employeeId: user.id, note: 'Reversed', reversalOf: t.id })
       const sh = d.shifts.find((x) => !x.closedAt && x.storeId === storeId)
-      if (sh && isCash(t.method)) sh.moves.push({ id: uid(), kind: 'out', amount: t.amount, note: 'Reversed top up: ' + cur.name, at: Date.now(), by: user.id })
+      if (sh && isCashPay(s, t.method)) sh.moves.push({ id: uid(), kind: 'out', amount: t.amount, note: 'Reversed top up: ' + cur.name, at: Date.now(), by: user.id })
       logAudit(d, { type: 'topup_reverse', storeId, employeeId: user.id, detail: `${cur.name}: ${t.method}${by.id !== user.id ? ' (approved by ' + by.name + ')' : ''}`, amount: -t.amount })
       return d
     })
@@ -824,7 +825,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
             {hist && <div style={{ marginTop: 10, maxHeight: 420, overflow: 'auto' }}><div className="muted small" style={{ marginBottom: 6 }}>Tap a purchase to see who added each item and when. Staff only — the customer doesn't see this.</div><CreditHistory db={db} customerId={cur.id} /></div>}
             {pay && (() => {
               // H5: a top up / repayment is checked, confirmed with the numbers, and big ones need a manager
-              const amt = r2(Number(pay.amount)), cash = isCash(pay.type)
+              const amt = r2(Number(pay.amount)), cash = isCashPay(s, pay.type)
               const err = pay.amount === '' ? 'Type the amount' : !(Number(pay.amount) > 0) ? 'More than 0' : Math.abs(Number(pay.amount) * 100 - Math.round(Number(pay.amount) * 100)) > 1e-6 ? 'Whole sen only' : amt > 10000 ? 'At most RM 10,000 at a time' : cash && !cashOk(amt, Number(s.cashRounding) || 0) ? 'Cash goes in 5 sen steps' : cash && s.cashNeedsShift !== false && !db.shifts.some((x) => !x.closedAt && x.storeId === storeId) ? 'Open a shift first — cash is counted in the shift' : ''
               const after = r2(bal - amt)
               const save = async () => {
@@ -844,7 +845,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
               }
               return <div style={{ marginTop: 10 }}><div className="row" style={{ flexWrap: 'wrap' }}>
                 <input className="input" style={{ width: 120 }} type="number" min="0" step={cash ? s.cashRounding || 0.01 : 0.01} autoFocus placeholder="Amount" aria-label="Top up amount" aria-invalid={!!err && pay.amount !== ''} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') save() }} />
-                <select aria-label="Payment type" className="input" style={{ width: 'auto' }} value={pay.type} onChange={(e) => setPay({ ...pay, type: e.target.value })}>{s.paymentTypes.filter((t) => !/credit|hutang/i.test(t)).map((t) => <option key={t}>{t}</option>)}</select>
+                <select aria-label="Payment type" className="input" style={{ width: 'auto' }} value={pay.type} onChange={(e) => setPay({ ...pay, type: e.target.value })}>{s.paymentTypes.map((t) => <option key={t}>{t}</option>)}</select>
                 <button className="btn primary" disabled={!!err} onClick={save}>SAVE</button>
                 <button className="btn ghost" onClick={() => setPay(null)}>Cancel</button></div>
                 {err && pay.amount !== '' && <div className="field-err">{err}</div>}

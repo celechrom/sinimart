@@ -8,7 +8,7 @@ import { askManagerPin, bigMoneyOk, bigLimit, askReason } from './ManagerPin'
 import { ScanButton, askScan } from './Scanner'
 import { useStore } from './store'
 import { useImage, putImage, deleteImage, photoToDataUrl } from './images'
-import { recordPrice, queueTag, fmtQty, lowLevel, addBatch, findCode, baseUnit, isCash, logAudit } from './retail'
+import { recordPrice, queueTag, fmtQty, lowLevel, addBatch, findCode, baseUnit, logAudit } from './retail'
 import { NAME_MAX, ITEM_NAME_MAX, TICKET_NAME_MAX, sameName, clip, RESERVED_PAY } from './valid'
 const RECEIPT_LINE_MAX = 120
 import { parseCodes, bundleCost, levelsOf } from './extras'
@@ -19,6 +19,7 @@ import { DuitNowCard, PriceLevelsCard, AlertsCard, PosOptionsCard } from './Setu
 import { NewItemFromPhoto } from './AiAssistant'
 import { mapHeaders, previewItemImport, importItemRows, warningGroups, packGroups, packFactors, sureSizes } from './itemImport'
 import { matchesText, searchItems, findBarcode } from './catalog'
+import { payKind, KINDS } from './payKinds'
 
 const Toolbar = ({ children }) => <div className="toolbar">{children}</div>
 const SearchBox = ({ value, onChange, ph = 'Search' }) => (
@@ -867,7 +868,7 @@ export function settingsErrors(f) {
   const longP = pt.find((x) => x.length > 20), resv = pt.find((x) => RESERVED_PAY.test(x))
   if (longP) e.paymentTypes = `"${clip(longP, 20)}" is too long — at most 20 letters each`
   else if (resv) e.paymentTypes = `"${resv}" is built in — the POS shows it by itself (credit for customers with a limit, gift vouchers once you sell them). Remove it here.`
-  else if (!pt.some(isCash)) e.paymentTypes = 'Cash must be one of the payment types'
+  else if (!pt.some((t) => payKind(f, t) === 'cash')) e.paymentTypes = 'At least one payment type must be cash'
   else if (pt.length !== (f.paymentTypes || []).length) e.paymentTypes = 'Each payment type only once (' + (f.paymentTypes || []).filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) !== i).join(', ') + ' is twice)'
   const lp = num(f.loyaltyPercent); if (!(lp >= 0 && lp <= 20)) e.loyaltyPercent = 'Between 0 and 20 %'
   const pv = num(f.pointValue); if (!(pv >= 0.01 && pv <= 1)) e.pointValue = `From ${f.currency || 'RM'} 0.01 to 1.00`
@@ -878,7 +879,7 @@ export function settingsErrors(f) {
   const ex = num(f.expiryWarnDays); if (!(ex >= 1 && ex <= 365 && Number.isInteger(ex))) e.expiryWarnDays = 'Whole days, 1 to 365'
   return e
 }
-export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays), receiptHeader: String(f.receiptHeader || '').trim(), receiptFooter: String(f.receiptFooter || '').trim(), phone: String(f.phone || '').trim(), ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}), ...(f.discountPinPct != null ? { discountPinPct: Number(f.discountPinPct) } : {}) })
+export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), paymentKinds: Object.fromEntries(dedupe(f.paymentTypes).map((t) => [t, payKind(f, t)])), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays), receiptHeader: String(f.receiptHeader || '').trim(), receiptFooter: String(f.receiptFooter || '').trim(), phone: String(f.phone || '').trim(), ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}), ...(f.discountPinPct != null ? { discountPinPct: Number(f.discountPinPct) } : {}) })
 
 const SET_TABS = [['shop', 'Shop rules'], ['pos', 'Payments & POS'], ['alerts', 'Owner alerts'], ['device', 'This device'], ['cloud', 'Cloud & data']]
 // H3: wiping sales is the owner's call only, needs a backup first, the owner PIN and the shop name typed out.
@@ -978,7 +979,12 @@ export function SettingsPage({ db, setDb, cloud, user }) {
           <Field label="Currency symbol" error={errs.currency}><input className="input" maxLength={4} value={f.currency} onChange={set('currency')} /></Field>
           <Field label="Cash rounding"><select className="input" value={f.cashRounding} onChange={set('cashRounding')}><option value={0}>None</option><option value={0.05}>0.05</option><option value={0.1}>0.10</option><option value={0.5}>0.50</option><option value={1}>1.00</option></select></Field>
         </div>
-        <Field label="Payment types (comma separated)" error={errs.paymentTypes} hint="Cash must stay. Each name once, up to 20 letters. Credit (hutang) and Gift voucher are built in."><input className="input" value={f.paymentTypes.join(', ')} onChange={(e) => setF({ ...f, paymentTypes: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
+        <Field label="Payment types (comma separated)" error={errs.paymentTypes} hint="Each name once, up to 20 letters. Credit (hutang) and Gift voucher are built in."><input className="input" value={f.paymentTypes.join(', ')} onChange={(e) => setF({ ...f, paymentTypes: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
+        <div className="pay-kinds">
+          <div className="small muted">What each payment type is. Only <b>cash</b> is counted in the cash drawer; a QR type shows the shop's DuitNow code.</div>
+          {dedupe(f.paymentTypes).map((t) => <label key={t} className="pay-kind"><span>{t}</span>
+            <select className="input" aria-label={'Kind of payment: ' + t} value={payKind(f, t)} onChange={(e) => setF({ ...f, paymentKinds: { ...(f.paymentKinds || {}), [t]: e.target.value } })}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>)}
+        </div>
         <Field label="Predefined ticket names (comma separated)" error={errs.predefinedTickets}><input className="input" value={(f.predefinedTickets || []).join(', ')} onChange={(e) => setF({ ...f, predefinedTickets: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></Field>
         <h4 style={{ marginTop: 10 }}>Loyalty</h4>
         <SwitchRow label="Loyalty points" hint="Customers earn points on every purchase and can redeem them as a discount" checked={f.loyaltyEnabled} onChange={(v) => setF({ ...f, loyaltyEnabled: v })} />

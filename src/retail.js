@@ -21,8 +21,6 @@ export { findCode } from './catalog'
 // ----- low stock per shop -----
 export const lowLevel = (item, storeId) => (item.lowBy?.[storeId] ?? '') !== '' && item.lowBy?.[storeId] != null ? Number(item.lowBy[storeId]) : Number(item.lowStock) || 0
 
-// ----- cash detection (any payment type named cash / tunai) -----
-export const isCash = (t) => /cash|tunai/i.test(String(t || ''))
 
 // ----- promotions -----
 // { id, name, type: 'multibuy'|'price'|'percent', itemIds, categoryIds, qty, price, percent,

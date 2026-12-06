@@ -96,3 +96,16 @@ test('item import skips unusable rows and says which', () => {
   assert.ok(out.problems.length >= 1)
   assert.match(runItemImport(shop(), parseTable('Colour\nred'), 'st_1').error, /Need a column called Name/)
 })
+
+test('only payment types of the cash kind are counted in the cash drawer', async () => {
+  const { summarizeShift } = await import('../../src/extras.js')
+  const { payKind, CREDIT, VOUCHER } = await import('../../src/payKinds.js')
+  // a type without a kind is judged by its name, as before kinds existed
+  assert.equal(payKind({}, 'Cash'), 'cash'); assert.equal(payKind({}, 'Tunai'), 'cash'); assert.equal(payKind({}, 'DuitNow QR'), 'qr')
+  assert.equal(payKind({}, CREDIT), 'credit'); assert.equal(payKind({}, VOUCHER), 'voucher')
+  const sh = { id: 'sh1', startCash: 100, moves: [] }
+  const sale = (amount, type) => ({ shiftId: 'sh1', type: 'sale', total: amount, subtotal: amount, discountTotal: 0, taxAdded: 0, taxIncluded: 0, lines: [line(amount, 1, { gross: amount })], payments: [{ type, amount }] })
+  const receipts = [sale(10, 'Cash'), sale(30, 'Cashless QR')]
+  assert.equal(summarizeShift({ settings: {}, receipts }, sh).expected, 140, 'by name alone "Cashless QR" looks like cash')
+  assert.equal(summarizeShift({ settings: { paymentKinds: { 'Cashless QR': 'qr' } }, receipts }, sh).expected, 110, 'the owner said it is a QR payment')
+})

@@ -12,6 +12,7 @@ import { aiCall, aiReady, photoForAi, myDayStart, ymd } from './ai'
 import { UsageMeter } from './AiTools'
 import { readJson, writeJson } from './device'
 import { findBarcode } from './catalog'
+import { isCashPay } from './payKinds'
 
 const DAY = 86400000
 const FN_URL = 'https://github.com/celechrom/sinimart/blob/main/supabase/functions/ai/index.ts'
@@ -348,7 +349,7 @@ export function ShiftCashAi({ db, cloud, sh }) {
       payInOut: (sh.moves || []).map((m) => ({ at: fmtDT(m.at), type: m.kind === 'in' ? 'pay in' : 'pay out', amount: m.amount, note: m.note, by: emp(m.by) })),
       refunds: rec.filter((r) => r.type === 'refund').map((r) => ({ no: r.no, at: fmtDT(r.date), total: r.total, pay: r.payments, by: emp(r.employeeId) })),
       changeGiven: rec.filter((r) => r.change > 0).length,
-      bigCashSales: rec.filter((r) => r.type === 'sale' && r.payments.some((p) => /cash/i.test(p.type) && p.amount >= 100)).map((r) => ({ no: r.no, total: r.total, paid: r.payments, change: r.change })),
+      bigCashSales: rec.filter((r) => r.type === 'sale' && r.payments.some((p) => isCashPay(db.settings, p.type) && p.amount >= 100)).map((r) => ({ no: r.no, total: r.total, paid: r.payments, change: r.change })),
       events: (db.auditLog || []).filter((a) => a.storeId === sh.storeId && a.at >= sh.openedAt && a.at <= sh.closedAt).map((a) => ({ at: fmtDT(a.at), type: a.type, by: emp(a.employeeId), detail: a.detail, amount: a.amount })),
     }
     try { const r = await aiCall(cloud, 'explain', { title: `A cash drawer shift closed ${diff > 0 ? 'OVER' : 'SHORT'} by RM ${Math.abs(diff).toFixed(2)}. List what in this shift could explain it (e.g. change given wrongly, a refund paid in cash, a pay-out not recorded, a sale paid by QR but marked cash, a counting mistake) and what to check. Do not accuse anyone.`, data, lang: db.settings.ai?.lang }); setText(r.text) } catch (e) { toast(e.message) } finally { setBusy(false) }
