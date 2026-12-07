@@ -122,6 +122,18 @@ export const MS = {
   'Received this week': 'Diterima minggu ini', 'Items on promotion': 'Barang promosi', 
 
   // Customer display
+  'no festival today — normal look': 'tiada perayaan hari ini — rupa biasa',
+  'Festive theme': 'Tema perayaan', 'Auto (by date)': 'Auto (ikut tarikh)', 'Off (normal Sini Mart look)': 'Mati (rupa Sini Mart biasa)',
+  'Promo line on the welcome screen (optional)': 'Baris promosi pada skrin sambutan (pilihan)', 'Example: Raya hamper from RM 49.90': 'Contoh: Hamper Raya mulai RM 49.90',
+  
+  'Christmas & New Year': 'Krismas & Tahun Baharu', 
+  'Chinese New Year': 'Tahun Baru Cina', 
+  'Ramadan': 'Ramadan', 
+  'Hari Raya Aidilfitri': 'Hari Raya Aidilfitri', 
+  'Hari Raya Haji & Islamic days': 'Hari Raya Haji & hari Islam', 
+  'Wesak': 'Wesak', 
+  'Merdeka & Malaysia Day': 'Merdeka & Hari Malaysia', 
+  'Deepavali': 'Deepavali', 
   'Selamat datang!': 'Selamat datang!', 'You save': 'Anda jimat',
 
   // Receipts (printed / WhatsApp)
@@ -367,6 +379,7 @@ export const MS = {
 const MONTH_MS = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ogo', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Dis' }
 // Text with numbers or names inside
 export const MS_PATTERNS = [
+  [/^Auto: (.+)$/, (_m, name) => 'Auto: ' + (MS[name] ?? name)], // the festival named in the theme setting
   [/^Prints to: (.+)$/, 'Dicetak ke: $1'], [/^Label printer: (.+)$/, 'Pencetak label: $1'],
   [/^(\d+) FOR (RM ?[\d.]+)$/, '$1 UNTUK $2'], [/^(\d+) for (RM ?[\d.]+)$/, '$1 untuk $2'], [/^(\d+)% OFF$/, '$1% DISKAUN'],
   [/^Stock updated \((\d+) items?\)$/, 'Stok dikemas kini ($1 barang)'], [/^(\d+) returned · (\d+) new items?$/, '$1 dipulangkan · $2 barang baharu'], [/^(\d+) returned$/, '$1 dipulangkan'],
