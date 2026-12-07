@@ -38,7 +38,6 @@ export const POS_PERMS = [
   ['acceptPayments', 'Take payments'],
   ['restrictedDiscounts', 'Give manager-only discounts'],
   ['changePrice', 'Change price in a sale'],
-  ['allOpenTickets', 'Open other staff\'s saved tickets'],
   ['voidSaved', 'Remove items from saved tickets'],
   ['viewAllReceipts', 'See all receipts (not only own)'],
   ['refunds', 'Give refunds'],

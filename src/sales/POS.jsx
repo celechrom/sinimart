@@ -101,7 +101,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   // items as this shop sees them (shop price + shop stock)
   const shopItems = useMemo(() => viewItems(db, storeId), [db, storeId])
   const discounts = db.discounts.filter((d) => !d.restricted || can(db, user, 'pos.restrictedDiscounts'))
-  const myTickets = db.openTickets.filter((t) => (t.storeId || storeId) === storeId && (can(db, user, 'pos.allOpenTickets') || t.employeeId === user.id))
+  // every saved ticket of this shop is visible to every staff member (hutang tickets, a colleague's open tables…)
+  const myTickets = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
 
   const items = useMemo(() => {
     let list = shopItems.filter((i) => i.available !== false && !i.parentId)
@@ -984,7 +985,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
   const [act, setAct] = useState(null) // 'assign' | 'merge'
   const [mergeName, setMergeName] = useState('')
   const name = (id) => db.employees.find((e) => e.id === id)?.name || '—'
-  const canAll = can(db, user, 'pos.allOpenTickets'), canVoid = can(db, user, 'pos.voidSaved')
+  const canVoid = can(db, user, 'pos.voidSaved')
   const rows = tickets.map((t) => ({ t, c: calcTicket(t, db, { storeId }), cust: db.customers.find((x) => x.id === t.customerId) }))
     .filter(({ t, cust }) => !q || (t.name + ' ' + (t.comment || '') + ' ' + (cust?.name || '') + ' ' + name(t.employeeId)).toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (sort === 'name' ? a.t.name.localeCompare(b.t.name) : sort === 'amount' ? b.c.total - a.c.total : sort === 'employee' ? name(a.t.employeeId).localeCompare(name(b.t.employeeId)) : (b.t.updatedAt || b.t.createdAt) - (a.t.updatedAt || a.t.createdAt)))
@@ -1017,7 +1018,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
   return (
     <Modal wide title="Open tickets" onClose={onClose} footer={sel && <>
       <span className="small muted grow">{sel.length} selected</span>
-      {canAll && <button className="btn" disabled={!sel.length} onClick={() => setAct('assign')}>Give to staff</button>}
+      <button className="btn" disabled={!sel.length} onClick={() => setAct('assign')}>Give to staff</button>
       <button className="btn" disabled={sel.length < 2} onClick={() => { setMergeName(tickets.find((t) => t.id === sel[0])?.name || ''); setAct('merge') }}>Merge</button>
       {canVoid && <button className="btn danger" disabled={!sel.length} onClick={del}><Trash2 size={16} />Delete</button>}
       <button className="btn ghost" onClick={() => setSel(null)}>Cancel</button></>}>

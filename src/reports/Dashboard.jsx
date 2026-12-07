@@ -19,7 +19,7 @@ function kpis(recs) {
   const cost = r2(recs.reduce((a, r) => a + r.costTotal, 0))
   const rounding = r2(recs.reduce((a, r) => a + (Number(r.rounding) || 0), 0))
   const saleNet = r2(sales.reduce((a, r) => a + Math.max(0, r.subtotal - r.discountTotal), 0))
-  return { gross, refunds, discounts: r2(recs.reduce((a, r) => a + r.discountTotal, 0)), net, profit: r2(net - cost), count: sales.length, rounding, avg: sales.length ? r2(saleNet / sales.length) : 0 }
+  return { gross, refunds, discounts: r2(recs.reduce((a, r) => a + r.discountTotal, 0)), net, cost, profit: r2(net - cost), count: sales.length, rounding, avg: sales.length ? r2(saleNet / sales.length) : 0 }
 }
 export function Dashboard({ db, user }) {
   const s = db.settings
@@ -33,7 +33,7 @@ export function Dashboard({ db, user }) {
   const prevRecs = filterReceipts(db, { ...range, a: range.prevA, b: range.prevB }, storeId, emp)
   const k = kpis(recs), kp = kpis(prevRecs)
   const sales = recs.filter((r) => r.type === 'sale')
-  const KP = [['gross', 'Gross sales'], ['refunds', 'Returns & refunds'], ['discounts', 'Discounts'], ['net', 'Net sales'], ...(showProfit ? [['profit', 'Gross profit']] : [])].map(([key, l]) => [key, l, k[key], kp[key]])
+  const KP = [['gross', 'Gross sales'], ['refunds', 'Returns & refunds'], ['discounts', 'Discounts'], ['net', 'Net sales'], ...(showProfit ? [['cost', 'Cost price'], ['profit', 'Gross profit']] : [])].map(([key, l]) => [key, l, k[key], kp[key]])
   const byStore = storeId === ALL ? db.stores.map((st) => ({ name: st.name, v: r2(recs.filter((r) => r.storeId === st.id).reduce((a, r) => a + r.subtotal - r.discountTotal, 0)) })) : null
 
   // series
@@ -46,6 +46,7 @@ export function Dashboard({ db, user }) {
     if (metric === 'gross') return r.type === 'sale' ? r.lines.filter((l) => l.qty > 0).reduce((b, l) => b + l.gross, 0) : 0
     if (metric === 'refunds') return -(r.type === 'refund' ? r.subtotal : r.lines.filter((l) => l.qty < 0).reduce((b, l) => b + l.gross, 0))
     if (metric === 'discounts') return r.discountTotal
+    if (metric === 'cost') return r.costTotal
     if (metric === 'profit') return n - r.costTotal
     return n
   }

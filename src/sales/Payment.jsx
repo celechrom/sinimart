@@ -58,9 +58,12 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const creditRoom = customer && s.creditEnabled !== false ? Math.max(0, r2((Number(customer.creditLimit) || 0) - bal)) : 0
   const hasVouchers = (db.vouchers || []).length > 0
   // built-in buttons (credit, voucher) never come from the payment type list a second time
-  const payTypes = [...s.paymentTypes.filter((t) => !RESERVED_PAY.test(t)), ...(creditRoom > 0 ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]
+  // the credit (hutang) tile is always on the pay screen while credit is allowed, so nobody has to guess where it went:
+  // without a customer, a limit or room left it has a dashed edge and says why when tapped
+  const creditOn = s.creditEnabled !== false
+  const payTypes = [...s.paymentTypes.filter((t) => !RESERVED_PAY.test(t)), ...(creditOn ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]
   // the credit button says how much can still go on the account (prepaid money first)
-  const label = (t) => (t === CREDIT ? (bal < 0 && !(customer?.creditLimit > 0) ? `PREPAID (${m(-bal)})` : bal < 0 ? `PREPAID ${m(-bal)} + CREDIT` : `CREDIT (HUTANG) · ${m(creditRoom)} left`) : t === VOUCHER ? 'GIFT VOUCHER' : t.toUpperCase())
+  const label = (t) => (t === CREDIT ? (bal < 0 && !(customer?.creditLimit > 0) ? `PREPAID (${m(-bal)})` : bal < 0 ? `PREPAID ${m(-bal)} + CREDIT` : creditRoom > 0 ? `CREDIT (HUTANG) · ${m(creditRoom)} left` : !customer ? 'CREDIT (HUTANG)' : customer.creditLimit > 0 ? 'CREDIT (HUTANG) · limit reached' : 'CREDIT (HUTANG) · no limit set') : t === VOUCHER ? 'GIFT VOUCHER' : t.toUpperCase())
 
   const applyVoucher = (code) => {
     const v = findVoucher(db, code)
@@ -82,7 +85,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     if (type === CREDIT) {
       if (!customer) { toast('Add the customer to the ticket first'); return }
       const want = split && Number(cash) > 0 ? r2(Number(cash)) : remaining
-      if (want > creditRoom) { toast(bal < 0 && !(customer.creditLimit > 0) ? `Prepaid balance is only ${m(creditRoom)}` : `Credit limit reached — ${customer.name} can owe ${m(creditRoom)} more`); return }
+      if (want > creditRoom) { toast(bal < 0 && !(customer.creditLimit > 0) ? `Prepaid balance is only ${m(creditRoom)}` : !(customer.creditLimit > 0) ? `${customer.name} has no hutang limit yet — the owner sets it in Back Office → Customers` : `Credit limit reached — ${customer.name} can owe ${m(creditRoom)} more`); return }
     }
     const typed = given > 0 ? r2(given) : Number(cash) > 0 ? r2(Number(cash)) : 0
     if (isC) {
@@ -215,7 +218,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
           <div className="quick">{quick.map((v) => <button key={v} onClick={() => (split || !cashType ? setCash(String(v)) : pay(cashType, true, v))}>{m(v)}</button>)}</div>
           {noShift && <div className="rv-warn" style={{ margin: '8px 0' }}>No shift is open in this shop — take card, QR or e-wallet, or open a shift for cash.</div>}
           <div className="paytypes">
-            {otherTypes.map((t) => { const Ic = iconFor(s, t); return <button key={t} onClick={() => pay(t)}><Ic size={26} />{label(t)}</button> })}
+            {otherTypes.map((t) => { const Ic = iconFor(s, t); const dim = t === CREDIT && !(customer && creditRoom > 0); return <button key={t} style={dim ? { borderStyle: 'dashed' } : undefined} onClick={() => pay(t)}><Ic size={26} />{label(t)}</button> })}
           </div>
           {(qrText || qrImg) && <button className="btn block" style={{ marginTop: 10 }} onClick={() => setShowQr(true)}><QrCode size={18} />SHOW DUITNOW QR{qrText ? ' · ' + m(remaining) : ''}</button>}
           {cashType && <button className="btn primary block" style={{ marginTop: 10, padding: 16, fontSize: 18 }} onClick={() => pay(cashType)}><Banknote size={22} /><span>PAY CASH</span><span> · {m(Number(cash) > 0 ? r2(Number(cash)) : split ? remaining : cashDue)}</span></button>}
