@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMore } from '../core/more'
 import { Menu, Search, X, UserPlus, UserCheck, MoreVertical, Trash2, Percent, Minus, Plus, ScanBarcode, ShoppingCart, Tag, Undo2, GraduationCap, History, Pencil, Check, ChevronLeft, ChevronDown, ChevronUp, Layers, MessageSquare, Rows3, Columns3, Settings2 } from 'lucide-react'
 import { money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, phoneMsg, emailOk, TILE_COLORS } from '../core/format'
-import { calcTicket, isVariableDisc, discValue, discLabel } from './ticket'
+import { calcTicket, isVariableDisc, discValue, discLabel, costPctOf } from './ticket'
 import { Modal, Field, initials, toast, askConfirm, rowButton } from '../core/ui'
 import Payment from './Payment'
 import { viewItems, can, roleOf } from '../core/model'
@@ -155,7 +155,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       const same = t.lines.find((l) => l.itemId === item.id && (l.unitId || null) === (unit?.id || null) && l.price === p && item.soldBy !== 'weight' && !(l.discountIds || []).length && !l.returnOf && (l.qty < 0) === ret)
       if (same && Math.abs(r2(same.qty + qty * sign)) > MAX_QTY) { toast(`At most ${MAX_QTY.toLocaleString()} of one item on a ticket`); return t }
       if (same) return withLog({ ...t, lines: t.lines.map((l) => (l === same ? { ...l, qty: r2(l.qty + qty * sign) } : l)) }, user, { type: ret ? 'return' : 'add', key: same.key, name: same.name, qty: qty * sign, price: p })
-      const line = { key: uid(), itemId: item.id, name: unit ? `${item.name} (${unit.name}${uq > 1 && Number.isInteger(uq) ? ' ' + uq : ''})` : item.name, price: p, qty: qty * sign, discountIds: [], taxIds: item.taxIds || [], cost: r2((item.cost || 0) * uq), addedBy: user.id, addedAt: Date.now() }
+      const line = { key: uid(), itemId: item.id, name: unit ? `${item.name} (${unit.name}${uq > 1 && Number.isInteger(uq) ? ' ' + uq : ''})` : item.name, price: p, qty: qty * sign, discountIds: [], taxIds: item.taxIds || [], cost: r2((item.cost || 0) * uq), ...(costPctOf(item.costPct) ? { costPct: costPctOf(item.costPct) } : {}), addedBy: user.id, addedAt: Date.now() }
       if (unit) Object.assign(line, { unitId: unit.id, unitName: unit.name, unitQty: uq })
       if (lp != null) Object.assign(line, { levelId: ticket.priceLevelId, levelName: level?.name })
       if (price != null && !unit) line.variable = true

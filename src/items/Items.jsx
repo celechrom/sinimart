@@ -13,6 +13,8 @@ import { ITEM_NAME_MAX, sameName, NAME_MAX } from '../core/valid'
 import { askScan, ScanButton } from '../devices/Scanner'
 import { matchesText, levelsOf, findCode, priceOf, parseCodes, findBarcode, searchItems } from './catalog'
 import { sureSizes, packFactors, importItemRows, packGroups, previewItemImport, mapHeaders, warningGroups } from './itemImport'
+import { costPctOf } from '../sales/ticket'
+import { fixPastCost } from './costPct'
 import { recordPrice, queueTag } from './priceHistory'
 import { baseUnit, fmtQty } from './units'
 import { lowLevel, bundleCost } from '../stock/stockRules'
@@ -161,6 +163,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
   const newItem = () => ({ id: null, name: '', categoryId: db.categories[0]?.id || null, description: '', price: '', cost: '', sku: '', barcode: '', trackStock: true, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, stockBy: {}, priceBy: {}, image: null })
 
   const save = (it, variants) => {
+    let fixedLines = 0, fixedPct = null
     setDb((d) => {
       const now = Date.now()
       const writeStock = (target, newBy) => {
@@ -171,7 +174,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
         }
       }
       const num = (v) => (v === '' || v == null ? null : r2(Number(v)))
-      const clean = (x) => ({ ...x, price: num(x.price), cost: r2(Number(x.cost) || 0), lowStock: Number(x.lowStock) || 0,
+      const clean = (x) => ({ ...x, price: num(x.price), cost: r2(Number(x.cost) || 0), costPct: costPctOf(x.costPct), lowStock: Number(x.lowStock) || 0,
         priceBy: Object.fromEntries(Object.entries(x.priceBy || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, r2(Number(v))])),
         lowBy: Object.fromEntries(Object.entries(x.lowBy || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, Number(v)])),
         levelPrices: Object.fromEntries(Object.entries(x.levelPrices || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, r2(Number(v))])),
@@ -199,10 +202,11 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
         }
         d.items = d.items.filter((x) => x.parentId !== parent.id || keep.has(x.id))
       }
+      if (!variants && costPctOf(parent.costPct)) { fixedPct = costPctOf(parent.costPct); fixedLines = fixPastCost(d, parent.id, fixedPct) }
       autoSkus(d)
       return d
     })
-    setEdit(null); toast('Item saved')
+    setEdit(null); toast(fixedLines ? `Item saved · ${fixedLines} earlier sale line${fixedLines === 1 ? '' : 's'} now cost ${fixedPct}% of the price` : 'Item saved')
   }
   const remove = async (it) => {
     if (!(await askConfirm(`Delete ${it.name}${it.hasVariants ? ' and all its variants' : ''}?`))) return
@@ -211,7 +215,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
     setEdit(null)
   }
   const ItemRow = ({ i, child }) => {
-    const margin = i.price ? Math.round((1 - i.cost / priceOf(i, storeId)) * 100) + '%' : '—'
+    const margin = costPctOf(i.costPct) ? `${Math.round((100 - costPctOf(i.costPct)) * 10) / 10}%` : i.price ? Math.round((1 - i.cost / priceOf(i, storeId)) * 100) + '%' : '—'
     const sv = st(i), low = lowOf(i), out = outOf(i)
     const vs = i.hasVariants ? kids(i.id) : null
     const total = vs ? r2(vs.reduce((a, v) => a + st(v), 0)) : sv
@@ -225,7 +229,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
             {!vs && <div className="small muted">{i.sku}{i.barcode ? ' · ' + i.barcode : ''}</div>}</div></div></td>
         <td className="hide-sm" data-notr>{child ? '' : catName(i.categoryId)}</td>
         <td className="num">{vs ? (prices.length ? (Math.min(...prices) === Math.max(...prices) ? m(prices[0]) : `${m(Math.min(...prices))} – ${m(Math.max(...prices))}`) : '—') : i.price == null ? 'Variable' : m(storeId === ALL ? i.price : priceOf(i, storeId))}{i.soldBy === 'weight' ? '/kg' : ''}{!vs && storeId !== ALL && i.priceBy?.[storeId] != null && <span className="badge" style={{ marginLeft: 4 }}>shop price</span>}</td>
-        {showCost && <td className="num hide-sm">{vs ? '' : m(i.cost)}</td>}
+        {showCost && <td className="num hide-sm">{vs ? '' : costPctOf(i.costPct) ? `${costPctOf(i.costPct)}% of price` : m(i.cost)}</td>}
         {showCost && <td className="num hide-sm">{vs ? '' : margin}</td>}
         <td className="num">{i.trackStock ? <><span style={{ color: !vs && out ? 'var(--danger)' : !vs && low ? 'var(--warn)' : undefined, fontWeight: !vs && (low || out) ? 700 : 400 }}>{total}</span>{!vs && i.units?.length > 0 && Math.abs(total) >= Math.min(...i.units.map((u) => u.qty)) && <div className="small muted">{fmtQty(i, total)}</div>}</> : '—'}</td>
       </tr>
@@ -328,6 +332,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
   const errs = {
     price: bad(f.price) ? "Price can't be negative" : Number(f.price) > 99999.99 ? 'The most is 99,999.99' : '',
     cost: bad(f.cost) ? "Cost can't be negative" : '',
+    costPct: f.costPct === '' || f.costPct == null ? '' : !(Number(f.costPct) > 0 && Number(f.costPct) <= 100) ? 'Between 0 and 100' : '',
     shopPrice: Object.fromEntries(db.stores.map((x) => [x.id, bad(f.priceBy?.[x.id]) ? "Can't be negative" : Number(f.priceBy?.[x.id]) > 99999.99 ? 'Too high' : ''])),
     shopStock: Object.fromEntries(db.stores.map((x) => { const v = f.stockBy?.[x.id]; return [x.id, v === '' || v == null ? '' : isNaN(Number(v)) ? 'Not a number' : f.soldBy !== 'weight' && !Number.isInteger(Number(v)) ? 'Whole number (sold by the piece)' : ''] })),
     other: [...Object.values(f.levelPrices || {}), ...(f.units || []).flatMap((u) => [u.price, u.cost]), ...(vOn ? vars.flatMap((v) => [v.price, v.cost]) : [])].some(neg) ? 'Pack, variant and price-level prices can\'t be negative' : '',
@@ -355,7 +360,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
     if (cost && p < cost) return `${u.name || 'Pack'} ${money(p, db.settings)} is below its cost ${money(cost, db.settings)}`
     return ''
   })
-  const priceErr = errs.barcode || errs.price || errs.cost || Object.values(errs.shopPrice).find(Boolean) || Object.values(errs.shopStock).find(Boolean) || errs.other || (errs.packs.find(Boolean) ? 'Pack sizes: ' + errs.packs.find(Boolean) : '')
+  const priceErr = errs.barcode || errs.price || errs.cost || errs.costPct || Object.values(errs.shopPrice).find(Boolean) || Object.values(errs.shopStock).find(Boolean) || errs.other || (errs.packs.find(Boolean) ? 'Pack sizes: ' + errs.packs.find(Boolean) : '')
   const itemWhy = !f.name.trim() ? 'Type the item name' : vOn && !vars.length ? 'Add at least one variant value' : priceErr ? 'Fix the field marked in red' + (errs.other ? ': ' + errs.other : '') : ''
   const valid = !itemWhy
   return (
@@ -401,6 +406,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
         <div className="grid2" style={{ marginTop: 14 }}>
           <Field label={`Price (${db.settings.currency}) — empty = ask at sale`}><input className="input" type="number" step="0.01" min="0" value={f.price ?? ''} onChange={set('price')} placeholder="Variable" />{errs.price && <span className="field-err">{errs.price}</span>}</Field>
           {showCost && <Field label="Cost" error={errs.cost}><input className="input" type="number" step="0.01" value={f.cost} onChange={set('cost')} /></Field>}
+          {showCost && <Field label="Cost as % of selling price (optional, e.g. 97.5 for top-up)" error={errs.costPct}><input aria-label="Cost as % of selling price" className="input" type="number" step="0.01" min="0" max="100" value={f.costPct ?? ''} onChange={set('costPct')} placeholder="Empty = use Cost" /></Field>}
           <Field label="SKU"><input className="input" value={f.sku} onChange={set('sku')} placeholder="Automatic when saved" /></Field>
           <Field label="Barcode" error={errs.barcode}><div className="row"><input aria-label="Barcode" className="input grow" value={f.barcode} onChange={set('barcode')} inputMode="numeric" /><ScanButton onCode={(c) => setF((x) => ({ ...x, barcode: c }))} /><button className="btn sm" onClick={() => setF({ ...f, barcode: genBarcode() })}>Generate</button></div></Field>
           <Field label="Other barcodes (same product, other packaging) — separate with commas"><div className="row"><input aria-label="Other barcodes" className="input grow" value={f.barcodesText} onChange={set('barcodesText')} placeholder="e.g. 9556001000011, 9300601000011" /><ScanButton onCode={(c) => setF((x) => ({ ...x, barcodesText: [x.barcodesText, c].filter((t) => t && t.trim()).join(', ') }))} /></div></Field>

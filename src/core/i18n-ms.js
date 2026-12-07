@@ -250,6 +250,11 @@ export const MS = {
   'Category added': 'Kategori ditambah',
   'Could not read that photo': 'Foto itu tidak dapat dibaca',
   'Item saved': 'Barang disimpan',
+  // cost as a share of the selling price (top-up)
+  'Cost as % of selling price (optional, e.g. 97.5 for top-up)': 'Kos sebagai % harga jualan (pilihan, cth 97.5 untuk top-up)',
+  'Cost as % of selling price': 'Kos sebagai % harga jualan',
+  'Empty = use Cost': 'Kosong = guna Kos',
+  'Between 0 and 100': 'Antara 0 dan 100',
   'Cost of the bundle:': 'Kos pakej:',
   // discounts typed at the POS
   'Type value': 'Taip nilai', 'Type %': 'Taip %', 'Type amount': 'Taip jumlah', 'Change the value': 'Tukar nilai', 'Discount (%)': 'Diskaun (%)',
@@ -388,6 +393,7 @@ export const MS = {
 const MONTH_MS = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ogo', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Dis' }
 // Text with numbers or names inside
 export const MS_PATTERNS = [
+  [/^([\d.]+)% of price$/, '$1% daripada harga'], [/^Item saved · (\d+) earlier sale lines? now cost ([\d.]+)% of the price$/, 'Barang disimpan · $1 baris jualan lama kini berkos $2% daripada harga'],
   [/^Auto: (.+)$/, (_m, name) => 'Auto: ' + (MS[name] ?? name)], // the festival named in the theme setting
   [/^Prints to: (.+)$/, 'Dicetak ke: $1'], [/^Label printer: (.+)$/, 'Pencetak label: $1'],
   [/^(\d+) FOR (RM ?[\d.]+)$/, '$1 UNTUK $2'], [/^(\d+) for (RM ?[\d.]+)$/, '$1 untuk $2'], [/^(\d+)% OFF$/, '$1% DISKAUN'],

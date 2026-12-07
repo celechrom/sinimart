@@ -61,7 +61,7 @@ export function PriceCheck({ db, storeId, user }) {
               <h4>Prices</h4>
               {unitsOf(it).filter((u) => u.id === 'base' || (u.price != null && u.price !== '')).map((u) => <div key={u.id} className="row small" style={{ padding: '5px 0', borderBottom: '1px solid var(--line)' }}><span className="grow">{u.name}{u.qty > 1 ? ` × ${u.qty}` : ''}</span><b className="tnum">{u.price == null || u.price === '' ? '—' : m(Number(u.id === 'base' ? it.price : u.price))}</b></div>)}
               {levelsOf(db).filter((lv) => full?.levelPrices?.[lv.id] != null).map((lv) => <div key={lv.id} className="row small" style={{ padding: '5px 0', borderBottom: '1px solid var(--line)' }}><span className="grow">{lv.name} price</span><b className="tnum">{m(full.levelPrices[lv.id])}</b></div>)}
-              {showCost && <div className="row small muted" style={{ padding: '5px 0' }}><span className="grow">Cost</span><span className="tnum">{m(it.cost)}</span></div>}
+              {showCost && <div className="row small muted" style={{ padding: '5px 0' }}><span className="grow">Cost</span><span className="tnum">{it.costPct > 0 ? `${it.costPct}% of price` : m(it.cost)}</span></div>}
             </div>
             <div>
               <h4>Stock</h4>

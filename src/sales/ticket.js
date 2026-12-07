@@ -85,11 +85,15 @@ export function takeReceiptNo(d) {
   d.settings.nextReceiptNo = n + 1
   return String(n).padStart(5, '0')
 }
+// What one unit of a line cost us. An item with "Cost as % of price" (a top-up that costs 97.5% of what we charge)
+// takes its cost from the price typed at the sale; every other item keeps the cost it had when it was added.
+export const costPctOf = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 && n <= 100 ? n : null }
+export const lineCost = (l) => { const pct = costPctOf(l.costPct); return pct ? Math.round(Number(l.price || 0) * pct * 100) / 10000 : l.cost || 0 }
 export function buildReceipt({ no, date, lines, calc, discountIds, discountVals, customerId, employeeId, payments, rounding, change, pointsEarned, pointsRedeemed, ticketName, shiftId, storeId, type = 'sale', refundOf = null, note = '', extra = {} }) {
-  const costTotal = r2(lines.reduce((s, l) => s + (l.cost || 0) * l.qty, 0))
+  const costTotal = r2(lines.reduce((s, l) => s + lineCost(l) * l.qty, 0))
   return {
     id: uid('r_'), no: String(no).padStart(5, '0'), date, type, refundOf,
-    lines: lines.map((l) => ({ itemId: l.itemId, name: l.name, price: l.price, qty: l.qty, cost: l.cost || 0, gross: l.gross, net: l.net, discountTotal: l.discountTotal || 0, ...(l.comment ? { comment: l.comment } : {}), ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}), ...(l.promo ? { promo: l.promo.name } : {}), ...(l.returnOf ? { returnOf: l.returnOf } : {}), ...(l.levelName ? { level: l.levelName } : {}), ...(l.addedBy ? { addedBy: l.addedBy, addedAt: l.addedAt } : {}), ...(l.key ? { key: l.key } : {}), ...(l.discountVals && Object.keys(l.discountVals).length ? { discountVals: l.discountVals } : {}) })),
+    lines: lines.map((l) => ({ itemId: l.itemId, name: l.name, price: l.price, qty: l.qty, cost: lineCost(l), ...(costPctOf(l.costPct) ? { costPct: costPctOf(l.costPct) } : {}), gross: l.gross, net: l.net, discountTotal: l.discountTotal || 0, ...(l.comment ? { comment: l.comment } : {}), ...(l.unitQty > 1 ? { unitId: l.unitId, unitName: l.unitName, unitQty: l.unitQty } : {}), ...(l.promo ? { promo: l.promo.name } : {}), ...(l.returnOf ? { returnOf: l.returnOf } : {}), ...(l.levelName ? { level: l.levelName } : {}), ...(l.addedBy ? { addedBy: l.addedBy, addedAt: l.addedAt } : {}), ...(l.key ? { key: l.key } : {}), ...(l.discountVals && Object.keys(l.discountVals).length ? { discountVals: l.discountVals } : {}) })),
     subtotal: calc.subtotal, discountTotal: calc.discountTotal, promos: calc.promos || [], taxIncluded: calc.taxIncluded, taxAdded: calc.taxAdded, taxBreak: calc.taxBreak,
     total: r2(calc.total + (rounding || 0)), rounding: rounding || 0, costTotal,
     discountIds: discountIds || [], ...(discountVals && Object.keys(discountVals).length ? { discountVals } : {}), customerId, employeeId, payments, change: change || 0,
