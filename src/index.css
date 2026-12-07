@@ -100,7 +100,7 @@ input, select, textarea { font: inherit; color: var(--text); }
 /* ---------- POS sale screen ---------- */
 .pos { flex: 1; display: flex; min-height: 0; }
 .pos-left { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.pos-grid { flex: 1; overflow: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; align-content: start; }
+.pos-grid { flex: 1; overflow: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); gap: 10px; align-content: start; }
 .tile { background: var(--surface); border-radius: 8px; overflow: hidden; border: 0; padding: 0; box-shadow: var(--shadow); display: flex; flex-direction: column; text-align: left; height: 132px; transition: transform .06s; position: relative; }
 .tile:active { transform: scale(.97); }
 .tile .swatch { flex: 1; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 26px; font-weight: 700; letter-spacing: .02em; }
@@ -241,7 +241,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   .ticket { position: fixed; inset: 56px 0 0 0; width: auto; z-index: 30; transform: translateX(100%); transition: transform .2s; }
   .ticket.open { transform: none; }
   .mobile-ticket-btn { display: flex; position: fixed; bottom: 14px; left: 14px; right: 14px; z-index: 20; }
-  .pos-grid { padding-bottom: 90px; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+  .pos-grid { padding-bottom: 90px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .bo-nav { position: fixed; top: 56px; bottom: 0; left: 0; z-index: 30; transform: translateX(-100%); transition: transform .2s; }
   .bo-nav.open { transform: none; box-shadow: 4px 0 20px rgba(0,0,0,.2); }
   .bo-main { padding: 14px; }
@@ -734,3 +734,10 @@ img, video, canvas { max-width: 100%; }
 .cds-main > .cds-center { position: relative; z-index: 1; }
 @keyframes cdsDrift { from { transform: translateY(0) rotate(0deg) } to { transform: translateY(125vh) rotate(160deg) } }
 @media (prefers-reduced-motion: reduce) { .cds-drift span { animation: none !important; top: auto; bottom: 8%; } }
+
+/* bigger cards (7 Dec 2026): the search grid shows up to 4 lines of the name, and big shelf squares show 3-4 lines, so long names are no longer cut at 2 lines */
+.pos-grid:not(.as-list) .tile { height: 184px; }
+.pos-grid:not(.as-list) .tile .meta .n { font-size: 14px; height: auto; min-height: 3.6em; -webkit-line-clamp: 4; }
+.pos-grid:not(.as-list) .tile .meta .p { font-size: 13px; }
+@container (min-height: 130px) { .shelf .tile .meta .n { height: auto; -webkit-line-clamp: 3; } }
+@container (min-height: 165px) { .shelf .tile .meta .n { -webkit-line-clamp: 4; } }
