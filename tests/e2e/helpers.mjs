@@ -12,9 +12,11 @@ export const launch = () => chromium.launch(process.env.CHROME_PATH ? { executab
 // phones differ in their letters; some are much wider than others, so screens are also checked with a wide font
 const WIDE = '* { font-family: "DejaVu Sans", Verdana, sans-serif !important }'
 
-export async function device(browser, { width = 1280, height = 800, wide = !!process.env.WIDE_FONT } = {}) {
+// autoNewSale: let the Sale complete screen close by itself after a second, as it does in the shops (tests that read it keep it open)
+export async function device(browser, { width = 1280, height = 800, wide = !!process.env.WIDE_FONT, autoNewSale = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600 })
   await context.addInitScript(axe)
+  if (!autoNewSale) await context.addInitScript(() => { window.__keepSaleDone = true })
   if (wide) await context.addInitScript((css) => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: css }))), WIDE)
   const page = await context.newPage()
   page.setDefaultTimeout(10000)

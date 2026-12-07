@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Banknote, CreditCard, QrCode, Wallet, Check, Printer, Mail, Trash2, SplitSquareHorizontal, BookUser, Gift, MessageCircle, Undo2 } from 'lucide-react'
 import { money, r2, roundCash, fmtDT, waLink, openExternal, emailOk, fmtIso } from '../core/format'
 import { toast, askConfirm } from '../core/ui'
@@ -16,6 +16,8 @@ import { CREDIT, VOUCHER, payKind, isCashPay } from '../money/payKinds'
 import { cashOptions } from '../money/cashQuick'
 import { cashNeedsShift } from '../money/money'
 
+// how long the "Sale complete" screen stays before the next sale starts
+const DONE_MS = 1000
 const ICON = { cash: Banknote, card: CreditCard, qr: QrCode, credit: BookUser, voucher: Gift }
 const iconFor = (s, t) => ICON[payKind(s, t)] || Wallet
 
@@ -30,6 +32,14 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const cashDue = roundCash(remaining, s.cashRounding)
   const [cash, setCash] = useState('')
   const [done, setDone] = useState(null)
+  // the "Sale complete" screen goes back to a new sale by itself after a second (the receipt prints on its own if auto-print is on);
+  // touching the phone, e-mail or print options keeps it open for as long as the cashier needs
+  const touched = useRef(false)
+  useEffect(() => {
+    if (!done) return
+    const t = setTimeout(() => { if (!touched.current && !window.__keepSaleDone) onNewSale() }, DONE_MS)   // __keepSaleDone: set by the browser tests that read this screen
+    return () => clearTimeout(t)
+  }, [done]) // eslint-disable-line
   const [email, setEmail] = useState(customer?.email || '')
   const [phone, setPhone] = useState(customer?.phone || '')
   const [vcode, setVcode] = useState(null) // voucher code being entered
@@ -131,7 +141,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
             <div><div className="pay-amount tnum">{m(Math.abs(done.total))}</div><div className="muted">{done.total < 0 ? 'Given back' : 'Total paid'}</div></div>
             {done.total >= 0 && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(done.change)}</div><div className="muted">Change</div></div>}
           </div>
-          <div className="pay-card">
+          <div className="pay-card" onPointerDownCapture={() => { touched.current = true }} onFocusCapture={() => { touched.current = true }}>
             <div className="row">
               <input className="input grow" type="tel" inputMode="tel" placeholder="Customer's phone for WhatsApp receipt" value={phone} onChange={(e) => setPhone(e.target.value)} />
               <button className="btn" disabled={!phone.replace(/\D/g, '') || !receipt} onClick={() => openExternal(waLink(phone, receiptText(receipt, db)))}><MessageCircle size={16} />WhatsApp</button>

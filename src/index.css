@@ -156,15 +156,19 @@ input, select, textarea { font: inherit; color: var(--text); }
 
 /* ---------- Payment screen ---------- */
 .payscreen { position: fixed; inset: 0; background: var(--bg); z-index: 50; display: flex; flex-direction: column; animation: fade .12s; }
-.pay-body { flex: 1; display: flex; overflow: auto; }
+.pay-body { flex: 1; display: flex; overflow: auto; scrollbar-gutter: stable both-edges; }
 .pay-main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 30px 20px; }
+/* the card sits in the middle of the screen, across and down; a tall one just scrolls from the top */
+.pay-main > :first-child { margin-top: auto; }
+.pay-main > :last-child { margin-bottom: auto; }
 .pay-amount { font-size: 44px; font-weight: 700; margin: 10px 0 2px; }
 .pay-card { width: 100%; max-width: 560px; background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); padding: 20px; margin-top: 18px; }
-.quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 16px; }
-.quick button { padding: 12px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-weight: 600; }
+/* a last row with fewer buttons sits in the middle, not against the left edge */
+.quick { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 10px 0 16px; }
+.quick button { flex: 0 0 calc((100% - 24px) / 4); min-width: 0; padding: 12px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-weight: 600; }
 .quick button:hover { border-color: var(--brand); color: var(--brand-700); }
-.paytypes { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-.paytypes button { padding: 18px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-weight: 700; font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.paytypes { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.paytypes button { flex: 0 0 calc((100% - 20px) / 3); min-width: 0; padding: 18px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-weight: 700; font-size: 15px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .paytypes button:hover { border-color: var(--brand); background: var(--brand-50); color: var(--brand-700); }
 .split-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .done-check { width: 84px; height: 84px; border-radius: 50%; background: var(--brand); color: #fff; display: flex; align-items: center; justify-content: center; margin-top: 30px; }
@@ -412,7 +416,8 @@ body { overscroll-behavior: none; }
 
 /* L6: money never breaks between "RM" and the number */
 .pay-amount, .quick button, .tnum, .kpi .v { white-space: nowrap; }
-@media (max-width: 480px) { .pay-amount { font-size: clamp(26px, 9vw, 44px); } .quick { grid-template-columns: repeat(2, 1fr); } .quick button { font-size: 14px; padding: 12px 4px; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 520px) { .paytypes button { flex-basis: calc((100% - 10px) / 2); } }
+@media (max-width: 480px) { .pay-amount { font-size: clamp(26px, 9vw, 44px); } .quick button { flex-basis: calc((100% - 8px) / 2); font-size: 14px; padding: 12px 4px; overflow: hidden; text-overflow: ellipsis; } }
 /* L20: the two PIN boxes on the first-start screen line up with the other fields */
 .login-card.first-run .grid2 { margin-top: 8px; row-gap: 8px; }
 .login-card.first-run .grid2 .input { margin-top: 0; }
