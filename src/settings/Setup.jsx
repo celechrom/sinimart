@@ -1,5 +1,6 @@
 // Setup screens: go live with real data, devices, DuitNow QR, price levels,
 // owner alerts (Telegram) and POS options.
+import { decodePhoto } from '../core/images'
 import { lockMinutes } from '../core/model'
 import { useEffect, useState } from 'react'
 import { Rocket, Trash2, MonitorSmartphone, Plus, Send, QrCode, Upload, CheckCircle2, AlertTriangle, LogOut, Tag, Bell, Copy, Link } from 'lucide-react'
@@ -197,25 +198,27 @@ export function DevicesPage({ db, setDb, cloud }) {
 
 // DuitNow QR with the amount filled in
 async function decodeQrFile(file) {
-  const bmp = await createImageBitmap(file)
-  const tries = [1, 0.8, 0.6, 0.45, 0.3, 0.2, 1.5] // photos of other banks' fancier QR often decode at another size
-  for (const f of tries) {
-    const w = Math.max(200, Math.round(Math.min(f > 1 ? 2000 : 1400, bmp.width * (f > 1 ? f : 1)) * (f > 1 ? 1 : f))), h = Math.round(bmp.height * w / bmp.width)
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h
-    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(bmp, 0, 0, w, h)
-    const img = cx.getImageData(0, 0, w, h)
-    const r = jsQR(img.data, w, h, { inversionAttempts: 'attemptBoth' })
-    if (r?.data) {
-      // small picture of the QR area only (kept with the shop, synced to every device)
-      const L = r.location, xs = [L.topLeftCorner.x, L.topRightCorner.x, L.bottomLeftCorner.x, L.bottomRightCorner.x], ys = [L.topLeftCorner.y, L.topRightCorner.y, L.bottomLeftCorner.y, L.bottomRightCorner.y]
-      const pad = (Math.max(...xs) - Math.min(...xs)) * 0.12
-      const x0 = Math.max(0, Math.min(...xs) - pad), y0 = Math.max(0, Math.min(...ys) - pad), side = Math.min(w - x0, h - y0, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + pad * 2)
-      const pv = document.createElement('canvas'); pv.width = pv.height = 360
-      const pc = pv.getContext('2d'); pc.fillStyle = '#fff'; pc.fillRect(0, 0, 360, 360); pc.imageSmoothingEnabled = false; pc.drawImage(cv, x0, y0, side, side, 0, 0, 360, 360)
-      return { text: r.data, preview: pv.toDataURL('image/png') }
+  const pic = await decodePhoto(file)
+  try {
+    const tries = [1, 0.8, 0.6, 0.45, 0.3, 0.2, 1.5] // photos of other banks' fancier QR often decode at another size
+    for (const f of tries) {
+      const w = Math.max(200, Math.round(Math.min(f > 1 ? 2000 : 1400, pic.width * (f > 1 ? f : 1)) * (f > 1 ? 1 : f))), h = Math.round(pic.height * w / pic.width)
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(pic.source, 0, 0, w, h)
+      const img = cx.getImageData(0, 0, w, h)
+      const r = jsQR(img.data, w, h, { inversionAttempts: 'attemptBoth' })
+      if (r?.data) {
+        // small picture of the QR area only (kept with the shop, synced to every device)
+        const L = r.location, xs = [L.topLeftCorner.x, L.topRightCorner.x, L.bottomLeftCorner.x, L.bottomRightCorner.x], ys = [L.topLeftCorner.y, L.topRightCorner.y, L.bottomLeftCorner.y, L.bottomRightCorner.y]
+        const pad = (Math.max(...xs) - Math.min(...xs)) * 0.12
+        const x0 = Math.max(0, Math.min(...xs) - pad), y0 = Math.max(0, Math.min(...ys) - pad), side = Math.min(w - x0, h - y0, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + pad * 2)
+        const pv = document.createElement('canvas'); pv.width = pv.height = 360
+        const pc = pv.getContext('2d'); pc.fillStyle = '#fff'; pc.fillRect(0, 0, 360, 360); pc.imageSmoothingEnabled = false; pc.drawImage(cv, x0, y0, side, side, 0, 0, 360, 360)
+        return { text: r.data, preview: pv.toDataURL('image/png') }
+      }
     }
-  }
-  return { text: null, preview: null }
+    return { text: null, preview: null }
+  } finally { pic.close() }
 }
 export function DuitNowCard({ db, setDb }) {
   const s = db.settings
