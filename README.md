@@ -1,4 +1,4 @@
-# Sini Mart — POS + Back Office (3 shops) · Beta
+# Sini Mart — POS + Back Office (3 shops)
 
 Two React apps from one codebase. Brand colour #ff7518. Version 1.0.0 — a clean web app: no demo data.
 
@@ -27,7 +27,7 @@ One cloud, one business: after the first owner has set it up, `setup.sql` refuse
 
 **When sync is stuck.** If changes on a device have not reached the cloud for 30 minutes, that device sends an owner alert (Settings → Owner alerts → *Cloud sync stuck*, on by default). A device that is fully offline or closed can only report once it is back. A single record the database refuses is set aside on the device and shown as an error; everything else keeps syncing.
 
-## First start (beta)
+## First start
 A new install has **no demo data and no built-in PINs**. The first screen asks the owner for their name, the business name and a 4-digit PIN (easy PINs like 1234 are refused).
 Then: Item list → **Paste from Excel** (English or Malay headings, Loyverse exports too), add staff with their own PINs, upload each shop's DuitNow QR (Settings).
 
@@ -37,25 +37,18 @@ A device that still has the old demo data: Back Office → Settings → **Go liv
 
 Other set-up in Settings: POS options (auto-lock, receipt language, voucher validity), price levels (wholesale), owner alerts on Telegram, DuitNow QR per shop (with the sale amount filled in). Reports older than the days kept on a device come from the cloud — re-run `supabase/setup.sql` after updating.
 
-## Web app — two private links (iPhone, iPad, Android, PC)
-GitHub Pages serves two copies, each in a **private folder** named by a repository secret:
-
-| Link | Gets | For |
-|---|---|---|
-| `https://celechrom.github.io/sinimart/<APP_PATH>/` | the **shops** version — changes only when you send it | the shops |
-| `https://celechrom.github.io/sinimart/<BETA_PATH>/` | the **beta** — every push to `main` | testers and a pilot till |
+## Web app — one private link (iPhone, iPad, Android, PC)
+GitHub Pages serves the app in a **private folder** named by a repository secret: `https://celechrom.github.io/sinimart/<APP_PATH>/`. There is no beta: **every push to `main` goes straight to the shops** (once `npm test` passes), recorded as a tag `shops-YYYYMMDD-HHMMSS`. Old tags are never deleted, so every earlier version can be brought back.
 
 Actions → **Web apps** → *Run workflow* → choose:
-- **Update the beta** — rebuild (also happens on every push).
-- **Send the beta version to the shops** — the shops get exactly what the beta runs now (recorded as tag `shops-YYYYMMDD-HHMMSS`).
-- **Roll the shops back to the previous version** — undoes the last send; or type a release name to go back to that one. Versions from before scrambled PINs are refused (staff couldn't log in).
+- **Send the newest version to the shops** — the same as a push (use it to re-send).
+- **Roll the shops back to the previous version** — undoes the last update; or type a release name to go back to that one. Versions from before scrambled PINs are refused (staff couldn't log in).
 
 Shop devices pick up a new version the next time the app starts, never in the middle of a sale. The login screen shows which version is running.
-On one device the two copies keep **separate data** (the beta stores everything as `sinimart-beta-…`), so testing never touches the shop's data. Don't connect testers to the shop's cloud account.
 
-Privacy: the folder names are only in the secrets (masked in logs), the site root shows a blank *Not found* page, every page has `noindex` and `no-referrer`, and the deploy bundle is deleted after publishing. If a link leaks, change that secret and re-run. The private address only hides the app — PINs and the cloud sign-in are the real protection.
+Privacy: the folder name is only in the secret (masked in logs), the site root shows a blank *Not found* page, every page has `noindex` and `no-referrer`, and the deploy bundle is deleted after publishing. If the link leaks, change that secret and re-run. The private address only hides the app — PINs and the cloud sign-in are the real protection.
 
-One-time on GitHub: **Settings → Secrets and variables → Actions** → add `APP_PATH` and `BETA_PATH` (two different long random names); **Settings → Pages → Source: GitHub Actions**; then run the workflow.
+One-time on GitHub: **Settings → Secrets and variables → Actions** → add `APP_PATH` (a long random name); **Settings → Pages → Source: GitHub Actions**; then run the workflow.
 
 Staff PINs are stored scrambled (PBKDF2), never as numbers — an existing PIN can't be shown, only replaced. Easy PINs (1234, 1111…) are refused.
 
@@ -84,7 +77,7 @@ Updates install over the old app only when signed with the same key. For a perma
     npm run test:browser  # every screen on phone and computer, popups, a first day of selling (a few minutes)
     npm run lint
 
-The browser tests need Chromium once: `npx playwright install chromium`. GitHub runs all of this on every change (Actions → **Tests**), and *Send the beta version to the shops* stops if `npm test` fails. Rolling back never waits for tests. The tests use a stand-in database and a stand-in AI, never the shop's cloud.
+The browser tests need Chromium once: `npx playwright install chromium`. GitHub runs all of this on every change (Actions → **Tests**), and an update to the shops stops if `npm test` fails. Rolling back never waits for tests. The tests use a stand-in database and a stand-in AI, never the shop's cloud.
 
 ## Source map (src/)
 - `PosApp.jsx`, `BoApp.jsx`, `CdsApp.jsx` — the till, the Back Office and the customer display · `BackOffice.jsx` — the Back Office menu (one list: page, menu entry, permission)

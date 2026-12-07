@@ -1,6 +1,6 @@
 // Which copy of the app this is, set when it is built:
-//   shops   — the version the shops use (moves only when the owner sends a beta to the shops)
-//   beta    — newest version, for testers and a pilot till
+//   shops   — the version the shops use (every push to main; there is no beta any more)
+//   beta    — no longer published; the code stays so an old beta copy on a device keeps working
 //   preview — a local or test build
 /* global __SM_BUILD__ */
 export const BUILD = typeof __SM_BUILD__ !== 'undefined' ? __SM_BUILD__ : { channel: 'preview', version: '', commit: '', release: '', time: 0 }
