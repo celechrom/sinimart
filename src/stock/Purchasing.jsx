@@ -236,11 +236,16 @@ function ReceivePO({ db, po, onClose, onSave }) {
 
 // Transfers between shops
 const TO_STATUS = { in_transit: ['In transit', 'badge amber'], received: ['Received', 'badge green'], received_short: ['Received short', 'badge red'], cancelled: ['Cancelled', 'badge'] }
-export function Transfers({ db, setDb, user }) {
+// posMode (the counter app): stock is sent FROM this shop only, a transfer is received at the shop it is going TO,
+// only the sending shop can cancel it, and transfers on their way here are listed first.
+export function Transfers({ db, setDb, user, posMode }) {
   const { storeId } = useStore()
   const [edit, setEdit] = useState(null)
   const [recv, setRecv] = useState(null)
-  const list = db.transfers.filter((t) => storeId === ALL || t.from === storeId || t.to === storeId).sort((a, b) => b.createdAt - a.createdAt)
+  const canRecv = (t) => !posMode || t.to === storeId
+  const canCancel = (t) => !posMode || t.from === storeId
+  const comingHere = (t) => (posMode && t.status === 'in_transit' && t.to === storeId ? 1 : 0)
+  const list = db.transfers.filter((t) => storeId === ALL || t.from === storeId || t.to === storeId).sort((a, b) => comingHere(b) - comingHere(a) || b.createdAt - a.createdAt)
   const send = (t) => {
     setDb((d) => {
       const no = 'TO-' + pad(d.counters.to++), now = Date.now()
@@ -285,14 +290,14 @@ export function Transfers({ db, setDb, user }) {
       <div className="toolbar"><button className="btn primary" onClick={() => setEdit({ from: storeId === ALL ? db.stores[0].id : storeId, to: db.stores.find((x) => x.id !== (storeId === ALL ? db.stores[0].id : storeId))?.id, note: '', lines: [] })}><Plus size={16} />NEW TRANSFER</button></div>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Transfer</th><th>Date</th><th>From → To</th><th className="num">Items</th><th>Status</th><th /></tr></thead>
         <tbody>{list.map((t) => <tr key={t.id}><td><b style={{ fontWeight: 600 }}>{t.no}</b></td><td>{fmtDT(t.createdAt)}</td><td>{storeName(db, t.from)} <ArrowRight size={12} /> {storeName(db, t.to)}</td><td className="num">{t.status === 'received_short' ? `${r2(t.lines.reduce((a, l) => a + (l.received || 0), 0))} of ${r2(t.lines.reduce((a, l) => a + l.qty, 0))}` : r2(t.lines.reduce((a, l) => a + l.qty, 0))}</td>
-          <td><span className={TO_STATUS[t.status][1]}>{TO_STATUS[t.status][0]}</span></td><td className="right">{t.status === 'in_transit' && <><button className="btn sm" onClick={() => setRecv(t)}><PackageCheck size={14} />Receive</button> <button className="btn sm ghost" onClick={() => cancel(t)}>{t.lines.length ? 'Cancel' : 'Delete'}</button></>}</td></tr>)}
+          <td><span className={TO_STATUS[t.status][1]}>{TO_STATUS[t.status][0]}</span></td><td className="right">{t.status === 'in_transit' && <>{canRecv(t) && <button className="btn sm" onClick={() => setRecv(t)}><PackageCheck size={14} />Receive</button>} {canCancel(t) && <button className="btn sm ghost" onClick={() => cancel(t)}>{t.lines.length ? 'Cancel' : 'Delete'}</button>}</>}</td></tr>)}
           {!list.length && <tr><td colSpan={6} className="muted">No transfers yet</td></tr>}</tbody></table></div>
-      {edit && <TransferEditor db={db} user={user} t={edit} onClose={() => setEdit(null)} onSend={send} />}
+      {edit && <TransferEditor db={db} user={user} t={edit} lockFrom={posMode} onClose={() => setEdit(null)} onSend={send} />}
       {recv && <ReceiveTransfer db={db} t={recv} onClose={() => setRecv(null)} onSave={(q) => receive(recv, q)} />}
     </>
   )
 }
-function TransferEditor({ db, user, t: init, onClose, onSend }) {
+function TransferEditor({ db, user, t: init, lockFrom, onClose, onSend }) {
   const [t, setT] = useState(init)
   const [q, setQ] = useState('')
   const items = db.items.filter((i) => i.trackStock && !i.hasVariants)
@@ -309,7 +314,7 @@ function TransferEditor({ db, user, t: init, onClose, onSend }) {
   return (
     <Modal wide title="New transfer" onClose={onClose} footer={<>{why && <span className="why">{why}</span>}<button className="btn primary" disabled={!!why} onClick={sendNow}><Truck size={16} />SEND</button></>}>
       <div className="grid2">
-        <Field label="From shop"><select className="input" value={t.from} onChange={(e) => setT({ ...t, from: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+        <Field label="From shop"><select className="input" value={t.from} disabled={!!lockFrom} onChange={(e) => setT({ ...t, from: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
         <Field label="To shop"><select className="input" value={t.to} onChange={(e) => setT({ ...t, to: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
       </div>
       <Field label="Add item (search or scan)"><input className="input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(items, q)?.item || matches[0]; if (ex) add(ex) } }} />

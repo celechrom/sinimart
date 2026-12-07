@@ -1,7 +1,7 @@
 // Sini Mart POS — the counter app (sales, receipts, shift, receive stock)
 import { useCameraScanning } from './devices/Scanner'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MessageCircle, Package, ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X } from 'lucide-react'
+import { MessageCircle, Package, ShoppingBasket, ReceiptText, Clock, ScanLine, Lock, Menu, ExternalLink, Store, Timer, Tags, Printer, ShieldAlert, ScanSearch, Gift, GraduationCap, ShieldCheck, Cloud, X, Truck } from 'lucide-react'
 import { askManagerPin, ManagerPinHost, ReasonHost } from './staff/ManagerPin'
 import { LangToggle } from './core/LangToggle'
 import { UpdateBanner, Outdated } from './core/Update'
@@ -15,6 +15,7 @@ import POS, { loadDraft, saveDraft, emptyTicket } from './sales/POS'
 import { Shifts } from './money/Shifts'
 import { Receipts } from './sales/Receipts'
 import ReceiveStock from './stock/Receive'
+import { Transfers } from './stock/Purchasing'
 import { Items } from './items/Items'
 import { HelpBox } from './ai/AiTools'
 import mascot from './assets/mascot.png'
@@ -186,6 +187,7 @@ export default function PosApp() {
   )
 
   const pending = db.receivings.filter((r) => r.status === 'pending').length
+  const incoming = db.transfers.filter((t) => t.status === 'in_transit' && t.to === storeId).length
   const props = { db, setDb, user, isManager, posMode: true, cloud }
   // [key, label, icon, permission, page] — the menu and the pages come from this one list (Sales is the till itself)
   const nav = [
@@ -196,6 +198,8 @@ export default function PosApp() {
     // Item list and Receive stock: everyone (a cashier's stock waits for a manager's approval)
     ['items', 'Item list', Package, null, () => <Items {...props} />],
     ['receive', 'Receive stock', ScanLine, null, () => <ReceiveStock {...props} />],
+    // send stock to another shop, and receive what another shop sent (the count shows transfers on their way here)
+    ['transfers', 'Transfer stock', Truck, 'pos.transfers', () => <Transfers {...props} />],
     ['labels', 'Price tags', Tags, 'pos.labels', () => <LabelsPage {...props} />],
     ['voids', 'Void log', ShieldAlert, 'pos.viewAllReceipts', () => <AuditLog {...props} />],
     ['help', 'Help', MessageCircle, null, () => <HelpBox {...props} />],
@@ -228,7 +232,7 @@ export default function PosApp() {
             <div className="drawer-lang"><LangToggle compact /></div>
             <nav>
               {nav.map(([k, label, Ic]) => (
-                <button key={k} data-page={k} className={view === k ? 'active' : ''} onClick={() => { setView(k); setDrawer(false) }}><Ic size={22} />{label}{k === 'receive' && pending > 0 && isManager && <span className="nav-count">{pending}</span>}</button>
+                <button key={k} data-page={k} className={view === k ? 'active' : ''} onClick={() => { setView(k); setDrawer(false) }}><Ic size={22} />{label}{k === 'receive' && pending > 0 && isManager && <span className="nav-count">{pending}</span>}{k === 'transfers' && incoming > 0 && <span className="nav-count">{incoming}</span>}</button>
               ))}
               <button onClick={() => { setDrawer(false); setUser(null) }}><Lock size={22} />Lock / switch user</button>
               {can(db, user, 'pos.vouchers') && <button onClick={() => { setDrawer(false); setVoucher(true) }}><Gift size={22} />Sell gift voucher</button>}

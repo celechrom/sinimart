@@ -45,6 +45,7 @@ export const POS_PERMS = [
   ['reprint', 'Reprint / resend receipts'],
   ['shift', 'Open, close and view shifts'],
   ['receiveStock', 'Scan / receive stock (needs approval)'],
+  ['transfers', 'Send and receive stock transfers between shops'],
   ['noSale', 'Open cash drawer without a sale'],
   ['labels', 'Print price tags'],
   ['viewCost', 'See item cost'],
@@ -71,7 +72,7 @@ const allOn = (list) => Object.fromEntries(list.map(([k]) => [k, true]))
 export const DEFAULT_ROLES = [
   { id: 'r_owner', name: 'Owner', fixed: true, pos: true, backOffice: true, posPerms: allOn(POS_PERMS), boPerms: allOn(BO_PERMS) },
   { id: 'r_manager', name: 'Manager', pos: true, backOffice: true, posPerms: allOn(POS_PERMS), boPerms: { ...allOn(BO_PERMS), employees: false, settings: false } },
-  { id: 'r_cashier', name: 'Cashier', pos: true, backOffice: false, posPerms: { acceptPayments: true, reprint: true, shift: true, receiveStock: true, labels: true, vouchers: true }, boPerms: {} },
+  { id: 'r_cashier', name: 'Cashier', pos: true, backOffice: false, posPerms: { acceptPayments: true, reprint: true, shift: true, receiveStock: true, transfers: true, labels: true, vouchers: true }, boPerms: {} },
 ]
 // auto-lock minutes: 'Never' only when someone chose it on purpose; old data with no choice locks after 5 min
 export const lockMinutes = (st) => Number(st?.autoLockMin) || (st?.autoLockNeverOk ? 0 : 5)
@@ -146,6 +147,11 @@ export function migrateMulti(db) {
   if (db.settings && !db.settings.permsV4) {
     for (const r of db.roles) if (r.id === 'r_manager') { r.boPerms = r.boPerms || {}; r.boPerms.documents ??= true }
     db.settings.permsV4 = true
+  }
+  // Dec 2026: stock transfers on the POS — managers and cashiers get it (the owner can turn it off per role; custom roles start without it)
+  if (db.settings && !db.settings.permsV5) {
+    for (const r of db.roles) if (r.id === 'r_manager' || r.id === 'r_cashier') { r.posPerms = r.posPerms || {}; r.posPerms.transfers ??= true }
+    db.settings.permsV5 = true
   }
   for (const sp of db.suppliers || []) { sp.contact = sp.contact || ''; sp.email = sp.email || ''; sp.address = sp.address || ''; sp.terms = sp.terms || '' }
   for (const c of db.customers) if (c.creditLimit === undefined) c.creditLimit = 0

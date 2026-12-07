@@ -1,6 +1,12 @@
 // English → Bahasa Melayu for the POS app, customer display and receipts.
 // Exact text on screen (trimmed). ALL-CAPS buttons also match their normal-case key.
 export const MS = {
+  // Transfer stock (staff, Dec 2026)
+  'Transfer stock': 'Pindah stok', Transfer: 'Pindahan', Items: 'Barang', 'From → To': 'Dari → Ke', 'New transfer': 'Pindahan baharu', 'In transit': 'Dalam perjalanan', Received: 'Diterima', 'Received short': 'Diterima kurang', Cancelled: 'Dibatalkan', Receive: 'Terima',
+  'No transfers yet': 'Belum ada pindahan', 'From shop': 'Dari kedai', 'To shop': 'Ke kedai', 'Add item (search or scan)': 'Tambah barang (cari atau imbas)', 'At source': 'Di kedai asal', 'At destination': 'Di kedai tujuan', 'No items added': 'Tiada barang ditambah', Note: 'Nota',
+  'Choose two different shops': 'Pilih dua kedai yang berbeza', 'Add at least one item': 'Tambah sekurang-kurangnya satu barang', 'Fix the quantities marked in red': 'Betulkan kuantiti yang bertanda merah', Sent: 'Dihantar', Arrived: 'Tiba',
+  'Change a quantity if less arrived than was sent.': 'Tukar kuantiti jika yang tiba kurang daripada yang dihantar.', 'Type a quantity': 'Taip kuantiti', 'At least 1': 'Sekurang-kurangnya 1', 'Whole number': 'Nombor bulat', 'Type a number': 'Taip nombor', "Can't be below 0": 'Tidak boleh kurang daripada 0',
+  'Transfer sent — stock is on its way': 'Pindahan dihantar — stok dalam perjalanan', 'Transfer received': 'Pindahan diterima', 'Transfer received short — logged': 'Pindahan diterima kurang — dicatat', 'Keep it': 'Kekalkan', 'Cancel transfer': 'Batal pindahan', 'Yes, received short': 'Ya, diterima kurang',
   // Round 3 leftovers
   'Already refunded': 'Sudah dipulangkan', 'can still be given back.': 'masih boleh dipulangkan.', OUT: 'HABIS', 
   'Balance after': 'Baki selepas', 'paid in': 'dibayar masuk', 'taken back': 'ditarik balik', 'on account': 'atas akaun', 'off the bill': 'tolak bil', settled: 'selesai',

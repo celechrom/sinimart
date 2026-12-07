@@ -9,7 +9,7 @@ import { storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { toast, printNode, Field, askConfirm, Modal } from '../core/ui'
 import { clip, cashOk } from '../core/valid'
-import { printerReady, sendBytes, shiftBytes, printerCfg } from '../devices/printer'
+import { printerReady, sendBytes, shiftBytes, printerCfg, openDrawer as kickDrawer } from '../devices/printer'
 import { openShiftOf, openShiftsOf, thisTill, tillName } from '../core/shifts'
 import { payInOut } from './money'
 import { summarizeShift, DENOMS, shiftText } from './shiftSummary'
@@ -41,7 +41,7 @@ function ShiftSlip({ db, sh }) {
     <hr /><div className="c">Printed {fmtDT(Date.now())}</div>
   </>
 }
-export function Shifts({ db, setDb, user, cloud, training }) {
+export function Shifts({ db, setDb, user, cloud, training, posMode }) {
   const cashStep = Number(db.settings.cashRounding) >= 0.05 ? 0.05 : 0.01
   const cashErr = (v, what = 'Amount') => (v === '' || v == null ? '' : isNaN(Number(v)) ? 'Type a number' : Number(v) < 0 ? `${what} can't be below 0` : !cashOk(v, cashStep) ? (cashStep === 0.05 ? 'Cash comes in 5 sen steps (e.g. 100.55)' : 'At most 2 decimals') : '')
   const s = db.settings
@@ -162,6 +162,8 @@ export function Shifts({ db, setDb, user, cloud, training }) {
           if (mv.kind === 'out' && !(await askConfirm(<><b>Pay out {m(amt)} from the drawer?</b><p>For: {mv.note.trim()}. {blind ? '' : <> The drawer should then hold {m(r2(summarize(cur).expected - amt))}.</>}</p></>, { ok: 'YES, PAY OUT' }))) return
           const by = mv.kind === 'out' ? await bigMoneyOk(db, user, amt, `Paying out ${m(amt)}`, { storeId: cur.storeId, out: true }) : user; if (!by) return
           setDb((d) => { payInOut(d, { shiftId: cur.id, kind: mv.kind, amount: amt, note: mv.note.trim(), user, approvedBy: by }); return d }); setMv(null)
+          // on the till, the drawer pops open once the pay in / pay out is saved (so the cash is only touched when it is written down); same switch as cash sales
+          if (posMode && printerCfg().drawerOnCash) kickDrawer()
           toast(`${mv.kind === 'in' ? 'Pay in' : 'Pay out'} ${m(amt)} saved`)
         }
         return (
