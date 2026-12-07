@@ -5,22 +5,12 @@ import { r2, money, addDays, fmtDate, downloadFile, toCsv } from '../core/format
 import { can, ALL, storeName } from '../core/model'
 import { useStore } from '../core/store'
 import { useRange, filterReceipts, Delta } from './reportkit'
+import { kpis, netExVoucher } from './kpis'
+import { voucherShare } from '../money/vouchers'
 
 export const minus = (m, v) => (v ? '-' + m(v) : m(0))
 export const signed = (m, v) => (v > 0.004 ? '+' + m(v) : m(v))
 
-function kpis(recs) {
-  // one definition everywhere (same as the shift report): gross = items sold, returns = items given back
-  // (refund receipts + return lines in exchanges / no-receipt returns), all before cash rounding
-  const sales = recs.filter((r) => r.type === 'sale')
-  const gross = r2(sales.reduce((a, r) => a + r.lines.filter((l) => l.qty > 0).reduce((b, l) => b + l.gross, 0), 0))
-  const refunds = r2(-recs.reduce((a, r) => a + (r.type === 'refund' ? r.subtotal : r.lines.filter((l) => l.qty < 0).reduce((b, l) => b + l.gross, 0)), 0))
-  const net = r2(recs.reduce((a, r) => a + r.subtotal - r.discountTotal, 0))
-  const cost = r2(recs.reduce((a, r) => a + r.costTotal, 0))
-  const rounding = r2(recs.reduce((a, r) => a + (Number(r.rounding) || 0), 0))
-  const saleNet = r2(sales.reduce((a, r) => a + Math.max(0, r.subtotal - r.discountTotal), 0))
-  return { gross, refunds, discounts: r2(recs.reduce((a, r) => a + r.discountTotal, 0)), net, cost, profit: r2(net - cost), count: sales.length, rounding, avg: sales.length ? r2(saleNet / sales.length) : 0 }
-}
 export function Dashboard({ db, user }) {
   const s = db.settings
   const m = (n) => money(n, s)
@@ -33,8 +23,8 @@ export function Dashboard({ db, user }) {
   const prevRecs = filterReceipts(db, { ...range, a: range.prevA, b: range.prevB }, storeId, emp)
   const k = kpis(recs), kp = kpis(prevRecs)
   const sales = recs.filter((r) => r.type === 'sale')
-  const KP = [['gross', 'Gross sales'], ['refunds', 'Returns & refunds'], ['discounts', 'Discounts'], ['net', 'Net sales'], ...(showProfit ? [['cost', 'Cost price'], ['profit', 'Gross profit']] : [])].map(([key, l]) => [key, l, k[key], kp[key]])
-  const byStore = storeId === ALL ? db.stores.map((st) => ({ name: st.name, v: r2(recs.filter((r) => r.storeId === st.id).reduce((a, r) => a + r.subtotal - r.discountTotal, 0)) })) : null
+  const KP = [['gross', 'Gross sales'], ['refunds', 'Returns & refunds'], ['discounts', 'Discounts'], ['voucher', 'Paid by voucher'], ['net', 'Net sales'], ...(showProfit ? [['cost', 'Cost price'], ['profit', 'Gross profit']] : [])].map(([key, l]) => [key, l, k[key], kp[key]])
+  const byStore = storeId === ALL ? db.stores.map((st) => ({ name: st.name, v: r2(recs.filter((r) => r.storeId === st.id).reduce((a, r) => a + netExVoucher(r), 0)) })) : null
 
   // series
   const oneDay = range.b - range.a <= 86400000 + 1000
@@ -42,13 +32,14 @@ export function Dashboard({ db, user }) {
   if (oneDay) for (let h = 0; h < 24; h++) buckets.push({ label: String(h).padStart(2, '0') + ':00', short: String(h), a: range.a + h * 3600000, b: range.a + (h + 1) * 3600000 })
   else for (let t = range.a; t < range.b; t = addDays(t, 1).getTime()) buckets.push({ label: fmtDate(t), short: new Date(t).getDate() + '/' + (new Date(t).getMonth() + 1), a: t, b: addDays(t, 1).getTime() })
   const val = (r) => {
-    const n = r.subtotal - r.discountTotal
+    const n = r.subtotal - r.discountTotal, keep = 1 - voucherShare(r)
     if (metric === 'gross') return r.type === 'sale' ? r.lines.filter((l) => l.qty > 0).reduce((b, l) => b + l.gross, 0) : 0
     if (metric === 'refunds') return -(r.type === 'refund' ? r.subtotal : r.lines.filter((l) => l.qty < 0).reduce((b, l) => b + l.gross, 0))
     if (metric === 'discounts') return r.discountTotal
-    if (metric === 'cost') return r.costTotal
-    if (metric === 'profit') return n - r.costTotal
-    return n
+    if (metric === 'voucher') return n * (1 - keep)
+    if (metric === 'cost') return r.costTotal * keep
+    if (metric === 'profit') return (n - r.costTotal) * keep
+    return n * keep
   }
   for (const bk of buckets) bk.v = r2(recs.filter((r) => r.date >= bk.a && r.date < bk.b).reduce((a, r) => a + val(r), 0))
 
@@ -65,7 +56,7 @@ export function Dashboard({ db, user }) {
       byCat[c] = (byCat[c] || 0) + ln
     }
     for (const p of r.payments) byPay[p.type] = (byPay[p.type] || 0) + p.amount
-    byEmp[r.employeeId] = (byEmp[r.employeeId] || 0) + (r.subtotal - r.discountTotal)
+    byEmp[r.employeeId] = (byEmp[r.employeeId] || 0) + netExVoucher(r)
   }
   const topItems = Object.values(byItem).sort((a, b) => b.net - a.net)
   const catRows = Object.entries(byCat).map(([id, v]) => ({ name: db.categories.find((c) => c.id === id)?.name || 'No category', v: r2(v) })).sort((a, b) => b.v - a.v)
@@ -73,14 +64,10 @@ export function Dashboard({ db, user }) {
   const empRows = Object.entries(byEmp).map(([id, v]) => ({ name: db.employees.find((e) => e.id === id)?.name || 'Unknown', v: r2(v) })).sort((a, b) => b.v - a.v)
 
   const exportCsv = () => {
-    const rows = [[storeName(db, storeId) + ' — Date', 'Gross sales', 'Refunds', 'Discounts', 'Net sales', 'Cost', 'Gross profit', 'Receipts']]
+    const rows = [[storeName(db, storeId) + ' — Date', 'Gross sales', 'Refunds', 'Discounts', 'Paid by voucher', 'Net sales', 'Cost', 'Gross profit', 'Receipts']]
     for (const bk of buckets) {
-      const rr = recs.filter((r) => r.date >= bk.a && r.date < bk.b)
-      const kk = kpis(rr), g = kk.gross, rf = kk.refunds
-      const d = rr.reduce((a, r) => a + r.discountTotal, 0)
-      const n = rr.reduce((a, r) => a + r.subtotal - r.discountTotal, 0)
-      const c = rr.reduce((a, r) => a + r.costTotal, 0)
-      rows.push([bk.label, r2(g), r2(rf), r2(d), r2(n), r2(c), r2(n - c), rr.filter((r) => r.type === 'sale').length])
+      const kk = kpis(recs.filter((r) => r.date >= bk.a && r.date < bk.b))
+      rows.push([bk.label, kk.gross, kk.refunds, kk.discounts, kk.voucher, kk.net, kk.cost, kk.profit, kk.count])
     }
     downloadFile(`sales-summary-${range.label}.csv`, toCsv(rows))
   }

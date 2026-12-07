@@ -1,5 +1,6 @@
 // Gift vouchers: codes, balances and the voucher ledger.
 import { r2, isoDay, uid } from '../core/format'
+import { VOUCHER } from './payKinds'
 
 export function voucherBalance(db, v) {
   if (!v) return 0
@@ -23,3 +24,12 @@ export function newVoucherCode(db) {
   }
 }
 export function addVoucherTx(d, tx) { d.voucherTx = d.voucherTx || []; d.voucherTx.push({ id: uid('vt_'), at: Date.now(), ...tx, amount: r2(tx.amount) }) }
+// the part (0 to 1) of a receipt that was paid with a gift voucher. A refund back onto a voucher counts the same way,
+// so what the shop sold against vouchers (and took back) can be shown on its own line.
+export function voucherShare(r) {
+  const pays = r.payments || []
+  const all = pays.reduce((a, p) => a + Math.abs(p.amount), 0)
+  if (all < 0.005) return 0
+  const v = pays.filter((p) => p.type === VOUCHER || p.voucherId).reduce((a, p) => a + Math.abs(p.amount), 0)
+  return Math.min(1, v / all)
+}
