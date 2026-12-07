@@ -4,6 +4,7 @@ import { Tag, Printer, MonitorSmartphone, Usb, Cable, Smartphone, Wallet, Langua
 import { Field, SwitchRow, toast } from '../core/ui'
 import { printerCfg, savePrinterCfg, connectPrinter, sendBytes, testBytes, openDrawer, isNativeApp, labelCfg, saveLabelCfg, connectLabelPrinter, pairedPrinters, scanBle, testLabel, labelLog, probeLabelPrinter } from './printer'
 import { openCdsWindow, cdsSend, hasNativeDisplay } from '../sales/cds'
+import { THEMES, getCdsCfg, saveCdsCfg, resolveTheme } from '../sales/cdsThemes'
 import { LangToggle } from '../core/LangToggle'
 import { getItemLayout, setItemLayout } from '../sales/SalePages'
 import { isIOS } from '../core/IosHint'
@@ -148,9 +149,33 @@ export function DeviceSettings({ db, pos }) {
       </div>
       <LabelPrinterSettings native={native} />
       <h4 style={{ marginTop: 22 }}><MonitorSmartphone size={16} /> Customer display</h4>
+      <CdsLook db={db} />
       {native ? <div className="small">{hasNativeDisplay() ? 'Second screen found — the customer display opens on it automatically.' : 'No second screen on this device.'}</div>
         : <><div className="small muted" style={{ marginBottom: 8 }}>PC with a second monitor: open the display, then drag or full-screen it on the customer monitor. Android POS with a second screen: use the Sini Mart Android app — it opens there automatically.</div>
           <button className="btn" onClick={() => { cdsSend({ type: 'idle', store: db.stores?.[0]?.name }); openCdsWindow() }}><MonitorSmartphone size={16} />Open customer display</button></>}
+    </div>
+  )
+}
+
+// festive look for the customer display: Auto follows the calendar, or force one theme / switch off
+function CdsLook({ db }) {
+  const [cfg, setCfg] = useState(getCdsCfg)
+  const set = (patch) => { const c = saveCdsCfg(patch); setCfg(c); cdsSend({ type: 'idle', store: db.stores?.[0]?.name }) }
+  const today = resolveTheme({ theme: 'auto' })
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div className="grid2">
+        <Field label="Festive theme" hint={cfg.theme === 'auto' ? `Auto: ${today ? today.name : 'no festival today — normal look'}` : undefined}>
+          <select className="input" value={cfg.theme} onChange={(e) => set({ theme: e.target.value })}>
+            <option value="auto">Auto (by date)</option>
+            <option value="off">Off (normal Sini Mart look)</option>
+            {Object.entries(THEMES).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Promo line on the welcome screen (optional)" hint="Example: Raya hamper from RM 49.90">
+          <input className="input" maxLength={70} value={cfg.promo} onChange={(e) => setCfg({ ...cfg, promo: e.target.value })} onBlur={() => set({ promo: cfg.promo })} />
+        </Field>
+      </div>
     </div>
   )
 }

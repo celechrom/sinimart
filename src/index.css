@@ -721,3 +721,16 @@ img, video, canvas { max-width: 100%; }
 .doc-edit .input { min-width: 0; }
 @media (max-width: 600px) { .doc-paper { padding: 18px 14px; font-size: 12px; } .doc-company { font-size: 17px; } .doc-kind { font-size: 18px; } .doc-title { text-align: left; } .doc-title table { margin-left: 0; } .doc-title td { text-align: left; padding: 1px 12px 1px 0; } }
 @media print { #print-root .a4-paper .doc-paper { box-shadow: none; max-width: none; padding: 0; } }
+
+/* ---------- festive themes (customer display) ---------- */
+.cds.festive .cds-main { background: var(--cds-soft); position: relative; }
+.cds.festive .cds-side { border-right: 8px solid var(--cds-main); box-shadow: inset -6px 0 0 var(--cds-accent); }
+.cds-badge { margin-top: 8px; padding: 4px 14px; border-radius: 999px; background: #fff; color: var(--cds-dark); border: 3px solid var(--cds-accent); font-weight: 800; font-size: .72em; letter-spacing: .02em; }
+.cds.festive .cds-hello { color: var(--cds-dark); }
+.cds.festive .cds-totals { border-top-color: var(--cds-accent); }
+.cds-festpromo { margin-top: 14px; padding: 8px 20px; border-radius: 10px; border: 2px dashed var(--cds-accent); background: #fff; color: #222; font-weight: 700; font-size: .9em; max-width: 90%; }
+.cds-drift { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.cds-drift span { position: absolute; top: -12%; opacity: .55; animation: cdsDrift linear infinite; }
+.cds-main > .cds-center { position: relative; z-index: 1; }
+@keyframes cdsDrift { from { transform: translateY(0) rotate(0deg) } to { transform: translateY(125vh) rotate(160deg) } }
+@media (prefers-reduced-motion: reduce) { .cds-drift span { animation: none !important; top: auto; bottom: 8%; } }

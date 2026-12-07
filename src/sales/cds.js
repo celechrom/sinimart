@@ -1,13 +1,14 @@
 import { skey } from '../core/channel'
 import { readJson, writeJson } from '../core/device'
 import { tell } from '../core/native'
+import { getCdsCfg } from './cdsThemes'
 // Customer-facing display: the POS publishes what the customer should see.
 // Same device: BroadcastChannel (+ last message in localStorage for late joiners).
 // Sini Mart Android app: forwarded to the second screen by the native bridge.
 let chan = null
 try { chan = new BroadcastChannel('sinimart-cds') } catch { /* old browser */ }
 export function cdsSend(msg) {
-  const m = { ...msg, at: Date.now() }
+  const m = { ...msg, at: Date.now(), look: getCdsCfg() } // look = festive theme + promo line chosen on this till
   writeJson('sinimart-cds-last', m)
   try { chan?.postMessage(m) } catch { /* */ }
   tell('sendToDisplay', JSON.stringify(m))
