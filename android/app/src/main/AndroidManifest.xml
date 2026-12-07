@@ -8,6 +8,9 @@
   <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <!-- barcode scanning with the camera inside the app (and photos for items and invoices) -->
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
   <uses-feature android:name="android.hardware.usb.host" android:required="false" />
   <application
     android:label="Sini Mart"

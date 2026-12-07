@@ -21,6 +21,7 @@ import android.view.Display;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -44,13 +45,13 @@ import org.json.JSONObject;
  * - Runs the Sini Mart POS / Back Office web app full screen.
  * - Puts the customer display on the second screen automatically (e.g. iMin Swan 2 Pro).
  * - Prints receipts and opens the cash drawer through the built-in printer.
- * - Lets the web app use the camera for invoice scanning.
+ * - Lets the web app use the camera: live barcode scanning, and photos for items and invoices.
  */
 public class MainActivity extends Activity {
     // The web app lives at a private address (https://<user>.github.io/sinimart/<private folder>/).
     // It is not built into the app: each till is linked once — paste/scan the link, or tap
     // "Open in Sini Mart app" on the link's start page (sinimart://open?url=...).
-    static final int REQ_FILE = 11, REQ_BT = 12;
+    static final int REQ_FILE = 11, REQ_BT = 12, REQ_CAM = 13, REQ_CAM_FILE = 14;
     static final String OFFLINE_PAGE = "<html><head><meta name=viewport content='width=device-width'><style>body{font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:90vh;color:#333;text-align:center}"
         + "button{background:#ff7518;color:#fff;border:0;border-radius:10px;padding:14px 26px;font-size:17px;margin:8px}button.s{background:#eee;color:#333}</style></head><body>"
         + "<h2>Can't open Sini Mart</h2><p>Connect this device to the internet once — after that it also opens offline.</p>"
@@ -72,6 +73,11 @@ public class MainActivity extends Activity {
     Printer printer;
     ValueCallback<Uri[]> fileCallback;
     Uri cameraUri;
+    // a camera request from the page (barcode scanner) waiting for Android's camera permission
+    PermissionRequest pendingCam;
+    // a photo picker waiting for Android's camera permission
+    ValueCallback<Uri[]> pendingFileCb;
+    WebChromeClient.FileChooserParams pendingFileParams;
     final Handler ui = new Handler(Looper.getMainLooper());
 
     @Override
@@ -117,7 +123,33 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                // the camera app can only be offered when Android allows this app to use the camera
+                if (!camAllowed()) {
+                    if (pendingFileCb != null) pendingFileCb.onReceiveValue(null);
+                    pendingFileCb = cb; pendingFileParams = p;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAM_FILE);
+                    return true;
+                }
                 return chooseFile(cb, p);
+            }
+            // the web page asks for the camera (live barcode scanning): only the shop's own page gets it
+            @Override
+            public void onPermissionRequest(final PermissionRequest r) {
+                ui.post(() -> {
+                    boolean video = false;
+                    for (String res : r.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) video = true;
+                    String home = appUrl();
+                    String host = home == null ? null : Uri.parse(home).getHost();
+                    if (!video || host == null || !host.equals(r.getOrigin().getHost())) { r.deny(); return; }
+                    if (camAllowed()) { r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE}); return; }
+                    if (pendingCam != null) pendingCam.deny();
+                    pendingCam = r;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAM);
+                });
+            }
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest r) {
+                if (pendingCam == r) pendingCam = null;
             }
         });
         web.setOnLongClickListener(view -> false);
@@ -217,6 +249,25 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    boolean camAllowed() { return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED; }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(req, perms, results);
+        boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+        if (req == REQ_CAM && pendingCam != null) {
+            if (ok) pendingCam.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE}); else pendingCam.deny();
+            pendingCam = null;
+            if (!ok) Toast.makeText(this, "Camera not allowed. Turn it on: Android Settings > Apps > Sini Mart > Permissions > Camera", Toast.LENGTH_LONG).show();
+        }
+        if (req == REQ_CAM_FILE && pendingFileCb != null) {
+            // without the permission the picker still opens, only without the camera app
+            ValueCallback<Uri[]> cb = pendingFileCb; WebChromeClient.FileChooserParams p = pendingFileParams;
+            pendingFileCb = null; pendingFileParams = null;
+            if (!chooseFile(cb, p)) cb.onReceiveValue(null);
+        }
+    }
+
     // ---------- camera / file picker for <input type=file> (invoice scanning, photos) ----------
     boolean chooseFile(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams p) {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
@@ -225,7 +276,7 @@ public class MainActivity extends Activity {
         Intent camera = null;
         boolean images = false;
         for (String t : p.getAcceptTypes()) if (t == null || t.isEmpty() || t.startsWith("image")) images = true;
-        if (images) {
+        if (images && camAllowed()) {
             try {
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Images.Media.DISPLAY_NAME, "sinimart_" + System.currentTimeMillis() + ".jpg");
