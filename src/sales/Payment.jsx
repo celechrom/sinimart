@@ -19,7 +19,7 @@ import { cashNeedsShift } from '../money/money'
 const ICON = { cash: Banknote, card: CreditCard, qr: QrCode, credit: BookUser, voucher: Gift }
 const iconFor = (s, t) => ICON[payKind(s, t)] || Wallet
 
-export default function Payment({ db, calc, ticket, customer, onBack, onComplete, onNewSale, canCredit, training }) {
+export default function Payment({ db, calc, ticket, customer, onBack, onComplete, onNewSale, training }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const [payments, setPayments] = useState([])
@@ -55,7 +55,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   }
 
   const bal = customer ? balanceOf(db, customer.id) : 0
-  const creditRoom = customer && canCredit && s.creditEnabled !== false ? Math.max(0, r2((Number(customer.creditLimit) || 0) - bal)) : 0
+  const creditRoom = customer && s.creditEnabled !== false ? Math.max(0, r2((Number(customer.creditLimit) || 0) - bal)) : 0
   const hasVouchers = (db.vouchers || []).length > 0
   // built-in buttons (credit, voucher) never come from the payment type list a second time
   const payTypes = [...s.paymentTypes.filter((t) => !RESERVED_PAY.test(t)), ...(creditRoom > 0 ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]

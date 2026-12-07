@@ -306,7 +306,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   }
 
   if (paying) {
-    return <Payment db={db} calc={calc} ticket={ticket} customer={customer} canCredit={can(db, user, 'pos.credit')} training={training} onBack={() => setPaying(false)}
+    return <Payment db={db} calc={calc} ticket={ticket} customer={customer} training={training} onBack={() => setPaying(false)}
       onComplete={(p) => {
         const receipt = completeSale({ ticket, calc, ...p })
         saveDraft(storeId, receipt.training ? null : { ...ticket, paidAs: receipt.id })
@@ -883,7 +883,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
             <div className="row"><div className="grow"><div className="small muted">{bal < 0 ? 'Prepaid balance (can be spent)' : 'Credit (hutang) owed'}</div><b style={{ fontSize: 20, color: bal < 0 ? 'var(--ok)' : undefined }}>{money(Math.abs(bal), s)}</b>
               <div className="small muted">{cur.creditLimit > 0 ? 'Credit limit ' + money(cur.creditLimit, s) : 'No credit limit — can only spend prepaid money'}</div></div>
               <div className="row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
-                {can(db, user, 'pos.credit') && !pay && <button className="btn" onClick={() => setPay({ amount: bal > 0 ? String(bal) : '', type: s.paymentTypes[0] })}>{bal > 0 ? 'Receive payment' : 'Top up'}</button>}
+                {!pay && <button className="btn" onClick={() => setPay({ amount: bal > 0 ? String(bal) : '', type: s.paymentTypes[0] })}>{bal > 0 ? 'Receive payment' : 'Top up'}</button>}
                 {(db.creditTx || []).some((t) => t.customerId === cur.id) && <button className="btn ghost" onClick={() => setHist(!hist)}><History size={16} />{hist ? 'Hide history' : 'Hutang history'}</button>}
               </div></div>
             {hist && <div style={{ marginTop: 10, maxHeight: 420, overflow: 'auto' }}><div className="muted small" style={{ marginBottom: 6 }}>Tap a purchase to see who added each item and when. Staff only — the customer doesn't see this.</div><CreditHistory db={db} customerId={cur.id} /></div>}
