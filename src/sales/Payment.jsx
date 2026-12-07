@@ -17,7 +17,7 @@ import { cashOptions } from '../money/cashQuick'
 import { cashNeedsShift } from '../money/money'
 
 // how long the "Sale complete" screen stays before the next sale starts
-const DONE_MS = 1000
+const DONE_MS = 10000
 const ICON = { cash: Banknote, card: CreditCard, qr: QrCode, credit: BookUser, voucher: Gift }
 const iconFor = (s, t) => ICON[payKind(s, t)] || Wallet
 
@@ -32,7 +32,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   const cashDue = roundCash(remaining, s.cashRounding)
   const [cash, setCash] = useState('')
   const [done, setDone] = useState(null)
-  // the "Sale complete" screen goes back to a new sale by itself after a second (the receipt prints on its own if auto-print is on);
+  // the "Sale complete" screen goes back to a new sale by itself after 10 seconds (the receipt prints on its own if auto-print is on);
   // touching the phone, e-mail or print options keeps it open for as long as the cashier needs
   const touched = useRef(false)
   useEffect(() => {

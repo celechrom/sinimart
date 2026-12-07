@@ -1,4 +1,4 @@
-// The "Sale complete" screen goes back to a new sale by itself after 1 second; touching the phone / e-mail / print options keeps it open.
+// The "Sale complete" screen goes back to a new sale by itself after 10 seconds; touching the phone / e-mail / print options keeps it open.
 // The pay screens put their card in the middle of the screen.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -29,28 +29,30 @@ const sell = async (page, button) => {
   await page.getByText('Sale complete').waitFor()
 }
 
-test('the Sale complete screen starts the next sale by itself after a second', { timeout: 120000 }, async () => {
+test('the Sale complete screen starts the next sale by itself after 10 seconds', { timeout: 120000 }, async () => {
   const d = await device(browser, { width: 1280, height: 800, autoNewSale: true })
   const { page, context } = d
   const button = await start(d)
   const t0 = Date.now()
   await sell(page, button)
-  await page.getByText('Sale complete').waitFor({ state: 'detached', timeout: 3000 })
+  await page.waitForTimeout(8000)
+  assert.equal(await page.getByText('Sale complete').count(), 1, 'still open after 8 s')
+  await page.getByText('Sale complete').waitFor({ state: 'detached', timeout: 5000 })
   const took = Date.now() - t0
-  assert.ok(took < 2500, `the screen was still there after ${took} ms`)
+  assert.ok(took > 9000 && took < 13000, `the screen went after ${took} ms, not about 10 s`)
   await page.getByText(/Tap items or scan a barcode/i).waitFor()   // an empty ticket, ready for the next customer
   assert.deepEqual(d.errors, [])
   await context.close()
 })
 
-test('touching the phone option keeps the Sale complete screen open until NEW SALE', { timeout: 120000 }, async () => {
+test('touching the phone option keeps the Sale complete screen open past 10 seconds, until NEW SALE', { timeout: 120000 }, async () => {
   const d = await device(browser, { width: 1280, height: 800, autoNewSale: true })
   const { page, context } = d
   const button = await start(d)
   await sell(page, button)
   await page.getByPlaceholder(/Customer's phone/i).click()
-  await page.waitForTimeout(2500)
-  assert.equal(await page.getByText('Sale complete').count(), 1, 'still open after 2.5 s')
+  await page.waitForTimeout(12000)
+  assert.equal(await page.getByText('Sale complete').count(), 1, 'still open after 12 s')
   await button(/new sale/i).click()
   await page.getByText('Sale complete').waitFor({ state: 'detached' })
   await context.close()
