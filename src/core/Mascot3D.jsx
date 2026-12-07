@@ -146,10 +146,10 @@ export default function Mascot3D({ className, dress }) {
         const SETS = festive ? FEST_SETS : DAY_SETS
         let seg = null, pt = -1
         const frame = (now) => {
-          const dt = Math.min(0.05, (now - last) / 1000) * (calm ? 0.35 : 1); last = now; clock += dt
+          const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)) * (calm ? 0.35 : 1); last = now; clock += dt // never negative: the first frame can be stamped just before setup finished
           const lt = clock % CYCLE
           let nowSeg = null
-          for (const sg of SETS[Math.floor(clock / CYCLE) % SETS.length]) if (lt >= sg[0] && lt < sg[0] + MOVES[sg[1]].dur) nowSeg = sg
+          for (const sg of SETS[Math.max(0, Math.floor(clock / CYCLE)) % SETS.length]) if (lt >= sg[0] && lt < sg[0] + MOVES[sg[1]].dur) nowSeg = sg
           if (nowSeg !== seg) { seg = nowSeg; pt = -1 }
           // what this frame asks of the body (moves only fill in what they need)
           const Z = { hop: 0, sx: 1, sy: 1, air: 0, dance: 0, beatK: 7.5, wave: 0, x: 0, rot: 0, flip: 1, look: 0, step: 0, armUp: 0, joy: 0, close: 0, land: false }

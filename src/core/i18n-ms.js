@@ -122,6 +122,8 @@ export const MS = {
   'Received this week': 'Diterima minggu ini', 'Items on promotion': 'Barang promosi', 
 
   // Customer display
+  'Showing now': 'Sedang dipaparkan', 'Not today — the normal look is used': 'Bukan hari ini — rupa biasa digunakan',
+  'Show from': 'Papar dari', 'Show until': 'Papar hingga', 'Leave both empty to show it all the time': 'Biarkan kosong untuk papar sepanjang masa', 'Outside these dates the normal Sini Mart look is used': 'Di luar tarikh ini, rupa Sini Mart biasa digunakan',
   'no festival today — normal look': 'tiada perayaan hari ini — rupa biasa',
   'Festive theme': 'Tema perayaan', 'Auto (by date)': 'Auto (ikut tarikh)', 'Off (normal Sini Mart look)': 'Mati (rupa Sini Mart biasa)',
   'Promo line on the welcome screen (optional)': 'Baris promosi pada skrin sambutan (pilihan)', 'Example: Raya hamper from RM 49.90': 'Contoh: Hamper Raya mulai RM 49.90',

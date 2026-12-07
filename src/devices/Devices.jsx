@@ -4,7 +4,7 @@ import { Tag, Printer, MonitorSmartphone, Usb, Cable, Smartphone, Wallet, Langua
 import { Field, SwitchRow, toast } from '../core/ui'
 import { printerCfg, savePrinterCfg, connectPrinter, sendBytes, testBytes, openDrawer, isNativeApp, labelCfg, saveLabelCfg, connectLabelPrinter, pairedPrinters, scanBle, testLabel, labelLog, probeLabelPrinter } from './printer'
 import { openCdsWindow, cdsSend, hasNativeDisplay } from '../sales/cds'
-import { THEMES, getCdsCfg, saveCdsCfg, resolveTheme } from '../sales/cdsThemes'
+import { THEMES, getCdsCfg, saveCdsCfg, resolveTheme, suggestDates, manualActive } from '../sales/cdsThemes'
 import { LangToggle } from '../core/LangToggle'
 import { getItemLayout, setItemLayout } from '../sales/SalePages'
 import { isIOS } from '../core/IosHint'
@@ -117,6 +117,12 @@ export function DeviceSettings({ db, pos }) {
   const test = async () => { try { await sendBytes(testBytes(c.width)); toast('Test page sent') } catch (e) { toast('Printer: ' + (e.message || e)) } }
   return (
     <div>
+      <h4 style={{ marginTop: 0 }}><MonitorSmartphone size={16} /> Customer display</h4>
+      <CdsLook db={db} />
+      {native ? <div className="small">{hasNativeDisplay() ? 'Second screen found — the customer display opens on it automatically.' : 'No second screen on this device.'}</div>
+        : <><div className="small muted" style={{ marginBottom: 8 }}>PC with a second monitor: open the display, then drag or full-screen it on the customer monitor. Android POS with a second screen: use the Sini Mart Android app — it opens there automatically.</div>
+          <button className="btn" onClick={() => { cdsSend({ type: 'idle', store: db.stores?.[0]?.name }); openCdsWindow() }}><MonitorSmartphone size={16} />Open customer display</button></>}
+      <div style={{ height: 18 }} />
       {pos && <>
         <h4><Languages size={16} /> Language on this POS</h4>
         <div style={{ marginBottom: 18 }}><LangToggle /></div>
@@ -148,11 +154,6 @@ export function DeviceSettings({ db, pos }) {
         {native && appHas('openSettings') && <button className="btn" onClick={() => tell('openSettings')}><Smartphone size={16} />App settings (printer, POS / Back Office)</button>}
       </div>
       <LabelPrinterSettings native={native} />
-      <h4 style={{ marginTop: 22 }}><MonitorSmartphone size={16} /> Customer display</h4>
-      <CdsLook db={db} />
-      {native ? <div className="small">{hasNativeDisplay() ? 'Second screen found — the customer display opens on it automatically.' : 'No second screen on this device.'}</div>
-        : <><div className="small muted" style={{ marginBottom: 8 }}>PC with a second monitor: open the display, then drag or full-screen it on the customer monitor. Android POS with a second screen: use the Sini Mart Android app — it opens there automatically.</div>
-          <button className="btn" onClick={() => { cdsSend({ type: 'idle', store: db.stores?.[0]?.name }); openCdsWindow() }}><MonitorSmartphone size={16} />Open customer display</button></>}
     </div>
   )
 }
@@ -162,11 +163,12 @@ function CdsLook({ db }) {
   const [cfg, setCfg] = useState(getCdsCfg)
   const set = (patch) => { const c = saveCdsCfg(patch); setCfg(c); cdsSend({ type: 'idle', store: db.stores?.[0]?.name }) }
   const today = resolveTheme({ theme: 'auto' })
+  const manual = cfg.theme !== 'auto' && cfg.theme !== 'off'
   return (
     <div style={{ marginBottom: 12 }}>
       <div className="grid2">
-        <Field label="Festive theme" hint={cfg.theme === 'auto' ? `Auto: ${today ? today.name : 'no festival today — normal look'}` : undefined}>
-          <select className="input" value={cfg.theme} onChange={(e) => set({ theme: e.target.value })}>
+        <Field label="Festive theme" hint={cfg.theme === 'auto' ? `Auto: ${today ? today.name : 'no festival today — normal look'}` : cfg.theme === 'off' ? undefined : manualActive(cfg) ? 'Showing now' : 'Not today — the normal look is used'}>
+          <select className="input" value={cfg.theme} onChange={(e) => { const t = e.target.value; set(t === 'auto' || t === 'off' ? { theme: t, from: '', to: '' } : { theme: t, ...suggestDates(t) }) }}>
             <option value="auto">Auto (by date)</option>
             <option value="off">Off (normal Sini Mart look)</option>
             {Object.entries(THEMES).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}
@@ -176,6 +178,10 @@ function CdsLook({ db }) {
           <input className="input" maxLength={70} value={cfg.promo} onChange={(e) => setCfg({ ...cfg, promo: e.target.value })} onBlur={() => set({ promo: cfg.promo })} />
         </Field>
       </div>
+      {manual && <div className="grid2" style={{ marginTop: 8 }}>
+        <Field label="Show from" hint="Leave both empty to show it all the time"><input className="input" type="date" value={cfg.from || ''} max={cfg.to || undefined} onChange={(e) => set({ from: e.target.value })} /></Field>
+        <Field label="Show until" hint="Outside these dates the normal Sini Mart look is used"><input className="input" type="date" value={cfg.to || ''} min={cfg.from || undefined} onChange={(e) => set({ to: e.target.value })} /></Field>
+      </div>}
     </div>
   )
 }

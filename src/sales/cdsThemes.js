@@ -145,17 +145,45 @@ export function scheduledTheme(date = new Date()) {
 
 // settings live on this device (each shop's screen can differ)
 export const CFG_KEY = 'sinimart-cds-cfg'
-export const DEFAULT_CFG = { theme: 'auto', promo: '' }
+export const DEFAULT_CFG = { theme: 'auto', promo: '', from: '', to: '' } // from / to (YYYY-MM-DD): only for a theme picked by hand
 export const getCdsCfg = () => ({ ...DEFAULT_CFG, ...(readJson(CFG_KEY) || {}) })
-export const saveCdsCfg = (patch) => { const c = { ...getCdsCfg(), ...patch, promo: String(patch.promo ?? getCdsCfg().promo ?? '').slice(0, 70) }; writeJson(CFG_KEY, c); return c }
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+export const saveCdsCfg = (patch) => {
+  const c = { ...getCdsCfg(), ...patch }
+  c.promo = String(c.promo ?? '').slice(0, 70)
+  c.from = DAY.test(c.from) ? c.from : ''; c.to = DAY.test(c.to) ? c.to : ''
+  if (c.from && c.to && c.to < c.from) c.to = c.from // the end can't come before the start
+  writeJson(CFG_KEY, c); return c
+}
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+// a theme chosen by hand with dates only shows on those days; any other day the calendar (Auto) decides
+export const manualActive = (cfg, date = new Date()) => { const t = ymd(date); return (!cfg.from || t >= cfg.from) && (!cfg.to || t <= cfg.to) }
 
 // What to draw right now: null = the normal Sini Mart look.
 export function resolveTheme(cfg = DEFAULT_CFG, date = new Date()) {
-  const k = !cfg || cfg.theme === 'auto' || !cfg.theme ? scheduledTheme(date) : cfg.theme === 'off' ? null : cfg.theme
+  const manual = cfg && cfg.theme && cfg.theme !== 'auto' && cfg.theme !== 'off'
+  // a theme picked by hand can be limited to dates: outside them the normal look is used
+  const inDates = !manual || manualActive(cfg, date)
+  const k = !inDates ? null : !cfg || cfg.theme === 'auto' || !cfg.theme ? scheduledTheme(date) : cfg.theme === 'off' ? null : cfg.theme
   const base = k && THEMES[k]; if (!base) return null
   const kd = key(date.getMonth() + 1, date.getDate())
   const v = (base.variants || []).find((x) => { const a = key(...x.from), b = key(...x.to); return a <= b ? kd >= a && kd <= b : kd >= a || kd <= b })
   const m = MASCOT[k] || null
   const mascot = m && (k === 'christmas' && v?.badge === 'Happy New Year' ? m.newYear : m)
   return { key: k, ...base, mascot, ...(v ? { hello: v.hello || base.hello, thanks: v.thanks || base.thanks, badge: v.badge || base.badge, glyphs: v.glyphs || base.glyphs } : {}) }
+}
+
+// Suggested dates when a theme is picked by hand: its current or next scheduled window (the owner can change or clear them).
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export function suggestDates(themeKey, date = new Date()) {
+  const y = date.getFullYear(), found = []
+  for (const w of WINDOWS) {
+    if (w.theme !== themeKey) continue
+    for (const yr of w.year != null ? [w.year] : [y - 1, y, y + 1]) {
+      const from = new Date(yr, w.from[0] - 1, w.from[1]), to = new Date(yr + (key(...w.to) < key(...w.from) ? 1 : 0), w.to[0] - 1, w.to[1], 23, 59, 59)
+      if (to >= date) found.push([from, to])
+    }
+  }
+  found.sort((a, b) => a[0] - b[0])
+  return found.length ? { from: iso(found[0][0]), to: iso(found[0][1]) } : { from: '', to: '' }
 }
