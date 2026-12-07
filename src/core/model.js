@@ -2,6 +2,7 @@
 import { r2 } from './format'
 import { priceOf } from '../items/catalog'
 import { payKind } from '../money/payKinds'
+import { fitShelves } from '../sales/shelf'
 // Shops
 export const DEFAULT_STORES = [
   { id: 'st_1', name: 'Sini Mart Riana Green', address: '', phone: '' },
@@ -127,6 +128,7 @@ export function migrateMulti(db) {
     e.storeIds = e.storeIds || []
   }
   for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses', 'documents']) db[k] = db[k] || []
+  fitShelves(db)   // shelves are at most 7 across × 5 down
   // permissions added later: managers get them, cashiers can sell vouchers
   if (db.settings && !db.settings.permsV2) {
     for (const r of db.roles) {

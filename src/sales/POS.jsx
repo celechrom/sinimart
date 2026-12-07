@@ -21,7 +21,8 @@ import { levelsOf, levelPrice } from '../items/catalog'
 import { isBundle, bundleAvail } from '../stock/stockRules'
 import { latestDb, setPaymentOpen } from '../core/live'
 import { withLog, withLogs, TicketHistory, CreditHistory, addedNote } from './TicketLog'
-import { pagesFor, shelfSize, sizeFor, resizeTiles, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS, TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
+import { TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
+import { pagesFor, shelfSize, resizeTiles, NEW_SHELF, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS } from './shelf'
 import { printBill } from '../devices/printer'
 import { ScanButton } from '../devices/Scanner'
 import { askReason, askManagerPin, isManagerUser, bigMoneyOk, bigLimit } from '../staff/ManagerPin'
@@ -74,7 +75,6 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const [editing, setEditing] = useState(false)
   const [selSlot, setSelSlot] = useState(null)
   const [shelfMenu, setShelfMenu] = useState(false)
-  const shelfBox = useRef(null)
   const itemLayout = getItemLayout()
   const [q, setQ] = useState('')
   const [searching, setSearching] = useState(false) // false | 'type' (keyboard up) | 'browse' (opened from a category tile)
@@ -326,8 +326,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const editShelf = (id, fn) => setDb((d) => { const p = (d.salePages || []).find((x) => x.id === id); if (p) { if (!p.cols || !p.rows) Object.assign(p, shelfSize(p)); fn(p, d); p.updatedAt = Date.now() } return d })
   const newShelf = (name) => {
     const id = uid('pg_')
-    const size = sizeFor(shelfBox.current?.getBoundingClientRect())
-    setDb((d) => { d.salePages = d.salePages || []; d.salePages.push({ id, name: name.trim().toUpperCase(), storeId: null, order: (Math.max(0, ...d.salePages.map((x) => x.order || 0)) + 1), ...size, tiles: {} }); return d })
+    setDb((d) => { d.salePages = d.salePages || []; d.salePages.push({ id, name: name.trim().toUpperCase(), storeId: null, order: (Math.max(0, ...d.salePages.map((x) => x.order || 0)) + 1), ...NEW_SHELF, tiles: {} }); return d })
     setShelfId(id); setEditing(true); setSelSlot(null)
   }
   // fill every empty square at once instead of two taps per item
@@ -480,7 +479,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
                   <span className="small muted hint">{selSlot != null ? 'Tap another square to move the tile there' : 'Tap + to add · tap a tile, then another square, to move it'}</span>
                 </div>
               )}
-              <div className="shelf-area" ref={shelfBox}>
+              <div className="shelf-area">
                 {shelf && (editing || Object.keys(shelf.tiles || {}).length) ? (
                   narrow && !editing && cols > 3 ? (
                   // phone: the shelf's tiles in order, 3 to a row, scrolling
