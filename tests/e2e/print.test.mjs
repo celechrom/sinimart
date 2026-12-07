@@ -17,7 +17,7 @@ test('a receipt and a price tag are complete when the browser prints them', { ti
   await button('Menu', { exact: true }).waitFor()
   if (await button('OPEN SHIFT').count()) { await page.getByLabel(/starting cash/i).fill('0'); await button('OPEN SHIFT').click() }
   await page.keyboard.type('9556001000059'); await page.keyboard.press('Enter')
-  await button(/^CHARGE/).click(); await button('CASH', { exact: true }).click()
+  await button(/^CHARGE/).click(); await button(/^PAY CASH/).click()
   await page.getByText('Sale complete').waitFor()
   await button('PRINT RECEIPT').click(); await page.waitForTimeout(500)
   const printed = await page.evaluate(() => window.__printed)

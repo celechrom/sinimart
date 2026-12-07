@@ -13,6 +13,7 @@ import { useStore } from '../core/store'
 import { Modal } from '../core/ui'
 import { pointsFor } from './refunds'
 import { CREDIT, VOUCHER, payKind, isCashPay } from '../money/payKinds'
+import { cashOptions } from '../money/cashQuick'
 import { cashNeedsShift } from '../money/money'
 
 const ICON = { cash: Banknote, card: CreditCard, qr: QrCode, credit: BookUser, voucher: Gift }
@@ -73,7 +74,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     else { setPayments(pays); toast(`Voucher ${v.code}: ${m(amount)} used — ${m(r2(remaining - amount))} left to pay`) }
   }
 
-  const pay = async (type, sure) => {
+  const pay = async (type, sure, given) => { // given: an amount tapped on a quick button
     if (type === VOUCHER) { setVcode(''); return }
     const isC = isCashPay(s, type)
     if (remaining <= 0) return
@@ -83,7 +84,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
       const want = split && Number(cash) > 0 ? r2(Number(cash)) : remaining
       if (want > creditRoom) { toast(bal < 0 && !(customer.creditLimit > 0) ? `Prepaid balance is only ${m(creditRoom)}` : `Credit limit reached — ${customer.name} can owe ${m(creditRoom)} more`); return }
     }
-    const typed = Number(cash) > 0 ? r2(Number(cash)) : 0
+    const typed = given > 0 ? r2(given) : Number(cash) > 0 ? r2(Number(cash)) : 0
     if (isC) {
       // cash pays the rounded amount: RM 2.01 is settled with RM 2.00; RM 0.01–0.02 left rounds to nothing
       const due = cashDue
@@ -168,12 +169,10 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     )
   }
 
-  const quick = split ? [...new Set([remaining, cashDue, r2(remaining / 2)].filter((v) => v > 0))].sort((a, b) => a - b) : (() => {
-    const base = cashDue
-    const set = new Set([base])
-    for (const n of [1, 5, 10, 20, 50, 100]) { const v = Math.ceil(base / n) * n; if (v > base) set.add(v) }
-    return [...set].sort((a, b) => a - b).slice(0, 4)
-  })()
+  const quick = split ? [...new Set([remaining, cashDue, r2(remaining / 2)].filter((v) => v > 0))].sort((a, b) => a - b) : cashOptions(cashDue)
+  // cash has no tile of its own: tap an amount (pays at once), or type it and press the orange button
+  const cashType = s.paymentTypes.find((t) => !RESERVED_PAY.test(t) && isCashPay(s, t))
+  const otherTypes = payTypes.filter((t) => !isCashPay(s, t))
 
   return (
     <div className="payscreen">
@@ -212,13 +211,14 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
         )}
         <div className="pay-card">
           <label className="small muted" style={{ fontWeight: 600 }}>{split ? 'AMOUNT FOR THIS PAYMENT' : 'CASH RECEIVED'}</label>
-          <input className="input" style={{ fontSize: 24, padding: 14, marginTop: 6 }} type="number" inputMode="decimal" step="0.01" placeholder={(split ? remaining : cashDue).toFixed(2)} value={cash} onChange={(e) => setCash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && pay('Cash')} autoFocus={vcode == null} />
-          <div className="quick">{quick.map((v) => <button key={v} onClick={() => setCash(String(v))}>{m(v)}</button>)}</div>
+          <input className="input" style={{ fontSize: 24, padding: 14, marginTop: 6 }} type="number" inputMode="decimal" step="0.01" placeholder={(split ? remaining : cashDue).toFixed(2)} value={cash} onChange={(e) => setCash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && cashType && pay(cashType)} autoFocus={vcode == null} />
+          <div className="quick">{quick.map((v) => <button key={v} onClick={() => (split || !cashType ? setCash(String(v)) : pay(cashType, true, v))}>{m(v)}</button>)}</div>
           {noShift && <div className="rv-warn" style={{ margin: '8px 0' }}>No shift is open in this shop — take card, QR or e-wallet, or open a shift for cash.</div>}
           <div className="paytypes">
-            {payTypes.map((t) => { const Ic = iconFor(s, t); return <button key={t} onClick={() => pay(t)}><Ic size={26} />{label(t)}</button> })}
+            {otherTypes.map((t) => { const Ic = iconFor(s, t); return <button key={t} onClick={() => pay(t)}><Ic size={26} />{label(t)}</button> })}
           </div>
           {(qrText || qrImg) && <button className="btn block" style={{ marginTop: 10 }} onClick={() => setShowQr(true)}><QrCode size={18} />SHOW DUITNOW QR{qrText ? ' · ' + m(remaining) : ''}</button>}
+          {cashType && <button className="btn primary block" style={{ marginTop: 10, padding: 16, fontSize: 18 }} onClick={() => pay(cashType)}><Banknote size={22} /><span>PAY CASH</span><span> · {m(Number(cash) > 0 ? r2(Number(cash)) : split ? remaining : cashDue)}</span></button>}
         </div>
         {showQr && <Modal title={qrText ? `Scan to pay ${m(remaining)}` : 'Scan to pay with DuitNow QR'} onClose={() => setShowQr(false)} footer={<button className="btn primary" onClick={() => { setShowQr(false); const t = s.paymentTypes.find((x) => payKind(s, x) === 'qr'); if (t) pay(t, true) }}>CUSTOMER HAS PAID</button>}>
           <div style={{ textAlign: 'center' }}><img src={qrText ? qrDataUrl(qrText, 320) : qrImg} alt="DuitNow QR" style={{ width: 300, height: 300, objectFit: 'contain' }} />

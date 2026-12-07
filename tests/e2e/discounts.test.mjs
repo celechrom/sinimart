@@ -94,7 +94,7 @@ test('a discount typed at the POS', { timeout: 90000 }, async () => {
 
   // pay as usual
   await button(/^CHARGE/).click()
-  await button('CASH', { exact: true }).click()
+  await button(/^PAY CASH/).click()
   await page.getByText('Sale complete').waitFor()
   assert.deepEqual(d.errors, [])
   await d.context.close()

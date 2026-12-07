@@ -44,7 +44,7 @@ test('the customer screen keeps the thank-you until the next item', { timeout: 6
   await assert.doesNotReject(cds.locator('.cds-main').getByText(/isotonic/i).waitFor(), 'the customer sees the ticket')
 
   await t.button(/^CHARGE/).click()
-  await t.button('CASH', { exact: true }).click()
+  await t.button(/^PAY CASH/).click()
   await page.getByText('Sale complete').waitFor()
   await page.waitForTimeout(1500)
   assert.match(await shown(), /terima kasih|thank/i, 'still thanking the customer after the sale')
@@ -132,7 +132,7 @@ test('the ticket history shows who added and changed each item', { timeout: 6000
 
   // after the sale the receipt keeps the same history
   await t.button(/^CHARGE/).click()
-  await t.button('CASH', { exact: true }).click()
+  await t.button(/^PAY CASH/).click()
   await page.getByText('Sale complete').waitFor()
   await t.button(/new sale/i).click()
   await t.menu('Receipts')

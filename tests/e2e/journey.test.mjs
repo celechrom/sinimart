@@ -84,9 +84,8 @@ for (const [name, width, height] of [['computer', 1280, 800], ['phone', 360, 740
     await page.waitForTimeout(500)
     if (!(await ticketTotal().count())) await scan() // the unpaid ticket is kept
     await charge()
-    await button('RM 5.00').click()
     await look('payment')
-    await button('CASH', { exact: true }).click()
+    await button('RM 5.00').click() // a quick amount pays cash at once
     await seeText('Sale complete')
     await seeText('RM 1.50')
     await look('sale complete')

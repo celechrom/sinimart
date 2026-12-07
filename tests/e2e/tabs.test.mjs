@@ -31,7 +31,7 @@ const sell = async (page, button) => {
   await page.bringToFront()
   await page.keyboard.type(BARCODE); await page.keyboard.press('Enter')
   await page.locator('.ticket').getByText('CHOCOLATE MALT').first().waitFor()
-  await button(/^CHARGE/).click(); await button('CASH', { exact: true }).click()
+  await button(/^CHARGE/).click(); await button(/^PAY CASH/).click()
   await page.getByText('Sale complete').waitFor()
   await button(/new sale/i).click()
 }

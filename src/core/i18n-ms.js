@@ -121,6 +121,7 @@ export const MS = {
   'Shelf price tag': 'Tanda harga rak', 'Barcode sticker': 'Pelekat kod bar', 'Add item — search or scan barcode': 'Tambah barang — cari atau imbas kod bar',
   'Received this week': 'Diterima minggu ini', 'Items on promotion': 'Barang promosi', 
 
+  'PAY CASH': 'BAYAR TUNAI',
   // Customer display
   'Showing now': 'Sedang dipaparkan', 'Not today — the normal look is used': 'Bukan hari ini — rupa biasa digunakan',
   'Show from': 'Papar dari', 'Show until': 'Papar hingga', 'Leave both empty to show it all the time': 'Biarkan kosong untuk papar sepanjang masa', 'Outside these dates the normal Sini Mart look is used': 'Di luar tarikh ini, rupa Sini Mart biasa digunakan',

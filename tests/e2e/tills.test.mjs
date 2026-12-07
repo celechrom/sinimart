@@ -63,7 +63,7 @@ test('two tills in one shop each have their own shift and drawer', { timeout: 12
   await t.menu('Sales')
   await t.scan('9556001000059')
   await t.button(/^CHARGE/).click()
-  await t.button('CASH', { exact: true }).click()
+  await t.button(/^PAY CASH/).click()
   await page.getByText('Sale complete').waitFor()
   await t.button(/new sale/i).click()
   assert.deepEqual(await t.drawer(), { start: 100, expected: 121.9 })
