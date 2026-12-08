@@ -395,11 +395,24 @@ export const MS = {
   'Prices are added by themselves when stock is received from a supplier. Type one here for a price you saw or paid at a shop (it does not change the stock or the item\'s cost).': 'Harga ditambah sendiri apabila stok diterima daripada pembekal. Taip di sini untuk harga yang anda lihat atau bayar di kedai (ia tidak mengubah stok atau kos barang).',
   ITEMS: 'BARANG', 'Add an item to this supplier': 'Tambah barang kepada pembekal ini', 'Add an item — search by name, SKU or barcode': 'Tambah barang — cari ikut nama, SKU atau kod bar',
   'Every item from this supplier is already on the order': 'Semua barang daripada pembekal ini sudah ada dalam pesanan',
+  'Past tickets': 'Tiket lepas', 'Search past tickets': 'Cari tiket lepas', 'Search name, item, staff, receipt no.': 'Cari nama, barang, staf, no. resit',
+  'Last 24 hours': '24 jam lepas', Period: 'Tempoh', Everything: 'Semua', Saved: 'Disimpan', Deleted: 'Dipadam', Cleared: 'Dikosongkan', Merged: 'Digabung', Paid: 'Dibayar',
+  'Earlier copy': 'Salinan terdahulu', 'Merged away': 'Digabung ke tiket lain', 'Merged ticket': 'Tiket gabungan', 'smaller than before': 'lebih kecil daripada tadi',
+  'A copy is kept every time a ticket is saved, deleted, cleared, merged or paid. Tap one to see its items and what changed.': 'Satu salinan disimpan setiap kali tiket disimpan, dipadam, dikosongkan, digabung atau dibayar. Ketik satu untuk lihat barang dan apa yang berubah.',
+  'What happened since the copy before': 'Apa yang berlaku sejak salinan sebelum ini',
+  'Bring back as a saved ticket': 'Kembalikan sebagai tiket tersimpan', 'Bring back': 'Kembalikan',
+  'Nothing kept yet. Tickets saved from now on are kept here.': 'Belum ada salinan. Tiket yang disimpan mulai sekarang akan disimpan di sini.',
+  'Saved ticket brought back': 'Tiket tersimpan dikembalikan',
 }
 
 const MONTH_MS = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ogo', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Dis' }
 // Text with numbers or names inside
 export const MS_PATTERNS = [
+  [/^Show more \((\d+) more\)$/, 'Papar lagi ($1 lagi)'], [/^Brought back as "(.+)"$/, 'Dikembalikan sebagai "$1"'],
+  [/^Bring back "(.*)" with (\d+) items? \((.+)\)\? It comes back as a new saved ticket\.$/, 'Kembalikan "$1" dengan $2 barang ($3)? Ia kembali sebagai tiket tersimpan baharu.'],
+  [/^Before: (\d+) items? · (.+) \((.+)\)$/, 'Tadi: $1 barang · $2 ($3)'], [/^Note: (.+)$/, 'Nota: $1'],
+  [/^This ticket was paid( \(receipt #.+\))?\. Find the sale under Receipts\.$/, 'Tiket ini sudah dibayar$1. Cari jualan di bawah Resit.'],
+  [/^Brought back from the past tickets \("(.*)"\)$/, 'Dikembalikan daripada tiket lepas ("$1")'],
   [/^Items from (.+)$/, 'Barang daripada $1'], [/^Remove (.+)$/, 'Buang $1'],
   [/^(SHOW|HIDE) ITEMS FROM (.+) \((\d+)\)$/, (_, a, n, c) => `${a === 'SHOW' ? 'PAPAR' : 'SEMBUNYI'} BARANG DARIPADA ${n} (${c})`],
   [/^Nothing is tagged to this supplier yet\. Search above to add the items you buy from (.+)\. Items you receive from them are added by themselves\.$/, 'Belum ada barang ditanda kepada pembekal ini. Cari di atas untuk menambah barang yang anda beli daripada $1. Barang yang anda terima daripadanya ditambah sendiri.'],

@@ -53,7 +53,7 @@ export function CloudSync({ db, cloud, app = 'bo', storeId, onDone }) {
     try {
       const id = await createOrg(client, db.settings.storeName || 'Sini Mart')
       let data = db
-      if (clearDemo && db.settings.demo) data = { ...db, receipts: [], shifts: [], stockMoves: [], receivings: [], openTickets: [], timecards: [], purchaseOrders: [], transfers: [], customers: db.customers.map((c) => ({ ...c, visits: 0, spent: 0 })), settings: { ...db.settings, nextReceiptNo: 1 } }
+      if (clearDemo && db.settings.demo) data = { ...db, receipts: [], shifts: [], stockMoves: [], receivings: [], openTickets: [], ticketHistory: [], timecards: [], purchaseOrders: [], transfers: [], customers: db.customers.map((c) => ({ ...c, visits: 0, spent: 0 })), settings: { ...db.settings, nextReceiptNo: 1 } }
       const r = await uploadAll(client, id, data, (p) => setMsg(`Uploading… ${Math.round(p * 100)}%`))
       await cloud.connect({ ...base(), orgId: id, orgName: db.settings.storeName, lastPull: new Date().toISOString() }, data !== db ? data : null)
       toast(`Cloud ready — ${r.docs} records uploaded`); onDone?.()

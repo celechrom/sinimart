@@ -15,10 +15,10 @@ import { readOutbox, writeOutbox } from './persist'
 export const DEFAULT_URL = 'https://pspmhzseebgskmmxdvkh.supabase.co'
 export const DEFAULT_KEY = 'sb_publishable_wDts5Dor3ya0Mv0s1aN38A_A9Rfnf_g'
 
-export const ARRAY_COLLS = ['stores', 'items', 'categories', 'discounts', 'taxes', 'customers', 'employees', 'roles', 'suppliers', 'promotions', 'purchaseOrders', 'transfers', 'receivings', 'openTickets', 'shifts', 'timecards', 'receipts', 'stockMoves', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses', 'documents']
+export const ARRAY_COLLS = ['stores', 'items', 'categories', 'discounts', 'taxes', 'customers', 'employees', 'roles', 'suppliers', 'promotions', 'purchaseOrders', 'transfers', 'receivings', 'openTickets', 'shifts', 'timecards', 'receipts', 'stockMoves', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses', 'documents', 'ticketHistory']
 export const META = ['settings', 'counters']
 // history collections: only recent rows are kept on each device (all stay in the cloud)
-const HEAVY = { receipts: 'date', stockMoves: 'date', timecards: 'in', shifts: 'openedAt', receivings: 'createdAt', transfers: 'createdAt', auditLog: 'at', priceHistory: 'at', batches: 'receivedAt' }
+const HEAVY = { receipts: 'date', stockMoves: 'date', timecards: 'in', shifts: 'openedAt', receivings: 'createdAt', transfers: 'createdAt', auditLog: 'at', priceHistory: 'at', batches: 'receivedAt', ticketHistory: 'at' }
 const LOCAL_ONLY_SETTINGS = ['nextReceiptNo']
 
 // Config (per device)
@@ -96,14 +96,15 @@ export function applyRow(d, row) {
 
 // Keep only recent history on this device
 export function prune(d, days, storeId) {
-  const cut = Date.now() - days * 86400000
   for (const [c, f] of Object.entries(HEAVY)) {
+    // a till keeps the last 30 days of kept ticket copies, its own shop's only (the cloud keeps all of them)
+    const cut = Date.now() - (c === 'ticketHistory' && storeId ? Math.min(days, 30) : days) * 86400000
     d[c] = (d[c] || []).filter((x) => {
       if (c === 'shifts' && !x.closedAt) return true
       if (c === 'receivings' && x.status === 'pending') return true
       if (c === 'transfers' && x.status === 'in_transit') return true
       if (c === 'timecards' && !x.out) return true
-      if (storeId && storeId !== ALL && x.storeId && x.storeId !== storeId && (c === 'receipts' || c === 'stockMoves')) return false
+      if (storeId && storeId !== ALL && x.storeId && x.storeId !== storeId && (c === 'receipts' || c === 'stockMoves' || c === 'ticketHistory')) return false
       return (x[f] || 0) >= cut
     })
   }

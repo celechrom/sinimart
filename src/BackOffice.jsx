@@ -1,11 +1,12 @@
-import { BarChart3, CalendarRange, ListOrdered, Percent, ReceiptText, Clock, ShieldAlert, Wallet, Scale, FileSpreadsheet, Sparkles, FileText, FileCheck, FileClock, MessageCircle, Sunrise, ListChecks, Package, Layers, Tag, Megaphone, TrendingUp, Tags, Image as ImageIcon, Camera, ScanLine, ClipboardList, Truck, Boxes, CalendarClock, Snail, Factory, Users, BookUser, Gift, UserCog, ShieldCheck, Timer, Settings, Store, MonitorSmartphone, Rocket, Menu, ChevronRight, ChevronDown } from 'lucide-react'
+import { History, BarChart3, CalendarRange, ListOrdered, Percent, ReceiptText, Clock, ShieldAlert, Wallet, Scale, FileSpreadsheet, Sparkles, FileText, FileCheck, FileClock, MessageCircle, Sunrise, ListChecks, Package, Layers, Tag, Megaphone, TrendingUp, Tags, Image as ImageIcon, Camera, ScanLine, ClipboardList, Truck, Boxes, CalendarClock, Snail, Factory, Users, BookUser, Gift, UserCog, ShieldCheck, Timer, Settings, Store, MonitorSmartphone, Rocket, Menu, ChevronRight, ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { AiHome, AskAi, MorningReport, ItemCheckup } from './ai/AiAssistant'
 import { MonthEnd, HelpBox, AiPromo, PhotoMatch, AiReorder, StatementCheck, ShelfCheck, ExpiryPhoto } from './ai/AiTools'
 import { versionText } from './core/channel'
 import { readJson, writeJson } from './core/device'
 import { can } from './core/model'
-import { RequireStore } from './core/store'
+import { RequireStore, useStore } from './core/store'
+import { TicketArchive } from './sales/TicketArchive'
 import { CreditAccounts } from './customers/CreditAccounts'
 import { Customers } from './customers/Customers'
 import { BulkPricing } from './items/BulkPricing'
@@ -36,9 +37,10 @@ import ReceiveStock from './stock/Receive'
 import { Suppliers } from './stock/Suppliers'
 
 // [key, label, icon, permission, page] — the menu and the pages come from this one list
+const TicketsPage = (p) => <TicketArchive db={p.db} setDb={p.setDb} user={p.user} storeId={useStore().storeId} />
 const ReceivePage = (p) => <RequireStore db={p.db} label="receiving stock"><ReceiveStock {...p} /></RequireStore>
 const SECTIONS = [
-  ['Reports', [['dashboard', 'Sales summary', BarChart3, 'bo.reports', Dashboard], ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports', MonthlyReport], ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports', SalesByItem], ['discountsreport', 'Discounts & promos', Percent, 'bo.reports', DiscountsReport], ['receipts', 'Receipts', ReceiptText, 'bo.reports', Receipts], ['shift', 'Shifts', Clock, 'bo.reports', Shifts], ['audit', 'Void log', ShieldAlert, 'bo.reports', AuditLog], ['expenses', 'Expenses', Wallet, 'bo.expenses', Expenses], ['pl', 'Profit & loss', Scale, 'bo.expenses', ProfitLoss], ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports', AccountingExport], ['monthend', 'Month-end pack (AI)', Sparkles, 'bo.reports', MonthEnd]]],
+  ['Reports', [['dashboard', 'Sales summary', BarChart3, 'bo.reports', Dashboard], ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports', MonthlyReport], ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports', SalesByItem], ['discountsreport', 'Discounts & promos', Percent, 'bo.reports', DiscountsReport], ['receipts', 'Receipts', ReceiptText, 'bo.reports', Receipts], ['shift', 'Shifts', Clock, 'bo.reports', Shifts], ['audit', 'Void log', ShieldAlert, 'bo.reports', AuditLog], ['tickets', 'Past tickets', History, 'bo.reports', TicketsPage], ['expenses', 'Expenses', Wallet, 'bo.expenses', Expenses], ['pl', 'Profit & loss', Scale, 'bo.expenses', ProfitLoss], ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports', AccountingExport], ['monthend', 'Month-end pack (AI)', Sparkles, 'bo.reports', MonthEnd]]],
   ['Quotes & invoices', [['quotes', 'Quotations', FileText, 'bo.documents', Quotations], ['invoices', 'Invoices', FileCheck, 'bo.documents', Invoices], ['bills', 'Bills', FileClock, 'bo.documents', Bills]]],
   ['AI assistant', [['ai', 'What AI can do', Sparkles, 'bo.ai', AiHome], ['ask', 'Ask AI', MessageCircle, 'bo.ai', AskAi], ['morning', 'Morning report', Sunrise, 'bo.ai', MorningReport], ['checkup', 'Item check-up', ListChecks, 'bo.items', ItemCheckup], ['help', 'Help box', MessageCircle, 'bo.ai', HelpBox]]],
   ['Items', [['items', 'Item list', Package, 'bo.items', Items], ['categories', 'Categories', Layers, 'bo.items', Categories], ['discounts', 'Discounts', Tag, 'bo.items', Discounts], ['promotions', 'Promotions', Megaphone, 'bo.promotions', Promotions], ['pricing', 'Bulk pricing', TrendingUp, 'bo.items', BulkPricing], ['labels', 'Price tags', Tags, 'bo.items', LabelsPage], ['posters', 'Posters', ImageIcon, 'bo.promotions', Posters], ['promoai', 'Promotion ideas (AI)', Sparkles, 'bo.promotions', AiPromo], ['photomatch', 'Item pictures (AI)', Camera, 'bo.items', PhotoMatch]]],

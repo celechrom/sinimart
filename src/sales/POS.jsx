@@ -21,6 +21,8 @@ import { levelsOf, levelPrice } from '../items/catalog'
 import { isBundle, bundleAvail } from '../stock/stockRules'
 import { latestDb, setPaymentOpen } from '../core/live'
 import { withLog, withLogs, TicketHistory, CreditHistory, addedNote } from './TicketLog'
+import { archiveTicket } from './ticketArchive'
+import { TicketArchive } from './TicketArchive'
 import { TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
 import { pagesFor, shelfSize, resizeTiles, NEW_SHELF, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS } from './shelf'
 import { printBill } from '../devices/printer'
@@ -259,7 +261,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     const nm = uniqueName(clip(name || 'Ticket ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), TICKET_NAME_MAX), db.openTickets.filter((t) => t.id !== ticket.openId && (t.storeId || storeId) === storeId).map((t) => t.name))
     const started = ticket.log?.find((e) => e.type === 'create')
     const rec = { storeId, id: ticket.openId || uid('ot_'), name: nm, comment, lines: ticket.lines, discountIds: ticket.discountIds, discountVals: ticket.discountVals || {}, customerId: ticket.customerId, pointsRedeemedPts: 0, createdAt: started?.at || Date.now(), employeeId: started?.by || user.id, priceLevelId: ticket.priceLevelId || null, ageOk: !!ticket.ageOk, log: withLog(ticket, user, { type: 'save', name: nm }).log, updatedAt: Date.now(), updatedBy: user.id }
-    setDb((d) => { d.openTickets = d.openTickets.filter((t) => t.id !== rec.id); d.openTickets.push(rec); return d })
+    setDb((d) => { const old = d.openTickets.find((t) => t.id === rec.id); if (old) archiveTicket(d, old, 'replaced', { by: user.id, storeId }); d.openTickets = d.openTickets.filter((t) => t.id !== rec.id); d.openTickets.push(rec); archiveTicket(d, rec, 'save', { by: user.id, storeId }); return d })
     setTicket(emptyTicket()); setModal(null); toast('Ticket saved')
   }
   const openTicket = async (t) => {
@@ -518,7 +520,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
               {menu && (
                 <div className="card" style={{ position: 'absolute', right: 0, top: 42, width: 220, zIndex: 10, padding: '6px 0' }} onMouseLeave={() => setMenu(false)}>
                   {[
-                    ['Clear ticket', async () => { if (ticket.lines.length && !(await askConfirm(`Clear the ticket? ${ticket.lines.length} item${ticket.lines.length > 1 ? 's' : ''}${customer ? ' and the customer' : ''} will be removed.`, { ok: 'Clear ticket' }))) return; if (ticket.lines.length) audit('clear_ticket', `${ticket.lines.length} item${ticket.lines.length === 1 ? '' : 's'} cleared`, r2(ticket.lines.filter((l) => l.qty > 0).reduce((a, l) => a + l.price * l.qty, 0))); setTicket(emptyTicket()) }, !ticket.lines.length && !ticket.openId],
+                    ['Clear ticket', async () => { if (ticket.lines.length && !(await askConfirm(`Clear the ticket? ${ticket.lines.length} item${ticket.lines.length > 1 ? 's' : ''}${customer ? ' and the customer' : ''} will be removed.`, { ok: 'Clear ticket' }))) return; if (ticket.lines.length) audit('clear_ticket', `${ticket.lines.length} item${ticket.lines.length === 1 ? '' : 's'} cleared`, r2(ticket.lines.filter((l) => l.qty > 0).reduce((a, l) => a + l.price * l.qty, 0))); if (ticket.lines.length) setDb((d) => { archiveTicket(d, { ...ticket, storeId }, 'clear', { by: user.id, storeId }); return d }); setTicket(emptyTicket()) }, !ticket.lines.length && !ticket.openId],
                     ['Open cash drawer (no sale)', async () => { const why = await askReason({ title: 'Open the drawer without a sale', why: 'This is logged and the owner is told.', options: ['Give change', 'Count / check cash', 'Wrong payment fixed'] }); if (!why) return; if (!training) kickDrawer(); toast(training ? 'Training: drawer not opened' : 'Drawer opened'); audit('no_sale', 'Drawer opened without a sale: ' + why); notify(db, 'noSale', `🔓 Drawer opened without a sale at ${db.stores.find((x) => x.id === storeId)?.name} by ${user.name} (${why})`) }, !can(db, user, 'pos.noSale')],
                     ['Ticket history', () => setModal({ type: 'history' }), !ticket.log?.length],
                     [showAdder ? 'Hide who added each item' : 'Show who added each item', () => setShowAdder(!showAdder), !ticket.lines.length],
@@ -527,7 +529,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
                     [returnMode ? 'Cancel return' : 'Return an item (no receipt)', () => setReturnMode(!returnMode), !can(db, user, 'pos.refunds')],
                     ['Edit ticket (name, comment)', () => setModal({ type: 'edit' }), !ticket.lines.length],
                     ['Print bill', () => printBill(db, { ticket, calc, storeId, user }), !ticket.lines.length],
-                    ['Delete open ticket', () => { setDb((d) => { d.openTickets = d.openTickets.filter((t) => t.id !== ticket.openId); logAudit(d, { type: 'delete_ticket', storeId, employeeId: user.id, detail: `${ticket.name}: ${ticket.lines.length} item${ticket.lines.length === 1 ? '' : 's'}`, amount: calc.total, ticket: ticket.name }); return d }); setTicket(emptyTicket()); toast('Open ticket deleted') }, !ticket.openId],
+                    ['Delete open ticket', () => { setDb((d) => { const saved = d.openTickets.find((t) => t.id === ticket.openId), shown = { ...ticket, storeId }; archiveTicket(d, saved || shown, 'delete', { by: user.id, storeId }); if (saved && JSON.stringify(saved.lines) !== JSON.stringify(ticket.lines)) archiveTicket(d, shown, 'delete', { by: user.id, storeId }); d.openTickets = d.openTickets.filter((t) => t.id !== ticket.openId); logAudit(d, { type: 'delete_ticket', storeId, employeeId: user.id, detail: `${ticket.name}: ${ticket.lines.length} item${ticket.lines.length === 1 ? '' : 's'}`, amount: calc.total, ticket: ticket.name }); return d }); setTicket(emptyTicket()); toast('Open ticket deleted') }, !ticket.openId],
                     ['Close ticket view', () => setMobileTicket(false), false, 'show-sm'],
                   ].map(([l, fn, dis, cls]) => (
                     <button key={l} disabled={dis} className={'btn ghost block ' + (cls || '')} style={{ justifyContent: 'flex-start', textAlign: 'left', color: dis ? 'var(--muted)' : 'var(--text)', borderRadius: 0 }} onClick={() => { setMenu(false); fn() }}>{l}</button>
@@ -1000,9 +1002,13 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
     setDb((d) => {
       const list = ids.map((id) => d.openTickets.find((t) => t.id === id)).filter(Boolean).sort((a, b) => a.createdAt - b.createdAt)
       const [keep, ...rest] = list
+      const into = mergeName.trim() || keep.name
+      archiveTicket(d, keep, 'replaced', { by: user.id, storeId })
+      for (const t of rest) archiveTicket(d, t, 'merged', { by: user.id, storeId, into })
       for (const t of rest) { keep.lines = [...keep.lines, ...t.lines]; keep.log = [...(keep.log || []), ...(t.log || [])]; if (!keep.customerId && t.customerId) keep.customerId = t.customerId; keep.discountIds = [...new Set([...(keep.discountIds || []), ...(t.discountIds || [])])]; keep.discountVals = { ...(t.discountVals || {}), ...(keep.discountVals || {}) }; if (t.comment) keep.comment = [keep.comment, t.comment].filter(Boolean).join(' · ') }
       keep.log = [...keep.log.sort((a, b) => a.at - b.at), ev({ type: 'merge', name: list.map((t) => t.name).join(' + ') })]
       keep.name = mergeName.trim() || keep.name; keep.updatedAt = Date.now(); keep.updatedBy = user.id
+      archiveTicket(d, keep, 'merge', { by: user.id, storeId })
       d.openTickets = d.openTickets.filter((t) => !rest.some((r) => r.id === t.id))
       logAudit(d, { type: 'merge_tickets', storeId, employeeId: user.id, detail: list.map((t) => t.name).join(' + ') + ' → ' + keep.name, amount: 0 })
       return d
@@ -1011,7 +1017,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
   }
   const del = async () => {
     if (!(await askConfirm(`Delete ${sel.length} open ticket${sel.length > 1 ? 's' : ''}? Their items are removed.`))) return
-    setDb((d) => { for (const t of d.openTickets.filter((x) => sel.includes(x.id))) logAudit(d, { type: 'delete_ticket', storeId, employeeId: user.id, detail: `${t.name}: ${t.lines.length} item${t.lines.length === 1 ? '' : 's'}`, amount: calcTicket(t, d).total, ticket: t.name }); d.openTickets = d.openTickets.filter((t) => !sel.includes(t.id)); return d })
+    setDb((d) => { for (const t of d.openTickets.filter((x) => sel.includes(x.id))) archiveTicket(d, t, 'delete', { by: user.id, storeId }); for (const t of d.openTickets.filter((x) => sel.includes(x.id))) logAudit(d, { type: 'delete_ticket', storeId, employeeId: user.id, detail: `${t.name}: ${t.lines.length} item${t.lines.length === 1 ? '' : 's'}`, amount: calcTicket(t, d).total, ticket: t.name }); d.openTickets = d.openTickets.filter((t) => !sel.includes(t.id)); return d })
     setSel(null)
   }
   const staff = db.employees.filter((e) => !e.storeIds?.length || e.storeIds.includes(storeId))
@@ -1026,6 +1032,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
         <input autoFocus className="input" style={{ flex: '1 1 240px', minWidth: 0 }} aria-label="Search tickets" placeholder="Search name, comment, customer, staff" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input" aria-label="Sort tickets" style={{ width: 'auto' }} value={sort} onChange={(e) => setSort(e.target.value)}><option value="time">Latest change</option><option value="name">Name</option><option value="amount">Amount</option><option value="employee">Staff</option></select>
         {!sel && tickets.length > 0 && <button className="btn" onClick={() => setSel([])}>Select</button>}
+        {!sel && <button className="btn" onClick={() => setAct('past')}><History size={16} />Past tickets</button>}
       </div>
       {rows.map(({ t, c, cust }) => (
         <div key={t.id} className="list-item" {...rowButton(() => (sel ? t.id !== currentId && toggle(t.id) : onOpen(t)))}>
@@ -1037,6 +1044,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
         </div>
       ))}
       {!rows.length && <div className="empty">{tickets.length ? 'No tickets match' : 'No open tickets'}</div>}
+      {act === 'past' && <Modal wide title="Past tickets" onClose={() => setAct(null)}><TicketArchive db={db} setDb={setDb} user={user} storeId={storeId} onRestored={() => { setAct(null); onClose() }} /></Modal>}
       {act === 'assign' && <Modal title="Give the tickets to" onClose={() => setAct(null)}>{staff.map((e) => <div key={e.id} className="list-item" onClick={() => assign(e.id)}><span className="grow">{e.name}</span><span className="muted small">{roleOf(db, e).name}</span></div>)}</Modal>}
       {act === 'merge' && <Modal title={`Merge ${sel.length} tickets`} onClose={() => setAct(null)} footer={<button className="btn primary" onClick={merge}>MERGE</button>}>
         <Field label="Name of the merged ticket"><input autoFocus className="input" maxLength={TICKET_NAME_MAX} value={mergeName} onChange={(e) => setMergeName(e.target.value)} /></Field>

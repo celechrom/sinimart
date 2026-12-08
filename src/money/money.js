@@ -6,6 +6,7 @@ import { r2, uid, money, roundCash } from '../core/format'
 import { ALL, roleOf, storeName } from '../core/model'
 import { openShiftOf, refundShiftOf } from '../core/shifts'
 import { logAudit } from '../core/audit'
+import { archiveTicket } from '../sales/ticketArchive'
 import { addCredit, balanceOf } from '../customers/credit'
 import { addVoucherTx, newVoucherCode } from './vouchers'
 import { stockForLine } from '../stock/stockRules'
@@ -79,7 +80,7 @@ export function recordSale(d, { receipt, lines, ticket, payments, ptsUsed, point
   if (owed !== 0 && ticket.customerId) { addCredit(d, { customerId: ticket.customerId, type: 'charge', amount: owed, receiptId: receipt.id, receiptNo: receipt.no, storeId, employeeId: user.id }); receipt.creditBalance = balanceOf(d, ticket.customerId) }
   // gift vouchers used
   for (const p of payments) if (p.voucherId) addVoucherTx(d, { voucherId: p.voucherId, amount: -p.amount, receiptId: receipt.id, receiptNo: receipt.no, storeId, employeeId: user.id })
-  if (ticket.openId) d.openTickets = d.openTickets.filter((t) => t.id !== ticket.openId)
+  if (ticket.openId) { archiveTicket(d, { ...ticket, storeId }, 'paid', { by: user.id, storeId, receiptNo: receipt.no, total: receipt.total }); d.openTickets = d.openTickets.filter((t) => t.id !== ticket.openId) }
   d.receipts.push(receipt)
   return touched
 }

@@ -64,7 +64,7 @@ function DangerZone({ db, setDb, user }) {
     if (!ok) return
     setDb((d) => {
       const n = d.receipts.length
-      d.receipts = []; d.shifts = []; d.stockMoves = []; d.openTickets = []
+      d.receipts = []; d.shifts = []; d.stockMoves = []; d.openTickets = []; d.ticketHistory = []
       d.customers.forEach((c) => { c.visits = 0; c.spent = 0 })
       logAudit(d, { type: 'clear_sales', employeeId: ok.id, detail: `${n} receipts, all shifts and stock history removed (backup downloaded first)`, amount: 0 })
       return d
