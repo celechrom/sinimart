@@ -11,7 +11,7 @@ import { storeName, nameCase } from '../core/model'
 import { deviceCode } from '../core/cloud'
 import { sendTelegram, sendWhatsApp, daySummaryText } from '../core/alerts'
 import { fetchT } from '../core/net'
-import { describeQr, withAmount, qrDataUrl } from '../money/duitnow'
+import { describeQr, withAmount, qrDataUrl, qrAmountOn } from '../money/duitnow'
 import { hashPin, WEAK_PINS } from '../core/pins'
 import { skey, ownKey, CHANNEL } from '../core/channel'
 import { readText, writeText, forget, savedNames } from '../core/device'
@@ -260,7 +260,7 @@ export function DuitNowCard({ db, setDb }) {
           </div>)
       })}
       {s.duitnowQr && <div className="small muted" style={{ marginTop: 6 }}>An older business-wide QR is also saved and is used by shops without their own. <button className="btn sm ghost" onClick={() => setDb((d) => { d.settings.duitnowQr = null; d.settings.duitnowPayload = null; return d })}>Remove it</button></div>}
-      {any && <SwitchRow label="Put the sale amount in the QR" hint="Customers scan and the amount is already filled in. Payment still goes to the shop's account; the cashier checks it arrived. Test each shop's QR with a few banking apps first." checked={!!s.duitnowAmount} onChange={(v) => setDb((d) => { d.settings.duitnowAmount = v; return d })} />}
+      {any && <SwitchRow label="Put the sale amount in the QR" hint="Customers scan and the amount is already filled in. Payment still goes to the shop's account; the cashier checks it arrived. Test each shop's QR with a few banking apps first." checked={qrAmountOn(s)} onChange={(v) => setDb((d) => { d.settings.duitnowAmount = v; d.settings.qrAmountV1 = true; return d })} />}
       {testShop && <Modal title={`Test ${testShop.name}: scan and pay RM 0.10`} onClose={() => setTest(null)}>
         <div className="seg" style={{ marginBottom: 8, justifyContent: 'center' }}>{[['11', 'Version A (as the bank made it)'], ['12', 'Version B (amount QR — default)']].map(([k, l]) => <button key={k} className={testPoi === k ? 'on' : ''} onClick={() => setTestPoi(k)}>{l}</button>)}</div>
         <div style={{ textAlign: 'center' }}><img src={qrDataUrl(withAmount(testShop.duitnowPayload, 0.1, testPoi), 300)} alt="Test DuitNow QR for RM 0.10" style={{ width: 280, height: 280 }} /></div>

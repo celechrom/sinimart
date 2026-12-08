@@ -388,11 +388,23 @@ export const MS = {
   'Test label sent. If nothing came out, check the label roll is loaded and the cover is shut.': 'Label ujian dihantar. Jika tiada yang keluar, pastikan gulungan label dimasukkan dan penutup ditutup.',
   'The printer did not pair. Switch it off and on, try again, and accept the pairing message if one pops up.': 'Pencetak tidak berpasangan. Matikan dan hidupkan semula, cuba lagi, dan terima mesej berpasangan jika ia muncul.',
   "Can't reach the printer. Make sure it is switched on and close by, and close the Clabel app (Settings → Apps → Clabel trade → Force stop). Then try again.": 'Tidak dapat menghubungi pencetak. Pastikan ia hidup dan berdekatan, dan tutup aplikasi Clabel (Tetapan → Apl → Clabel trade → Paksa henti). Kemudian cuba lagi.',
+  // Suppliers: several suppliers per item, price history by supplier (Dec 2026)
+  'Also bought from (other suppliers)': 'Juga dibeli daripada (pembekal lain)', 'Add a supplier': 'Tambah pembekal', 'Type a supplier (e.g. Aeon, Lotus, Etika)': 'Taip pembekal (cth. Aeon, Lotus, Etika)', 'ADD SUPPLIER': 'TAMBAH PEMBEKAL',
+  'Price history by supplier': 'Sejarah harga ikut pembekal', 'Last price': 'Harga terakhir', When: 'Bila', Lowest: 'Terendah', 'no price yet': 'belum ada harga', 'Price each': 'Harga seunit',
+  'Supplier…': 'Pembekal…', 'Supplier of this price': 'Pembekal harga ini', 'SAVE PRICE': 'SIMPAN HARGA', 'Price saved': 'Harga disimpan', 'Typed in': 'Ditaip',
+  'Prices are added by themselves when stock is received from a supplier. Type one here for a price you saw or paid at a shop (it does not change the stock or the item\'s cost).': 'Harga ditambah sendiri apabila stok diterima daripada pembekal. Taip di sini untuk harga yang anda lihat atau bayar di kedai (ia tidak mengubah stok atau kos barang).',
+  ITEMS: 'BARANG', 'Add an item to this supplier': 'Tambah barang kepada pembekal ini', 'Add an item — search by name, SKU or barcode': 'Tambah barang — cari ikut nama, SKU atau kod bar',
+  'Every item from this supplier is already on the order': 'Semua barang daripada pembekal ini sudah ada dalam pesanan',
 }
 
 const MONTH_MS = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ogo', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Dis' }
 // Text with numbers or names inside
 export const MS_PATTERNS = [
+  [/^Items from (.+)$/, 'Barang daripada $1'], [/^Remove (.+)$/, 'Buang $1'],
+  [/^(SHOW|HIDE) ITEMS FROM (.+) \((\d+)\)$/, (_, a, n, c) => `${a === 'SHOW' ? 'PAPAR' : 'SEMBUNYI'} BARANG DARIPADA ${n} (${c})`],
+  [/^Nothing is tagged to this supplier yet\. Search above to add the items you buy from (.+)\. Items you receive from them are added by themselves\.$/, 'Belum ada barang ditanda kepada pembekal ini. Cari di atas untuk menambah barang yang anda beli daripada $1. Barang yang anda terima daripadanya ditambah sendiri.'],
+  [/^Nothing is tagged to (.+) yet — Back Office → Suppliers → Items$/, 'Belum ada barang ditanda kepada $1 — Back Office → Pembekal → Barang'],
+  [/^last ([\d.]+)$/, 'terakhir $1'],
   [/^\+([\d.]+) more than sent — taken off (.+)$/, '+$1 lebih daripada yang dihantar — ditolak daripada $2'], [/^([\d.]+) units? more than sent$/, '$1 unit lebih daripada yang dihantar'],
   [/^([\d.]+)% of price$/, '$1% daripada harga'], [/^Item saved · (\d+) earlier sale lines? now cost ([\d.]+)% of the price$/, 'Barang disimpan · $1 baris jualan lama kini berkos $2% daripada harga'],
   [/^Auto: (.+)$/, (_m, name) => 'Auto: ' + (MS[name] ?? name)], // the festival named in the theme setting

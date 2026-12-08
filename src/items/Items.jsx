@@ -18,6 +18,7 @@ import { fixPastCost } from './costPct'
 import { recordPrice, queueTag } from './priceHistory'
 import { baseUnit, fmtQty } from './units'
 import { lowLevel, bundleCost } from '../stock/stockRules'
+import { supplierByName, pricesBySupplier, buyHistory, recordPurchase } from '../stock/supplierItems'
 
 export function ItemThumb({ db, item, size = 32 }) {
   const img = useImage(item.image)
@@ -174,7 +175,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
         }
       }
       const num = (v) => (v === '' || v == null ? null : r2(Number(v)))
-      const clean = (x) => ({ ...x, price: num(x.price), cost: r2(Number(x.cost) || 0), costPct: costPctOf(x.costPct), lowStock: Number(x.lowStock) || 0,
+      const clean = (x) => ({ ...x, price: num(x.price), cost: r2(Number(x.cost) || 0), costPct: costPctOf(x.costPct), supplierIds: [...new Set(x.supplierIds || [])].filter((id) => id && id !== x.supplierId), lowStock: Number(x.lowStock) || 0,
         priceBy: Object.fromEntries(Object.entries(x.priceBy || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, r2(Number(v))])),
         lowBy: Object.fromEntries(Object.entries(x.lowBy || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, Number(v)])),
         levelPrices: Object.fromEntries(Object.entries(x.levelPrices || {}).filter(([, v]) => v !== '' && v != null).map(([k, v]) => [k, r2(Number(v))])),
@@ -294,7 +295,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
         </Modal>
       })()}
       {fromPhoto && <NewItemFromPhoto db={db} cloud={cloud} onClose={() => setFromPhoto(false)} onUse={(x) => { setFromPhoto(false); setEdit({ ...newItem(), ...x }) }} />}
-      {edit && <ItemModal db={db} setDb={setDb} item={edit} onClose={() => setEdit(null)} onSave={save} onDelete={canBulk ? () => remove(edit) : null} showCost={showCost || posMode} />}
+      {edit && <ItemModal db={db} setDb={setDb} user={user} item={edit} onClose={() => setEdit(null)} onSave={save} onDelete={canBulk ? () => remove(edit) : null} showCost={showCost || posMode} />}
     </>
   )
 }
@@ -302,12 +303,24 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
 const comb = (opts) => opts.filter((o) => o.name.trim() && o.values.length).reduce((acc, o) => acc.flatMap((a) => o.values.map((v) => [...a, v])), [[]]).filter((x) => x.length)
 // money shown with two decimals when the editor opens (21.9 → 21.90); empty stays empty
 const m2 = (v) => (v === '' || v == null || !isFinite(Number(v)) ? (v ?? '') : Number(v).toFixed(2))
-export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost = true, allowVariants = true, stockNote = '' }) {
+export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost = true, allowVariants = true, stockNote = '', user = null }) {
   const [newCat, setNewCat] = useState(null) // a name being typed for a new category, or null
+  const [supQ, setSupQ] = useState('') // a supplier being typed in "Also bought from"
+  const [buyPrice, setBuyPrice] = useState({ supplier: '', price: '' })
   const [id] = useState(() => item.id || uid('i_'))
   const [f, setF] = useState(() => ({ ...item, price: m2(item.price), cost: m2(item.cost), id, stockBy: { ...(item.stockBy || {}) }, priceBy: Object.fromEntries(Object.entries(item.priceBy || {}).map(([k, v]) => [k, m2(v)])), lowBy: { ...(item.lowBy || {}) }, levelPrices: { ...(item.levelPrices || {}) }, units: (item.units || []).map((u) => ({ ...u })), unitName: item.unitName || 'PCS', barcodesText: (item.barcodes || []).join(', '), bundle: (item.bundle || []).map((c) => ({ ...c })) }))
   const [bq, setBq] = useState('')
   const levels = levelsOf(db)
+  const supName = (id) => db.suppliers.find((x) => x.id === id)?.name || '?'
+  const alsoIds = (f.supplierIds || []).filter((x) => x !== f.supplierId)
+  const addSupplier = (name) => {
+    const nm = name.trim(); if (!nm) return
+    let sp = supplierByName(db, nm)
+    if (!sp) { sp = { id: uid('sp_'), name: nm, phone: '', note: '', contact: '', email: '', address: '', terms: '' }; const made = sp; setDb((d) => { d.suppliers.push(made); return d }) }
+    if (sp.id !== f.supplierId && !alsoIds.includes(sp.id)) setF({ ...f, supplierIds: [...alsoIds, sp.id] })
+    setSupQ('')
+  }
+  const fmtPrice = (v) => Number(v).toFixed(4).replace(/0{1,2}$/, '')
   const bundleOn = f.bundle?.length > 0 || f.isBundle
   const [vOn, setVOn] = useState(!!item.hasVariants)
   const [opts, setOpts] = useState(() => item.options?.length ? item.options : [{ name: 'SIZE', values: [] }])
@@ -487,8 +500,40 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
         <Field label="Main supplier"><select className="input" value={f.supplierId || ''} onChange={(e) => setF({ ...f, supplierId: e.target.value || null })}><option value="">—</option>{db.suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
         <div style={{ paddingTop: 18 }}><SwitchRow label="Track expiry dates" hint="Ask for the expiry date when this item is received" checked={!!f.trackExpiry} onChange={(v) => setF({ ...f, trackExpiry: v })} /></div>
       </div>
-      {item.id && (db.priceHistory || []).some((h) => h.itemId === item.id) && <Field label="Price & cost history">
-        <div className="tbl-wrap" style={{ maxHeight: 160 }}><table className="tbl"><tbody>{db.priceHistory.filter((h) => h.itemId === item.id).slice(-12).reverse().map((h) => <tr key={h.id}><td className="small">{fmtDT(h.at)}</td><td className="small">{h.field === 'price' ? 'Price' : 'Cost'}{h.storeId ? ' · ' + storeName(db, h.storeId) : ''}</td><td className="num small">{h.old == null ? '—' : Number(h.old).toFixed(2)} → <b>{h.value == null ? '—' : Number(h.value).toFixed(2)}</b></td><td className="small muted">{h.source}</td></tr>)}</tbody></table></div>
+      <Field label="Also bought from (other suppliers)">
+        {alsoIds.length > 0 && <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+          {alsoIds.map((id) => <span key={id} className="badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{supName(id)}<button type="button" className="iconbtn" aria-label={'Remove ' + supName(id)} style={{ width: 20, height: 20, minWidth: 0 }} onClick={() => setF({ ...f, supplierIds: alsoIds.filter((x) => x !== id) })}><X size={12} /></button></span>)}
+        </div>}
+        <div className="row">
+          <input className="input grow" aria-label="Add a supplier" list="item-sup-list" placeholder="Type a supplier (e.g. Aeon, Lotus, Etika)" value={supQ} onChange={(e) => setSupQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addSupplier(supQ) } }} />
+          <datalist id="item-sup-list">{db.suppliers.filter((x) => x.id !== f.supplierId && !alsoIds.includes(x.id)).map((x) => <option key={x.id} value={x.name} />)}</datalist>
+          <button type="button" className="btn" disabled={!supQ.trim()} onClick={() => addSupplier(supQ)}><Plus size={14} />ADD SUPPLIER</button>
+        </div>
+      </Field>
+      {item.id && (() => {
+        const mine = { ...item, supplierId: f.supplierId, supplierIds: f.supplierIds }
+        const rows = pricesBySupplier(db, mine), log = buyHistory(db, item.id)
+        const cheapest = rows.filter((r) => r.last).length > 1 ? Math.min(...rows.filter((r) => r.last).map((r) => r.last.value)) : null
+        const names = [f.supplierId, ...alsoIds].filter(Boolean).map(supName)
+        const cur = db.settings.currency || 'RM'
+        return (rows.length > 0 || log.length > 0) && <Field label="Price history by supplier">
+          <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Supplier</th><th className="num">Last price</th><th>When</th></tr></thead><tbody>
+            {rows.map((r) => <tr key={r.id || r.name}><td>{r.name}{cheapest != null && r.last && r.last.value === cheapest && <span className="badge green" style={{ marginLeft: 6 }}>Lowest</span>}</td>
+              <td className="num">{r.last ? <b>{cur} {fmtPrice(r.last.value)}</b> : <span className="muted small">no price yet</span>}</td><td className="small muted">{r.last ? fmtDT(r.last.at) : ''}</td></tr>)}</tbody></table></div>
+          {log.length > 0 && <div className="tbl-wrap" style={{ maxHeight: 200, marginTop: 8 }}><table className="tbl"><thead><tr><th>Date</th><th>Supplier</th><th className="num">Qty</th><th className="num">Price each</th><th className="num">Change</th></tr></thead><tbody>
+            {log.slice(0, 20).map((h, k) => { const prev = log[k + 1], d = prev ? Math.round((h.value - prev.value) * 10000) / 10000 : null
+              return <tr key={h.id}><td className="small">{fmtDT(h.at)}</td><td className="small">{h.supplier || '—'}<div className="muted" style={{ fontSize: 11 }}>{h.source}</div></td><td className="num small">{h.qty ?? ''}</td><td className="num"><b>{fmtPrice(h.value)}</b></td>
+                <td className="num small" style={{ color: d > 0 ? 'var(--danger)' : d < 0 ? 'var(--ok)' : undefined }}>{d == null ? '' : d === 0 ? '—' : (d > 0 ? '▲ +' : '▼ ') + fmtPrice(d)}</td></tr> })}</tbody></table></div>}
+          <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
+            <select className="input" aria-label="Supplier of this price" style={{ width: 'auto' }} value={buyPrice.supplier} onChange={(e) => setBuyPrice({ ...buyPrice, supplier: e.target.value })}><option value="">Supplier…</option>{names.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+            <input className="input rv-n" aria-label="Price each" type="number" min="0" step="0.01" placeholder="Price each" style={{ width: 120 }} value={buyPrice.price} onChange={(e) => setBuyPrice({ ...buyPrice, price: e.target.value })} />
+            <button type="button" className="btn" disabled={!buyPrice.supplier || !(Number(buyPrice.price) > 0)} onClick={() => { setDb((d) => { recordPurchase(d, { itemId: item.id, supplier: buyPrice.supplier, unitCost: Number(buyPrice.price), source: 'Typed in', by: user?.id }); return d }); setBuyPrice({ ...buyPrice, price: '' }); toast('Price saved') }}>SAVE PRICE</button>
+          </div>
+          <div className="muted small" style={{ marginTop: 4 }}>Prices are added by themselves when stock is received from a supplier. Type one here for a price you saw or paid at a shop (it does not change the stock or the item's cost).</div>
+        </Field>
+      })()}
+      {item.id && (db.priceHistory || []).some((h) => h.itemId === item.id && h.field !== 'buy') && <Field label="Price & cost history">
+        <div className="tbl-wrap" style={{ maxHeight: 160 }}><table className="tbl"><tbody>{db.priceHistory.filter((h) => h.itemId === item.id && h.field !== 'buy').slice(-12).reverse().map((h) => <tr key={h.id}><td className="small">{fmtDT(h.at)}</td><td className="small">{h.field === 'price' ? 'Price' : 'Cost'}{h.storeId ? ' · ' + storeName(db, h.storeId) : ''}</td><td className="num small">{h.old == null ? '—' : Number(h.old).toFixed(2)} → <b>{h.value == null ? '—' : Number(h.value).toFixed(2)}</b></td><td className="small muted">{h.source}</td></tr>)}</tbody></table></div>
       </Field>}
       <Field label="Tile colour on sales screen (used when there is no photo)"><ColorPick value={f.color} onChange={(c) => setF({ ...f, color: c })} allowNone /></Field>
     </Modal>

@@ -8,6 +8,7 @@ import { normText } from './ocr/parse'
 import { logAudit } from '../core/audit'
 import { findCode } from '../items/catalog'
 import { recordPrice, costAlert } from '../items/priceHistory'
+import { recordPurchase, supplierByName, itemsOfSupplier, lastBuyFrom } from './supplierItems'
 import { unitsOf, fmtQty } from '../items/units'
 import { addBatch } from './expiry'
 import { lowLevel } from './stockRules'
@@ -43,6 +44,7 @@ export function receiveOnPO(d, poId, recv, user, note = '', expiries = {}) {
     if (landed > 0) it.cost = have + qty > 0 ? r2((have * it.cost + qty * landed) / (have + qty)) : landed
     if (it.cost !== oldCost) recordPrice(d, { itemId, field: 'cost', old: oldCost, value: it.cost, by: user.id, source: po.no })
     if (landed > 0) { costAlert(d, it, it.lastCost ?? oldCost, landed); it.lastCost = landed }
+    if (line) recordPurchase(d, { itemId, supplier: po.supplier, unitCost: unit, qty, source: [po.no, note].filter(Boolean).join(' · '), by: user.id, storeId: po.storeId })
     addStock(it, po.storeId, qty)
     if (!it.trackStock) it.trackStock = true
     if (expiries[itemId]) addBatch(d, { itemId, storeId: po.storeId, expiry: expiries[itemId], qty, source: po.no })
@@ -114,7 +116,15 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
   const locked = !['draft'].includes(p.status)
   const items = db.items.filter((i) => !i.hasVariants)
   const matches = searchItems(items.filter((i) => !p.lines.some((l) => l.itemId === i.id)), q, 8)
-  const add = (i, qty = 1) => { const big = [...(i.units || [])].sort((a, b) => b.qty - a.qty)[0]; const u = big || null; setP((x) => ({ ...x, lines: [...x.lines, { itemId: i.id, qty, unitId: u?.id || 'base', unitQty: u?.qty || 1, cost: u ? (u.cost ?? r2(i.cost * u.qty)) : i.cost, received: 0 }] })); setQ('') }
+  const add = (i, qty = 1) => {
+    const big = [...(i.units || [])].sort((a, b) => b.qty - a.qty)[0]; const u = big || null
+    const lb = lastBuyFrom(db, i.id, p.supplier) // what this supplier charged us last time, when we know it
+    const cost = u ? (lb ? r2(lb.value * u.qty) : (u.cost ?? r2(i.cost * u.qty))) : (lb ? lb.value : i.cost)
+    setP((x) => ({ ...x, lines: [...x.lines, { itemId: i.id, qty, unitId: u?.id || 'base', unitQty: u?.qty || 1, cost, received: 0 }] })); setQ('')
+  }
+  const sup = supplierByName(db, p.supplier)
+  const fromSup = sup ? itemsOfSupplier(db, sup.id).filter((i) => !p.lines.some((l) => l.itemId === i.id)) : []
+  const [showSup, setShowSup] = useState(false)
   const setUnit = (k, unitId) => { const l = p.lines[k]; const it = db.items.find((i) => i.id === l.itemId); const u = unitsOf(it).find((x) => x.id === unitId); upd(k, { unitId, unitQty: u.qty, cost: u.id === 'base' ? it.cost : (u.cost ?? r2(it.cost * u.qty)) }) }
   const upd = (k, patch) => setP({ ...p, lines: p.lines.map((l, j) => (j === k ? { ...l, ...patch } : l)) })
   // auto-fill: low-stock items, or enough to cover N days at the current selling speed;
@@ -122,6 +132,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
   const [cover, setCover] = useState('low')
   const autofill = () => {
     const fromSupplier = new Set(db.purchaseOrders.filter((x) => normText(x.supplier) === normText(p.supplier)).flatMap((x) => x.lines.map((l) => l.itemId)))
+    if (sup) for (const i of itemsOfSupplier(db, sup.id)) fromSupplier.add(i.id)
     for (const r of db.receivings.filter((x) => x.status === 'accepted' && normText(x.supplier) === normText(p.supplier))) for (const row of r.rows) if (row.itemId) fromSupplier.add(row.itemId)
     const need = items.filter((i) => i.trackStock && !i.bundle?.length && !p.lines.some((l) => l.itemId === i.id)).map((i) => {
       const st = stockOf(i, p.storeId), have = st + incomingOf(db, i.id, p.storeId), low = lowLevel(i, p.storeId)
@@ -168,6 +179,12 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
               <option value="low">Low-stock items</option><option value="7">Enough for 7 days of sales</option><option value="14">Enough for 14 days of sales</option><option value="30">Enough for 30 days of sales</option>
             </select>
             <button className="btn" onClick={autofill}><Wand2 size={16} />Auto-fill</button>
+          </div>}
+          {!locked && sup && <div className="card-pad" style={{ paddingBottom: 0 }}>
+            <button className="btn sm" onClick={() => setShowSup(!showSup)}>{showSup ? 'HIDE' : 'SHOW'} ITEMS FROM {sup.name.toUpperCase()} ({fromSup.length})</button>
+            {showSup && <div className="tbl-wrap" style={{ maxHeight: 260, marginTop: 8 }}><table className="tbl"><tbody>
+              {fromSup.map((i) => { const lb = lastBuyFrom(db, i.id, sup.name); return <tr key={i.id}><td>{i.name}<div className="small muted">{i.sku}</div></td><td className="num small">stock {fmtQty(i, stockOf(i, p.storeId))}</td><td className="num small">{lb ? `last ${Number(lb.value).toFixed(2)}` : ''}</td><td className="right"><button className="btn sm" onClick={() => add(i)}>ADD</button></td></tr> })}
+              {!fromSup.length && <tr><td className="muted">{itemsOfSupplier(db, sup.id).length ? 'Every item from this supplier is already on the order' : `Nothing is tagged to ${sup.name} yet — Back Office → Suppliers → Items`}</td></tr>}</tbody></table></div>}
           </div>}
           <div className="tbl-wrap"><table className="tbl">
             <thead><tr><th>Item</th><th className="num">In stock</th><th className="num">Incoming</th><th className="num">Qty</th>{p.status !== 'draft' && <th className="num">Received</th>}<th className="num">Purchase cost</th><th className="num">Amount</th><th /></tr></thead>

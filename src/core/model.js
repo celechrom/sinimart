@@ -153,6 +153,9 @@ export function migrateMulti(db) {
     for (const r of db.roles) if (r.id === 'r_manager' || r.id === 'r_cashier') { r.posPerms = r.posPerms || {}; r.posPerms.transfers ??= true }
     db.settings.permsV5 = true
   }
+  // Dec 2026: the QR on the customer screen and pay screen carries the sale amount by default.
+  // The switch was saved as OFF on the shops, so it is turned on once; the owner can turn it off again.
+  if (db.settings && !db.settings.qrAmountV1) { db.settings.duitnowAmount = true; db.settings.qrAmountV1 = true }
   for (const sp of db.suppliers || []) { sp.contact = sp.contact || ''; sp.email = sp.email || ''; sp.address = sp.address || ''; sp.terms = sp.terms || '' }
   for (const c of db.customers) if (c.creditLimit === undefined) c.creditLimit = 0
   if (db.settings) {

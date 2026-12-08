@@ -11,6 +11,7 @@ import { addStock, stockOf, storeName, nameCase, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { receiveOnPO } from './Purchasing'
 import { recordPrice, costAlert } from '../items/priceHistory'
+import { recordPurchase } from './supplierItems'
 import { addBatch } from './expiry'
 import { matchesText, findBarcode } from '../items/catalog'
 
@@ -24,6 +25,9 @@ const FLAG = {
 export function applyReceiving(d, rec, user, updateCost) {
   const sup = rec.supplier.trim()
   const rows = rec.rows.filter((r) => r.include && r.itemId && r.stockQty > 0)
+  // the supplier first, so every item bought here is tagged with it and its price is kept by supplier
+  let sp = sup ? d.suppliers.find((s) => normText(s.name) === normText(sup)) : null
+  if (sup && !sp) { sp = { id: uid('sp_'), name: sup, phone: '', note: '', contact: '', email: '', address: '', terms: '' }; d.suppliers.push(sp) }
   const po = rec.poId ? d.purchaseOrders.find((p) => p.id === rec.poId) : null
   // lines on the linked purchase order are received through the PO (updates its received qty)
   const onPO = po ? rows.filter((r) => po.lines.some((l) => l.itemId === r.itemId)) : []
@@ -43,6 +47,7 @@ export function applyReceiving(d, rec, user, updateCost) {
         recordPrice(d, { itemId: it.id, field: 'cost', old: oldCost, value: it.cost, by: user.id, source: 'Invoice ' + (rec.invoiceNo || '') })
         costAlert(d, it, it.lastCost ?? oldCost, row.unitCost); it.lastCost = row.unitCost
       }
+      recordPurchase(d, { itemId: it.id, supplier: sup, unitCost: row.unitCost, qty: row.stockQty, source: 'Invoice ' + (rec.invoiceNo || ''), by: user.id, storeId: rec.storeId })
       addStock(it, rec.storeId, row.stockQty)
       if (!it.trackStock) it.trackStock = true
       d.stockMoves.push({ id: uid('m_'), date: Date.now(), itemId: it.id, storeId: rec.storeId, qty: row.stockQty, reason: 'Receive items', note: [sup, rec.invoiceNo].filter(Boolean).join(' · '), by: user.id })
@@ -57,8 +62,6 @@ export function applyReceiving(d, rec, user, updateCost) {
     if (row.barcode && !findBarcode(d.items, row.barcode)) { if (!it.barcode) it.barcode = row.barcode; else it.barcodes = [...(it.barcodes || []), row.barcode] }
   }
   const a = rec.ai || {}
-  let sp = sup ? d.suppliers.find((s) => normText(s.name) === normText(sup)) : null
-  if (sup && !sp) { sp = { id: uid('sp_'), name: sup, phone: '', note: '', contact: '', email: '', address: '', terms: '' }; d.suppliers.push(sp) }
   if (sp) { // fill what the invoice told us; never overwrite what the shop typed in
     if (!sp.phone && a.supplierPhone) sp.phone = a.supplierPhone
     if (!sp.email && a.supplierEmail) sp.email = a.supplierEmail

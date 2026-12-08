@@ -83,9 +83,11 @@ export function shopQr(db, storeId) {
   if (st?.duitnowPayload || st?.duitnowQr) return { payload: st.duitnowPayload || null, image: st.duitnowQr || null }
   return { payload: db?.settings?.duitnowPayload || null, image: db?.settings?.duitnowQr || null }
 }
+// Is the sale amount put in the QR? On unless the owner switched it off (Settings → DuitNow QR).
+export const qrAmountOn = (settings) => settings?.duitnowAmount !== false
 // QR text with this sale's amount, if the amount feature is on
 export function saleQrText(db, storeId, amount) {
   const q = shopQr(db, storeId)
-  if (!q.payload || !db.settings.duitnowAmount || !(amount > 0)) return null
+  if (!q.payload || !qrAmountOn(db.settings) || !(amount > 0)) return null
   return withAmount(q.payload, amount, db.settings.duitnowPoi === '11' ? '11' : '12')
 }

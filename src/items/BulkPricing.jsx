@@ -8,6 +8,7 @@ import { useStore } from '../core/store'
 import { askConfirm, toast } from '../core/ui'
 import { matchesText, priceOf } from './catalog'
 import { roundPrice, recordPrice } from './priceHistory'
+import { supplierIdsOf } from '../stock/supplierItems'
 
 // Bulk pricing + cost-increase alerts
 export function BulkPricing({ db, setDb, user }) {
@@ -19,7 +20,7 @@ export function BulkPricing({ db, setDb, user }) {
   const [target, setTarget] = useState(storeId === ALL ? 'base' : storeId)
   const [picked, setPicked] = useState({})
   const alerts = (db.priceAlerts || []).filter((a) => db.items.some((i) => i.id === a.id))
-  const items = db.items.filter((i) => !i.hasVariants && i.price != null && (cat === 'all' || i.categoryId === cat || db.items.find((p) => p.id === i.parentId)?.categoryId === cat) && (sup === 'all' || i.supplierId === sup) && matchesText(i, q))
+  const items = db.items.filter((i) => !i.hasVariants && i.price != null && (cat === 'all' || i.categoryId === cat || db.items.find((p) => p.id === i.parentId)?.categoryId === cat) && (sup === 'all' || supplierIdsOf(db, i).includes(sup)) && matchesText(i, q))
   const cur = (i) => (target === 'base' ? i.price : priceOf(i, target))
   // the number is checked first; a price never becomes 0, negative, NaN or endless
   const v = Number(val)
