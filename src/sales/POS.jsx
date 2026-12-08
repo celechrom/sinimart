@@ -215,7 +215,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       buf.current.t = now
       if (e.key === 'Enter') {
         const code = buf.current.s; buf.current.s = ''
-        if (code.length >= 3) scan(code)
+        // the Enter that ends a scan must not also press the button that has the focus (the tile just tapped would be added again)
+        if (code.length >= 3) { e.preventDefault(); scan(code) }
       } else if (e.key.length === 1) buf.current.s += e.key
     }
     window.addEventListener('keydown', onKey)
