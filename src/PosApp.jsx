@@ -268,15 +268,14 @@ export default function PosApp() {
 }
 
 // Moving a till to another shop: anyone signed in can do it while this shop has no open shift (no manager PIN); current shop shown,
-// Cancel, and blocked while this shop still has an open shift, parked tickets or a ticket in progress.
-// what stops this till moving to another shop: its own open shift, parked tickets, a ticket being rung up
+// Cancel, and blocked while this shop still has an open shift or a ticket in progress.
+// Saved (parked) tickets never block: each one belongs to its shop (the shops keep hutang as saved tickets) and stays there.
+// what stops this till moving to another shop: its own open shift, a ticket being rung up
 function shopMoveBlockers(db, storeId) {
   const shift = openShiftOf(db, storeId)
-  const parked = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
   const draft = loadDraft(storeId)
   return [
     shift && `The shift at ${storeName(db, storeId)} is still open — close it first (Shift → Close shift).`,
-    parked.length > 0 && `${parked.length} parked ticket${parked.length === 1 ? '' : 's'} at ${storeName(db, storeId)} — finish or delete ${parked.length === 1 ? 'it' : 'them'} first.`,
     draft?.lines?.length > 0 && `The ticket on the sales screen has ${draft.lines.length} item${draft.lines.length === 1 ? '' : 's'} — charge, save or clear it first.`,
   ].filter(Boolean)
 }

@@ -42,6 +42,8 @@ test('a cashier moves the till to another shop when no shift is open, and cannot
     const d = await new Promise((res, rej) => { const r = indexedDB.open('sinimart-data', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })
     const db = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(q.result) })
     for (const x of db.shifts) if (!x.closedAt) { x.closedAt = Date.now(); x.actualCash = x.startCash }
+    // 17 hutang tickets are kept as saved tickets at this shop: they never stop the till moving, and they stay here
+    for (let i = 0; i < 17; i++) db.openTickets.push({ storeId: db.stores[0].id, id: 'ot_h' + i, name: 'Hutang ' + i, comment: '', lines: [], discountIds: [], discountVals: {}, customerId: null, pointsRedeemedPts: 0, createdAt: Date.now(), employeeId: db.employees[0].id, priceLevelId: null, ageOk: false, log: [] })
     db._stamp = 'patched' + Math.random()
     await new Promise((r) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(db, 'db'); t.oncomplete = r })
     d.close()
@@ -67,6 +69,7 @@ test('a cashier moves the till to another shop when no shift is open, and cannot
   assert.equal(audit.length, 1)
   assert.match(audit[0], new RegExp(target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
   assert.match(audit[0], /moved by .*no shift open/)
+  assert.equal(await readDb(page, `db.openTickets.filter((t) => t.storeId === db.stores[0].id && /^Hutang/.test(t.name)).length`), 17, 'the saved tickets stay at their shop')
   assert.deepEqual(errors, [])
   await context.close()
 })
