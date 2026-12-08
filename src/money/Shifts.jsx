@@ -12,7 +12,7 @@ import { clip, cashOk } from '../core/valid'
 import { printerReady, sendBytes, shiftBytes, printerCfg, openDrawer as kickDrawer } from '../devices/printer'
 import { openShiftOf, openShiftsOf, thisTill, tillName } from '../core/shifts'
 import { payInOut } from './money'
-import { summarizeShift, DENOMS, shiftText } from './shiftSummary'
+import { summarizeShift, DENOMS, shiftText, usualFloat, floatDiffers } from './shiftSummary'
 import { minus, signed } from '../reports/Dashboard'
 import { isManagerUser, askManagerPin, bigMoneyOk, askReason } from '../staff/ManagerPin'
 
@@ -54,7 +54,8 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
   const [pickId, setPickId] = useState(null)
   const cur = !one ? null : till ? openShiftOf(db, storeId) : openHere.find((x) => x.id === pickId) || (openHere.length === 1 ? openHere[0] : null)
   const openElsewhere = !one ? db.shifts.filter((x) => !x.closedAt) : []
-  const [start, setStart] = useState('')
+  const usual = usualFloat(db.settings)
+  const [start, setStart] = useState(String(usual))   // the owner takes the cash after every shift, so a new shift starts at the usual float
   const [mv, setMv] = useState(null)
   const [closing, setClosing] = useState(null)
   const [view, setView] = useState(null)
@@ -116,16 +117,17 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
           <h4>Open shift on this till</h4>
           <Field label={`Starting cash in drawer (${s.currency})`} error={cashErr(start, 'Starting cash')}><input className="input" type="number" step={cashStep} min="0" value={start} onChange={(e) => setStart(e.target.value)} placeholder="0.00" />{Number(start) < 0 && <span className="small" style={{ color: 'var(--danger)' }}>Starting cash can't be negative</span>}</Field>
           <button className="btn primary block" disabled={!!cashErr(start)} onClick={async () => {
-            if (training) { toast('Training mode: practice only — the shift is not opened'); setStart(''); return }
-            // the starting cash should be what the last shift counted — a different float needs a manager and is logged
+            if (training) { toast('Training mode: practice only — the shift is not opened'); setStart(String(usual)); return }
+            // 0 or the usual float is normal (the owner took the cash); any other starting cash should be what the last shift counted — otherwise a manager approves it and it is logged
             const lastSh = db.shifts.filter((x) => x.closedAt && x.storeId === storeId && (!x.deviceId || x.deviceId === till)).sort((a, b) => b.closedAt - a.closedAt)[0]
+            const differs = !!lastSh && floatDiffers(start, lastSh.actualCash, usual)
             const fd = lastSh ? r2((Number(start) || 0) - (lastSh.actualCash || 0)) : 0
-            if (Math.abs(fd) > 2 && !isManagerUser(db, user)) {
+            if (differs && !isManagerUser(db, user)) {
               const by = await askManagerPin({ db, title: 'Manager approval', why: `The last shift here was closed with ${m(lastSh.actualCash || 0)} counted, but the new shift starts with ${m(Number(start) || 0)}. A manager or the owner approves a different starting cash.` })
               if (!by) return
             }
-            setDb((d) => { if (Math.abs(fd) > 2) logAudit(d, { type: 'float_differs', storeId, employeeId: user.id, detail: `Shift opened with ${m(Number(start) || 0)}; the last count was ${m(lastSh.actualCash || 0)}`, amount: Math.abs(fd) }); d.shifts.push({ id: uid('sh_'), storeId, deviceId: till, openedAt: Date.now(), openedBy: user.id, startCash: r2(Number(start) || 0), moves: [] }); return d })
-            setStart(''); toast('Shift opened')
+            setDb((d) => { if (differs) logAudit(d, { type: 'float_differs', storeId, employeeId: user.id, detail: `Shift opened with ${m(Number(start) || 0)}; the last count was ${m(lastSh.actualCash || 0)}`, amount: Math.abs(fd) }); d.shifts.push({ id: uid('sh_'), storeId, deviceId: till, openedAt: Date.now(), openedBy: user.id, startCash: r2(Number(start) || 0), moves: [] }); return d })
+            setStart(String(usual)); toast('Shift opened')
           }}>OPEN SHIFT</button>
         </div>
       ) : (

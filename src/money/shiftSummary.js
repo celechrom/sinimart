@@ -4,6 +4,16 @@ import { storeName } from '../core/model'
 import { tillName } from '../core/shifts'
 import { isCashPay } from './payKinds'
 
+// The cash the owner leaves in the drawer for the next shift (Settings → "Usual starting cash"; RM 50 until it is set).
+export const usualFloat = (settings) => { const v = settings?.floatCash; const n = Number(v); return v != null && v !== '' && Number.isFinite(n) && n >= 0 ? n : 50 }
+// Does a new shift's starting cash need a manager? The owner collects the takings after a shift, so starting with 0 or with the usual
+// float is normal and never questioned. Any other amount must match what the last shift counted (within RM 2), or a manager approves it.
+export function floatDiffers(start, lastCount, usual) {
+  const s = Number(start) || 0
+  if (s === 0 || Math.abs(s - usual) < 0.005) return false
+  return Math.abs(s - (Number(lastCount) || 0)) > 2
+}
+
 // Shift summary (cash drawer)
 export const DENOMS = [100, 50, 20, 10, 5, 1, 0.5, 0.2, 0.1, 0.05]
 export function summarizeShift(db, sh) {

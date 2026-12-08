@@ -39,11 +39,12 @@ export function settingsErrors(f) {
   else if (Math.abs(pv * 100 - Math.round(pv * 100)) > 1e-6) e.pointValue = 'Whole sen, e.g. 0.01'
   const dp = num(f.discountPinPct ?? 20); if (!(dp >= 0 && dp <= 100 && Number.isInteger(dp))) e.discountPinPct = 'Whole %, 0 to 100'
   const bl = num(f.bigMoneyLimit ?? 500); if (!(bl >= 50 && bl <= 100000)) e.bigMoneyLimit = 'From 50 to 100,000'
+  const fc = num(f.floatCash ?? 50); if (!(fc >= 0 && fc <= 10000)) e.floatCash = 'From 0 to 10,000'
   const tm = num(f.targetMargin); if (!(tm >= 0 && tm < 90)) e.targetMargin = 'Between 0 and 89'
   const ex = num(f.expiryWarnDays); if (!(ex >= 1 && ex <= 365 && Number.isInteger(ex))) e.expiryWarnDays = 'Whole days, 1 to 365'
   return e
 }
-export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), paymentKinds: Object.fromEntries(dedupe(f.paymentTypes).map((t) => [t, payKind(f, t)])), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays), receiptHeader: String(f.receiptHeader || '').trim(), receiptFooter: String(f.receiptFooter || '').trim(), phone: String(f.phone || '').trim(), ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}), ...(f.discountPinPct != null ? { discountPinPct: Number(f.discountPinPct) } : {}) })
+export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), paymentKinds: Object.fromEntries(dedupe(f.paymentTypes).map((t) => [t, payKind(f, t)])), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays), receiptHeader: String(f.receiptHeader || '').trim(), receiptFooter: String(f.receiptFooter || '').trim(), phone: String(f.phone || '').trim(), ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}), ...(f.discountPinPct != null ? { discountPinPct: Number(f.discountPinPct) } : {}), ...(f.floatCash != null && f.floatCash !== '' ? { floatCash: Number(f.floatCash) } : {}) })
 const SET_TABS = [['shop', 'Shop rules'], ['pos', 'Payments & POS'], ['alerts', 'Owner alerts'], ['device', 'This device'], ['cloud', 'Cloud & data']]
 // wiping sales is the owner's call only, needs a backup first, the owner PIN and the shop name typed out.
 // Receipt numbers keep counting up (never start again at 1), and the wipe is written in the audit log.
@@ -163,6 +164,9 @@ export function SettingsPage({ db, setDb, cloud, user }) {
         <div className="grid2" style={{ marginTop: 12 }}>
           <Field label="Discounts above this % need a manager" error={errs.discountPinPct} hint="Also any 100 % discount and any discount above the approval amount"><input className="input" type="number" min="0" max="100" step="1" aria-label="Discount approval percent" value={f.discountPinPct ?? 20} onChange={set('discountPinPct')} /></Field>
           <Field label={`Manager approval above (${f.currency})`} error={errs.bigMoneyLimit} hint="Top ups, payments, credit adjustments and pay outs above this need a manager or owner PIN"><input className="input" type="number" min="50" step="50" aria-label="Manager approval limit" value={f.bigMoneyLimit ?? 500} onChange={set('bigMoneyLimit')} /></Field>
+        </div>
+        <div className="grid2" style={{ marginTop: 12 }}>
+          <Field label={`Usual starting cash (${f.currency})`} error={errs.floatCash} hint="The cash left in the drawer for the next shift (the owner takes the rest). A new shift opens with this already typed, and starting with this or with 0 never needs a manager"><input className="input" type="number" min="0" step="0.05" aria-label="Usual starting cash" value={f.floatCash ?? 50} onChange={set('floatCash')} /></Field>
         </div>
         {Object.keys(errs).length > 0 && <div className="why" style={{ marginBottom: 8 }}>Not saved — fix the fields marked in red</div>}
         <button className="btn primary" onClick={save}>SAVE SETTINGS</button>
