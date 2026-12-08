@@ -291,7 +291,7 @@ export const MS = {
   CONTINUE: 'TERUSKAN', Reason: 'Sebab', 'Drawer opened': 'Laci dibuka', 'Training: drawer not opened': 'Latihan: laci tidak dibuka',
   'Manager approval': 'Kelulusan pengurus', 'Manager PIN': 'PIN pengurus', 'Manager or owner: enter your PIN': 'Pengurus atau pemilik: masukkan PIN', 'Manager (PIN needed)': 'Pengurus (perlu PIN)', 'Owner only.': 'Pemilik sahaja.',
   'Sales are not saved, stock does not change and the drawer does not open. Use it to teach new cashiers.': 'Jualan tidak disimpan, stok tidak berubah dan laci tidak dibuka. Guna untuk melatih juruwang baharu.',
-  'This till is now at': 'Kaunter ini kini di', current: 'semasa', 'Approved by': 'Diluluskan oleh', Cancel: 'Batal',
+  'This till is now at': 'Kaunter ini kini di', 'No shift is open here, so it can move to another shop.': 'Tiada syif dibuka di sini, jadi kaunter ini boleh dipindahkan ke kedai lain.', current: 'semasa', 'Approved by': 'Diluluskan oleh', Cancel: 'Batal',
   // payment
   'TRAINING — nothing is saved': 'LATIHAN — tiada yang disimpan', 'TRAINING — not a real sale': 'LATIHAN — bukan jualan sebenar', 'Not yet': 'Belum', 'YES, PAID': 'YA, SUDAH BAYAR', 'YES, ON ACCOUNT': 'YA, MASUK AKAUN',
   'GIVE BACK': 'PULANGKAN', 'Has the payment gone through (terminal approved / payment notification received)?': 'Bayaran sudah masuk (terminal lulus / notifikasi bayaran diterima)?', Back: 'Kembali', Return: 'Pulangan', Exchange: 'Tukar barang',

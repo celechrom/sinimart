@@ -2,7 +2,7 @@
 // saving the item fixes the earlier sales that were saved with no cost, and a new sale at the till records the cost.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { builds, launch, device, problems } from './helpers.mjs'
+import { builds, launch, device } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser

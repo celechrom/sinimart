@@ -237,6 +237,7 @@ export default function PosApp() {
               <button onClick={() => { setDrawer(false); setUser(null) }}><Lock size={22} />Lock / switch user</button>
               {can(db, user, 'pos.vouchers') && <button onClick={() => { setDrawer(false); setVoucher(true) }}><Gift size={22} />Sell gift voucher</button>}
               {posBackOffice(db, user) && <a className="navlink" href="./backoffice.html" target="_blank" rel="noopener"><button tabIndex={-1}><ExternalLink size={22} />Open Back Office</button></a>}
+              {db.stores.length > 1 && <button onClick={() => { setDrawer(false); setShopPick({ by: user }) }}><Store size={22} />Change shop</button>}
               <hr />
               <div className="nav-group"><ShieldCheck size={14} />Manager (PIN needed)</div>
               <button onClick={async () => {
@@ -245,11 +246,6 @@ export default function PosApp() {
                 const ok = await askManagerPin({ db, title: 'Training mode', why: 'Sales are not saved, stock does not change and the drawer does not open. Use it to teach new cashiers.', need: (e) => can(db, e, 'pos.training') })
                 if (ok) setTraining(true)
               }}><GraduationCap size={22} />{training ? 'Turn training mode off' : 'Training mode'}</button>
-              {db.stores.length > 1 && <button onClick={async () => {
-                setDrawer(false)
-                const by = await askManagerPin({ db, title: 'Change shop', why: `This till belongs to ${storeName(db, storeId)}. Changing it moves the till to another shop.` })
-                if (by) setShopPick({ by })
-              }}><Store size={22} />Change shop</button>}
               {!cloud.cfg?.orgId && <button onClick={async () => { setDrawer(false); const by = await askManagerPin({ db, title: 'Connect to cloud', need: (e) => roleOf(db, e).fixed, why: 'Owner only.' }); if (by) setCloudOpen(true) }}><Cloud size={22} />Connect to cloud</button>}
             </nav>
             <div className="muted small" style={{ padding: '16px 16px 4px' }}>Sini Mart POS · {cloud.cfg?.orgId ? 'synced with the cloud' : 'data saved on this device'}</div>
@@ -257,10 +253,10 @@ export default function PosApp() {
           </aside>
         </>
       )}
-      {shopPick && <ChangeShop db={db} storeId={storeId} by={shopPick.by} onCancel={() => setShopPick(null)} onPick={(to) => {
+      {shopPick && <ChangeShop db={db} storeId={storeId} onCancel={() => setShopPick(null)} onPick={(to) => {
         const from = storeId
-        setDb((d) => { logAudit(d, { type: 'change_shop', storeId: from, employeeId: shopPick.by.id, detail: `${storeName(d, from)} → ${storeName(d, to)} (approved by ${shopPick.by.name})`, amount: 0 }); return d })
-        notify(db, 'pinFail', `🏪 A till was moved from ${storeName(db, from)} to ${storeName(db, to)} by ${shopPick.by.name}`)
+        setDb((d) => { logAudit(d, { type: 'change_shop', storeId: from, employeeId: shopPick.by.id, detail: `${storeName(d, from)} → ${storeName(d, to)} (moved by ${shopPick.by.name}, no shift open)`, amount: 0 }); return d })
+        notify(db, 'pinFail', `🏪 A till was moved from ${storeName(db, from)} to ${storeName(db, to)} by ${shopPick.by.name} (no shift was open)`)
         setShopPick(null); setUser(null); setStoreId(to)
       }} />}
       {voucher && <SellVoucher db={db} setDb={setDb} user={user} storeId={storeId} training={training} onClose={() => setVoucher(false)} />}
@@ -271,7 +267,7 @@ export default function PosApp() {
   )
 }
 
-// Moving a till to another shop: manager PIN first (asked before this opens), current shop shown,
+// Moving a till to another shop: anyone signed in can do it while this shop has no open shift (no manager PIN); current shop shown,
 // Cancel, and blocked while this shop still has an open shift, parked tickets or a ticket in progress.
 // what stops this till moving to another shop: its own open shift, parked tickets, a ticket being rung up
 function shopMoveBlockers(db, storeId) {
@@ -284,11 +280,12 @@ function shopMoveBlockers(db, storeId) {
     draft?.lines?.length > 0 && `The ticket on the sales screen has ${draft.lines.length} item${draft.lines.length === 1 ? '' : 's'} — charge, save or clear it first.`,
   ].filter(Boolean)
 }
-function ChangeShop({ db, storeId, by, onPick, onCancel }) {
+function ChangeShop({ db, storeId, onPick, onCancel }) {
   const blockers = shopMoveBlockers(db, storeId)
   return (
     <Modal title="Change shop" onClose={onCancel} footer={<button className="btn" onClick={onCancel}><X size={16} />Cancel</button>}>
-      <div className="small" style={{ marginBottom: 10 }}>This till is now at <b>{storeName(db, storeId)}</b>. Approved by {by.name}.</div>
+      <div className="small" style={{ marginBottom: 10 }}>This till is now at <b>{storeName(db, storeId)}</b>.</div>
+      {blockers.length === 0 && <div className="small muted" style={{ marginBottom: 10 }}>No shift is open here, so it can move to another shop.</div>}
       {blockers.length > 0 && <div className="rv-warn red" style={{ alignItems: 'flex-start' }}><div>{blockers.map((b) => <div key={b}>• {b}</div>)}</div></div>}
       <div className="shop-pick">{db.stores.map((st) => st.id === storeId
         ? <button key={st.id} className="btn cur" disabled><Store size={18} />{st.name} <span className="badge">current</span></button>
