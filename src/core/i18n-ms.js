@@ -5,8 +5,8 @@ export const MS = {
   'Transfer stock': 'Pindah stok', Transfer: 'Pindahan', Items: 'Barang', 'From → To': 'Dari → Ke', 'New transfer': 'Pindahan baharu', 'In transit': 'Dalam perjalanan', Received: 'Diterima', 'Received short': 'Diterima kurang', Cancelled: 'Dibatalkan', Receive: 'Terima',
   'No transfers yet': 'Belum ada pindahan', 'From shop': 'Dari kedai', 'To shop': 'Ke kedai', 'Add item (search or scan)': 'Tambah barang (cari atau imbas)', 'At source': 'Di kedai asal', 'At destination': 'Di kedai tujuan', 'No items added': 'Tiada barang ditambah', Note: 'Nota',
   'Choose two different shops': 'Pilih dua kedai yang berbeza', 'Add at least one item': 'Tambah sekurang-kurangnya satu barang', 'Fix the quantities marked in red': 'Betulkan kuantiti yang bertanda merah', Sent: 'Dihantar', Arrived: 'Tiba',
-  'Change a quantity if less arrived than was sent.': 'Tukar kuantiti jika yang tiba kurang daripada yang dihantar.', 'Type a quantity': 'Taip kuantiti', 'At least 1': 'Sekurang-kurangnya 1', 'Whole number': 'Nombor bulat', 'Type a number': 'Taip nombor', "Can't be below 0": 'Tidak boleh kurang daripada 0',
-  'Transfer sent — stock is on its way': 'Pindahan dihantar — stok dalam perjalanan', 'Transfer received': 'Pindahan diterima', 'Transfer received short — logged': 'Pindahan diterima kurang — dicatat', 'Keep it': 'Kekalkan', 'Cancel transfer': 'Batal pindahan', 'Yes, received short': 'Ya, diterima kurang',
+  'Type a quantity': 'Taip kuantiti', 'At least 1': 'Sekurang-kurangnya 1', 'Whole number': 'Nombor bulat', 'Type a number': 'Taip nombor', "Can't be below 0": 'Tidak boleh kurang daripada 0',
+  'Transfer sent — stock is on its way': 'Pindahan dihantar — stok dalam perjalanan', 'Transfer received': 'Pindahan diterima', 'Transfer received short — logged': 'Pindahan diterima kurang — dicatat', 'Keep it': 'Kekalkan', 'Cancel transfer': 'Batal pindahan', 'Yes, received short': 'Ya, diterima kurang', 'Yes, received more': 'Ya, diterima lebih', 'Change a quantity if a different amount arrived than was sent. If more arrived, the extra is taken off the shop that sent it.': 'Tukar kuantiti jika jumlah yang sampai berbeza daripada yang dihantar. Jika lebih sampai, lebihannya ditolak daripada stok kedai yang menghantar.', 'Transfer received — the extra was taken off the sending shop': 'Pindahan diterima — lebihan ditolak daripada kedai penghantar',
   // Round 3 leftovers
   'Already refunded': 'Sudah dipulangkan', 'can still be given back.': 'masih boleh dipulangkan.', OUT: 'HABIS', 
   'Balance after': 'Baki selepas', 'paid in': 'dibayar masuk', 'taken back': 'ditarik balik', 'on account': 'atas akaun', 'off the bill': 'tolak bil', settled: 'selesai',
@@ -393,6 +393,7 @@ export const MS = {
 const MONTH_MS = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ogo', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Dis' }
 // Text with numbers or names inside
 export const MS_PATTERNS = [
+  [/^\+([\d.]+) more than sent — taken off (.+)$/, '+$1 lebih daripada yang dihantar — ditolak daripada $2'], [/^([\d.]+) units? more than sent$/, '$1 unit lebih daripada yang dihantar'],
   [/^([\d.]+)% of price$/, '$1% daripada harga'], [/^Item saved · (\d+) earlier sale lines? now cost ([\d.]+)% of the price$/, 'Barang disimpan · $1 baris jualan lama kini berkos $2% daripada harga'],
   [/^Auto: (.+)$/, (_m, name) => 'Auto: ' + (MS[name] ?? name)], // the festival named in the theme setting
   [/^Prints to: (.+)$/, 'Dicetak ke: $1'], [/^Label printer: (.+)$/, 'Pencetak label: $1'],

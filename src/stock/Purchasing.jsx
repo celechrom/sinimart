@@ -274,16 +274,24 @@ export function Transfers({ db, setDb, user, posMode }) {
     const missing = t.lines.map((l) => { const n = Math.min(l.qty, Math.max(0, r2(Number(q[l.itemId]) || 0))); const it = db.items.find((i) => i.id === l.itemId); return { name: it?.name || '?', short: r2(l.qty - n), value: r2((l.qty - n) * (Number(it?.cost) || 0)) } }).filter((x) => x.short > 0)
     if (missing.length && !(await askConfirm(<><b>{r2(missing.reduce((a, x) => a + x.short, 0))} unit{missing.reduce((a, x) => a + x.short, 0) === 1 ? '' : 's'} missing — cost {money(r2(missing.reduce((a, x) => a + x.value, 0)), db.settings)}</b>
       {missing.slice(0, 5).map((x) => <p key={x.name}>{x.name}: {x.short} short</p>)}<p>{storeName(db, t.from)} sent them, but they did not arrive. Save as received short?</p></>, { ok: 'YES, RECEIVED SHORT' }))) return
+    // more arrived than was recorded as sent (the sender counted wrong): the receiving shop gets everything that arrived and the extra comes off the sending shop's stock
+    const extra = t.lines.map((l) => { const n = Math.max(0, r2(Number(q[l.itemId]) || 0)); const it = db.items.find((i) => i.id === l.itemId); return { name: it?.name || '?', sent: l.qty, arrived: n, over: r2(n - l.qty), value: r2((n - l.qty) * (Number(it?.cost) || 0)) } }).filter((x) => x.over > 0)
+    const overAll = r2(extra.reduce((a, x) => a + x.over, 0))
+    if (extra.length && !(await askConfirm(<><b>{overAll} unit{overAll === 1 ? '' : 's'} more than sent</b>
+      {extra.slice(0, 5).map((x) => <p key={x.name}>{x.name}: {x.arrived} arrived, {x.sent} sent</p>)}<p>{storeName(db, t.from)}'s stock goes down by the extra {overAll}, because they sent more than was recorded. Save as received?</p></>, { ok: 'YES, RECEIVED MORE' }))) return
     setDb((d) => {
       const x = d.transfers.find((y) => y.id === t.id), now = Date.now()
-      for (const l of x.lines) { const n = Math.min(l.qty, Math.max(0, r2(Number(q[l.itemId]) || 0))); if (!n) continue; const it = d.items.find((i) => i.id === l.itemId); addStock(it, x.to, n); l.received = n
+      for (const l of x.lines) { const n = Math.max(0, r2(Number(q[l.itemId]) || 0)); if (!n) continue; const it = d.items.find((i) => i.id === l.itemId); addStock(it, x.to, n); l.received = n
         d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: x.to, qty: n, reason: 'Transfer in', note: `${x.no} ← ${storeName(d, x.from)}`, by: user.id })
+        const over = r2(n - l.qty); if (over > 0) { addStock(it, x.from, -over); l.extra = over
+          d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: x.from, qty: -over, reason: 'Transfer extra', note: `${x.no} → ${storeName(d, x.to)}: ${n} arrived, ${l.qty} recorded as sent`, by: user.id }) }
         const short = r2(l.qty - n); if (short > 0) d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: x.to, qty: 0, reason: 'Transfer short', note: `${x.no}: ${short} missing`, by: user.id }) }
       x.status = missing.length ? 'received_short' : 'received'; x.receivedAt = now; x.receivedBy = user.id
+      if (extra.length) logAudit(d, { type: 'transfer_extra', storeId: x.to, employeeId: user.id, detail: `${x.no}: ` + extra.map((m) => `${m.arrived} × ${m.name} arrived, ${m.sent} sent — ${m.over} taken off ${storeName(d, x.from)}`).join(', '), amount: r2(extra.reduce((a, m) => a + m.value, 0)) })
       if (missing.length) logAudit(d, { type: 'transfer_short', storeId: x.to, employeeId: user.id, detail: `${x.no}: ` + missing.map((m) => `${m.short} × ${m.name}`).join(', '), amount: -r2(missing.reduce((a, m) => a + m.value, 0)) })
       return d
     })
-    setRecv(null); toast(missing.length ? 'Transfer received short — logged' : 'Transfer received')
+    setRecv(null); toast(missing.length ? 'Transfer received short — logged' : extra.length ? 'Transfer received — the extra was taken off the sending shop' : 'Transfer received')
   }
   return (
     <>
@@ -332,14 +340,14 @@ function TransferEditor({ db, user, t: init, lockFrom, onClose, onSend }) {
 }
 function ReceiveTransfer({ db, t, onClose, onSave }) {
   const [q, setQ] = useState(() => Object.fromEntries(t.lines.map((l) => [l.itemId, l.qty])))
-  const err = (l) => { const v = q[l.itemId], n = Number(v); return v === '' || isNaN(n) ? 'Type a number' : n < 0 ? "Can't be below 0" : n > l.qty ? `At most ${l.qty} (what was sent)` : db.items.find((i) => i.id === l.itemId)?.soldBy !== 'weight' && !Number.isInteger(n) ? 'Whole number' : '' }
+  const err = (l) => { const v = q[l.itemId], n = Number(v); return v === '' || isNaN(n) ? 'Type a number' : n < 0 ? "Can't be below 0" : db.items.find((i) => i.id === l.itemId)?.soldBy !== 'weight' && !Number.isInteger(n) ? 'Whole number' : '' }
   const why = t.lines.map(err).find(Boolean) ? 'Fix the quantities marked in red' : ''
   return (
     <Modal title={`Receive ${t.no} at ${storeName(db, t.to)}`} onClose={onClose} footer={<>{why && <span className="why">{why}</span>}<button className="btn primary" disabled={!!why} onClick={() => onSave(q)}><PackageCheck size={16} />RECEIVE</button></>}>
-      <div className="muted small" style={{ marginBottom: 8 }}>Change a quantity if less arrived than was sent.</div>
+      <div className="muted small" style={{ marginBottom: 8 }}>Change a quantity if a different amount arrived than was sent. If more arrived, the extra is taken off the shop that sent it.</div>
       <table className="tbl"><thead><tr><th>Item</th><th className="num">Sent</th><th className="num">Arrived</th></tr></thead>
         <tbody>{t.lines.map((l) => <tr key={l.itemId}><td>{db.items.find((i) => i.id === l.itemId)?.name}</td><td className="num">{l.qty}</td>
-          <td className="num"><input className="input rv-n" type="number" step="any" min="0" max={l.qty} aria-label="Arrived" aria-invalid={!!err(l)} value={q[l.itemId]} onChange={(e) => setQ({ ...q, [l.itemId]: e.target.value })} />{err(l) && <div className="field-err">{err(l)}</div>}</td></tr>)}</tbody></table>
+          <td className="num"><input className="input rv-n" type="number" step="any" min="0" aria-label="Arrived" aria-invalid={!!err(l)} value={q[l.itemId]} onChange={(e) => setQ({ ...q, [l.itemId]: e.target.value })} />{err(l) && <div className="field-err">{err(l)}</div>}{!err(l) && Number(q[l.itemId]) > l.qty && <div className="small muted">{`+${r2(Number(q[l.itemId]) - l.qty)} more than sent — taken off ${storeName(db, t.from)}`}</div>}</td></tr>)}</tbody></table>
     </Modal>
   )
 }
