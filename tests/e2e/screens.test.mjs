@@ -23,7 +23,11 @@ for (const [name, width, height, dark] of [['phone', 360, 740, false], ['phone, 
     found.push(...await problems(d.page, 'sign in'))
     await d.page.keyboard.type('1234')
     await d.page.waitForSelector('.bo-main')
+    // the menu starts folded: only the group of the current page is open
+    const shown = await d.page.locator('.bo-nav button[data-page]').count()
+    while (await d.page.evaluate(() => { const g = document.querySelector('.bo-nav .grp-btn[aria-expanded="false"]'); g?.click(); return !!g })) await d.page.waitForTimeout(30)
     const sections = (await pagesIn(d.page, '.bo-nav')).map(([k]) => k)
+    assert.ok(shown < sections.length / 2, `the menu shows ${shown} of ${sections.length} pages before any group is opened`)
     assert.ok(sections.length >= 40, `only ${sections.length} pages in the menu`)
     for (const s of sections) {
       await d.page.evaluate((h) => { location.hash = h }, s); await theme()

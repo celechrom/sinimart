@@ -175,11 +175,11 @@ input, select, textarea { font: inherit; color: var(--text); }
 
 /* ---------- Back office ---------- */
 .bo { flex: 1; display: flex; min-height: 0; }
-.bo-nav { width: 230px; background: var(--surface); border-right: 1px solid var(--line); overflow: auto; flex: none; padding: 8px 0; }
-.bo-nav button { display: flex; gap: 14px; align-items: center; width: 100%; border: 0; background: none; padding: 11px 18px; font-size: 14px; font-weight: 500; text-align: left; color: var(--text); }
+.bo-nav { width: 216px; background: var(--surface); border-right: 1px solid var(--line); overflow: auto; flex: none; padding: 8px 0; }
+.bo-nav button { display: flex; gap: 11px; align-items: center; width: calc(100% - 12px); margin: 1px 6px; border-radius: 8px; border: 0; background: none; padding: 8px 12px; font-size: 13.5px; font-weight: 500; text-align: left; color: var(--text); }
 .bo-nav button:hover { background: var(--surface-2); }
-.bo-nav button.on { color: var(--brand-700); background: var(--brand-50); box-shadow: inset 3px 0 0 var(--brand); }
-.bo-nav .grp { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 14px 18px 6px; font-weight: 700; }
+.bo-nav button.on { color: var(--brand-700); background: var(--brand-50); font-weight: 600; }
+.bo-nav .grp { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 10px 14px 4px; font-weight: 700; }
 .bo-main { flex: 1; overflow: auto; padding: 22px; }
 .bo-main h2 { margin: 0 0 16px; font-size: 22px; }
 .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 18px; }
@@ -617,7 +617,7 @@ img, video, canvas { max-width: 100%; }
 .shelf.shelf-compact .tile { container-type: normal; }
 .toast.problem { background: #8e1c1c; pointer-events: auto; display: flex; align-items: center; gap: 10px; text-align: left; padding-right: 6px; }
 .toast .toast-x { border: 0; background: rgba(255,255,255,.15); color: #fff; border-radius: 6px; min-width: 36px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
-.bo-nav .grp-btn { display: flex; align-items: center; gap: 6px; min-height: 40px; cursor: pointer; user-select: none; }
+.bo-nav .grp-btn { display: flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; user-select: none; }
 .bo-nav .grp-btn:hover { color: var(--text); }
 .bo-nav .grp-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .noshift-bar { display: block; width: 100%; border: 0; background: var(--brand-50); color: var(--brand-700); font-size: 13px; font-weight: 600; padding: 6px 12px; text-align: center; cursor: pointer; min-height: 32px; }

@@ -57,9 +57,15 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
   const isManager = can(db, user, 'bo.approveStock')
   const props = { db, setDb, user, isManager, cloud }
   // menu groups fold away; the group of the open page always stays open
-  const [closed, setClosed] = useState(() => readJson('sinimart-bo-groups', []))
-  const shut = (g, list) => closed.includes(g) && !list.some((x) => x[0] === cur?.[0])
-  const toggleGrp = (g) => { const n = closed.includes(g) ? closed.filter((x) => x !== g) : [...closed, g]; setClosed(n); writeJson('sinimart-bo-groups', n) }
+  // groups start folded (only the one holding the current page is open); what the person opens or folds is remembered
+  const [closed, setClosed] = useState(() => readJson('sinimart-bo-groups2', null))
+  const shut = (g, list) => (closed === null || closed.includes(g)) && !list.some((x) => x[0] === cur?.[0])
+  const toggleGrp = (g) => {
+    const names = allowed.map(([n]) => n).filter(Boolean)
+    const was = closed === null ? names : closed
+    const n = was.includes(g) ? was.filter((x) => x !== g) : [...was, g]
+    setClosed(n); writeJson('sinimart-bo-groups2', n)
+  }
   const pending = db.receivings.filter((r) => r.status === 'pending').length
   const sec = cur?.[0], Page = cur?.[4]
   return (
