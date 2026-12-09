@@ -51,6 +51,15 @@ export function nextDeviceNo(kind) {
   return `${deviceCode()}-${String(c.seq[kind]).padStart(5, '0')}`
 }
 
+// The settings that changed between two versions (null when nothing a shop shares changed). Only these go to the
+// cloud, so a till that still holds older settings can never write them back over a change made somewhere else.
+export function settingsPatch(a, b) {
+  if (!b) return null
+  const patch = {}
+  for (const k of Object.keys(b)) if (!LOCAL_ONLY_SETTINGS.includes(k) && JSON.stringify(a?.[k]) !== JSON.stringify(b[k])) patch[k] = b[k]
+  return Object.keys(patch).length ? patch : null
+}
+
 // Diff between two immutable db versions (immer keeps unchanged docs identical)
 export function diffDb(prev, next) {
   const ch = []
@@ -62,7 +71,11 @@ export function diffDb(prev, next) {
     for (const x of b) { if (am.get(x.id) !== x) ch.push({ coll: c, id: x.id, data: x }); am.delete(x.id) }
     for (const id of am.keys()) ch.push({ coll: c, id, data: null })
   }
-  for (const m of META) if (prev[m] !== next[m]) ch.push({ coll: m, id: 'main', data: next[m] })
+  for (const m of META) {
+    if (prev[m] === next[m]) continue
+    if (m === 'settings') { const patch = settingsPatch(prev.settings, next.settings); if (patch) ch.push({ coll: 'settings', id: 'main', data: patch, patch: true }) }
+    else ch.push({ coll: m, id: 'main', data: next[m] })
+  }
   if (prev.ocrAliases !== next.ocrAliases) {
     const a = prev.ocrAliases || {}, b = next.ocrAliases || {}
     for (const k of Object.keys(b)) if (a[k] !== b[k]) ch.push({ coll: 'ocrAliases', id: k, data: b[k] })
@@ -148,7 +161,11 @@ export class Cloud {
   }
   enqueue(changes) {
     if (!changes.length) return
-    for (const c of changes) this.outbox.set(c.coll + '/' + c.id, c)
+    for (const c of changes) {
+      const k = c.coll + '/' + c.id, old = this.outbox.get(k)
+      // settings changes that are still waiting add up instead of replacing each other
+      this.outbox.set(k, c.patch && old ? { ...c, patch: !!old.patch, data: { ...old.data, ...c.data } } : c)
+    }
     if (!readTime(SINCE)) writeTime(SINCE, Date.now())
     this.saveOutbox(); this.setStatus({}); this.schedule(400)
   }
@@ -187,7 +204,14 @@ export class Cloud {
   // send a batch; if the database refuses it, halve it until the bad record is alone, so one bad
   // record can't hold back every sale behind it
   async push(batch) {
-    const { error } = await this.client.from('docs').upsert(batch.map((c) => toRow(this.cfg.orgId, c)), { onConflict: 'org_id,coll,id' })
+    // a settings change is laid on the settings the cloud holds now (read just before sending), not sent as the whole block
+    let cur = null
+    if (batch.some((c) => c.patch)) {
+      const got = await this.client.from('docs').select('coll,id,data').eq('org_id', this.cfg.orgId).eq('coll', 'settings').eq('id', 'main')
+      if (got.error) throw got.error
+      cur = got.data?.[0]?.data || {}
+    }
+    const { error } = await this.client.from('docs').upsert(batch.map((c) => toRow(this.cfg.orgId, c.patch ? { ...c, data: { ...cur, ...c.data } } : c)), { onConflict: 'org_id,coll,id' })
     if (!error) {
       for (const c of batch) { const k = c.coll + '/' + c.id; if (this.outbox.get(k) === c) this.outbox.delete(k) }
       writeTime(SINCE, this.outbox.size ? Date.now() : 0)
