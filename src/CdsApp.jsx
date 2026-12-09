@@ -1,6 +1,6 @@
 // Customer display: shown on the second screen (iMin Swan 2 Pro via the Sini Mart
 // Android app, or a second monitor on a PC). Read-only; follows the POS.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cdsListen } from './sales/cds'
 import Mascot3D from './core/Mascot3D'
 import { qrDataUrl } from './money/duitnow'
@@ -24,12 +24,23 @@ const SPOTS = [6, 14, 22, 31, 40, 48, 57, 65, 73, 81, 89, 95]
 function Drift({ glyphs }) {
   return <div className="cds-drift" aria-hidden="true">{SPOTS.map((x, i) => <span key={i} style={{ left: x + '%', animationDelay: -(i * 1.7) + 's', animationDuration: 11 + (i % 4) * 2 + 's', fontSize: 22 + (i % 3) * 8 }}>{glyphs[i % glyphs.length]}</span>)}</div>
 }
+// with nothing happening on the till for this long, the screen goes full orange with the mascot and the welcome
+const SLEEP_MS = 5 * 60000
 const fmt = (n, cur = 'RM') => `${cur} ${Number(n || 0).toFixed(2)}`
 export default function CdsApp() {
   const [msg, setMsg] = useState({ type: 'idle' })
   const [now, setNow] = useState(new Date())
+  const [sleeping, setSleeping] = useState(false)
+  const last = useRef(Date.now()) // when something last happened on the till (an item, a payment, a touch)
+  const wake = () => { last.current = Date.now(); setSleeping(false) }
   // keep "Terima kasih" + change up when the till clears the ticket for the next sale; a new item replaces it
-  useEffect(() => cdsListen((m) => setMsg((cur) => (cur.type === 'done' && m.type === 'ticket' && !(m.lines || []).length ? cur : m))), [])
+  useEffect(() => cdsListen((m) => { if (m.type === 'pay' || m.type === 'done' || (m.type === 'ticket' && (m.lines || []).length)) wake(); setMsg((cur) => (cur.type === 'done' && m.type === 'ticket' && !(m.lines || []).length ? cur : m)) }), [])
+  useEffect(() => {
+    const ms = window.__cdsSleepMs || SLEEP_MS
+    const t = setInterval(() => setSleeping((on) => on || Date.now() - last.current >= ms), Math.min(10000, ms / 2))
+    window.addEventListener('pointerdown', wake)
+    return () => { clearInterval(t); window.removeEventListener('pointerdown', wake) }
+  }, [])
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t) }, [])
   // after a sale, go back to the welcome screen
   useEffect(() => { if (msg.type !== 'done') return; const t = setTimeout(() => setMsg((m) => (m.type === 'done' ? { type: 'idle', store: m.store } : m)), 12000); return () => clearTimeout(t) }, [msg])
@@ -42,6 +53,14 @@ export default function CdsApp() {
   const cur = msg.currency || 'RM'
   const lines = msg.lines || []
   const empty = msg.type === 'ticket' && !lines.length
+  // a ticket with items, a payment or a thank-you is never covered; only the welcome goes to sleep
+  if (sleeping && (msg.type === 'idle' || empty)) return (
+    <div className="cds cds-sleep" data-theme={th?.key || 'none'} onClick={wake}>
+      <Mascot3D className="cds-mascot" dress={th?.mascot} />
+      <Welcome list={th ? th.hello : HELLO} promo={promo} />
+      <div className="cds-sleep-foot">Sini Mart{msg.store ? ' · ' + msg.store : ''} · {now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
+    </div>
+  )
   return (
     <div className={'cds' + (th ? ' festive' : '')} data-theme={th?.key || 'none'} style={style}>
       <aside className="cds-side">
