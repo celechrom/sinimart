@@ -56,9 +56,9 @@ export default function CdsApp() {
   // a ticket with items, a payment or a thank-you is never covered; only the welcome goes to sleep
   if (sleeping && (msg.type === 'idle' || empty)) return (
     <div className="cds cds-sleep" data-theme={th?.key || 'none'} onClick={wake}>
+      <h1 className="cds-sleep-name">Sini Mart</h1>
       <Mascot3D className="cds-mascot" dress={th?.mascot} />
       <Welcome list={th ? th.hello : HELLO} promo={promo} />
-      <div className="cds-sleep-foot">Sini Mart{msg.store ? ' · ' + msg.store : ''} · {now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</div>
     </div>
   )
   return (

@@ -748,10 +748,10 @@ img, video, canvas { max-width: 100%; }
 @container (min-height: 165px) { .shelf .tile .meta .n { -webkit-line-clamp: 4; } }
 
 /* the customer screen after 5 quiet minutes: full orange, the mascot above the welcome */
-.cds-sleep { flex-direction: column; align-items: center; justify-content: center; background: var(--brand); color: #fff; gap: 2vh; position: relative; }
-.cds-sleep .cds-mascot { width: min(46vh, 60vw); max-width: none; min-height: 0; }
+.cds-sleep { padding: 3vh 0; flex-direction: column; align-items: center; justify-content: center; background: var(--brand); color: #fff; gap: 2vh; position: relative; }
+.cds-sleep .cds-mascot { width: min(38vh, 50vw); max-width: none; min-height: 0; }
 .cds-sleep .cds-center { flex: none; }
 .cds-sleep .cds-hello, .cds.festive.cds-sleep .cds-hello { color: #fff; font-size: 3.4em; }
 .cds-sleep .cds-sub { color: rgba(255,255,255,.92); font-size: 1.4em; }
 .cds-sleep .cds-festpromo { color: #222; }
-.cds-sleep-foot { position: absolute; bottom: 2vh; left: 0; right: 0; text-align: center; opacity: .85; font-size: .8em; }
+.cds-sleep-name { margin: 0; font-size: 5.2em; font-weight: 800; letter-spacing: .02em; line-height: 1; }
