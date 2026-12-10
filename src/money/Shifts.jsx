@@ -47,6 +47,15 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
+  // on the till, Pay in / Pay out first asks for a PIN (the person's own, or a manager's); then the drawer opens at once and the amount is typed while the cash is moved (same switch as cash sales)
+  const startMove = async (kind) => {
+    if (posMode && !training && printerCfg().drawerOnCash) {
+      const by = await askManagerPin({ db, title: kind === 'out' ? 'Pay out' : 'Pay in', why: 'Enter your PIN to open the cash drawer.', need: (e) => e.id === user.id || isManagerUser(db, e) })
+      if (!by) return
+      kickDrawer()
+    }
+    setMv({ kind, amount: '', note: '' })
+  }
   const one = storeId && storeId !== ALL
   // a till works in its own shift; Back Office looks at the shop's open shifts and picks one when there are several
   const till = thisTill()
@@ -135,8 +144,8 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
           <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
             <h4 className="grow" style={{ margin: 0 }}>Current shift{cur.deviceId && openHere.length > 0 ? ' · ' + clip(tillName(db, cur.deviceId), 24) : ''}</h4>
             {!till && openHere.length > 1 && <button className="btn" onClick={() => setPickId(null)}>All tills</button>}
-            <button className="btn" onClick={() => setMv({ kind: 'in', amount: '', note: '' })}>Pay in</button>
-            <button className="btn" onClick={() => setMv({ kind: 'out', amount: '', note: '' })}>Pay out</button>
+            <button className="btn" onClick={() => startMove('in')}>Pay in</button>
+            <button className="btn" onClick={() => startMove('out')}>Pay out</button>
             <button className="btn primary" onClick={() => setClosing({ actual: '', counts: {} })}>CLOSE SHIFT</button>
           </div>
           <ShiftReport sh={cur} />
@@ -164,8 +173,6 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
           if (mv.kind === 'out' && !(await askConfirm(<><b>Pay out {m(amt)} from the drawer?</b><p>For: {mv.note.trim()}. {blind ? '' : <> The drawer should then hold {m(r2(summarize(cur).expected - amt))}.</>}</p></>, { ok: 'YES, PAY OUT' }))) return
           const by = mv.kind === 'out' ? await bigMoneyOk(db, user, amt, `Paying out ${m(amt)}`, { storeId: cur.storeId, out: true }) : user; if (!by) return
           setDb((d) => { payInOut(d, { shiftId: cur.id, kind: mv.kind, amount: amt, note: mv.note.trim(), user, approvedBy: by }); return d }); setMv(null)
-          // on the till, the drawer pops open once the pay in / pay out is saved (so the cash is only touched when it is written down); same switch as cash sales
-          if (posMode && printerCfg().drawerOnCash) kickDrawer()
           toast(`${mv.kind === 'in' ? 'Pay in' : 'Pay out'} ${m(amt)} saved`)
         }
         return (

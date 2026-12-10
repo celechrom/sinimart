@@ -1,5 +1,5 @@
-// Pay in and Pay out on the till's Shift screen open the cash drawer once they are saved (not before:
-// the cash is only touched when the amount and the reason are written down).
+// Pay in and Pay out on the till's Shift screen ask for a PIN, and only then open the cash drawer,
+// before the amount is typed (the cash is moved while it is written down).
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { builds, launch, device } from './helpers.mjs'
@@ -9,7 +9,7 @@ let server, browser
 before(async () => { server = await serve(builds.demo); browser = await launch() })
 after(async () => { await browser?.close(); await server?.close() })
 
-test('the drawer opens when a pay in or pay out is saved', { timeout: 120000 }, async () => {
+test('Pay in and Pay out ask for a PIN, then open the drawer before the amount is typed', { timeout: 120000 }, async () => {
   const { page, context } = await device(browser, { width: 1280, height: 800 })
   // a stand-in for the Android app's printer and drawer: it counts the times the drawer is told to open
   await context.addInitScript(() => { window.__kicks = 0; window.SiniMartNative = { openDrawer: () => { window.__kicks++; return 'true' } } })
@@ -31,31 +31,36 @@ test('the drawer opens when a pay in or pay out is saved', { timeout: 120000 }, 
   await button('Pay in', { exact: true }).waitFor()
   const opened = await kicks()
 
-  // pressing Pay in only asks for the amount: the drawer stays shut
+  // pressing Pay in asks for a PIN first; a wrong PIN or cancelling keeps the drawer shut and the amount box closed
   await button('Pay in', { exact: true }).click()
-  assert.equal(await kicks(), opened, 'the drawer does not open just because Pay in was pressed')
+  await page.getByText('Enter your PIN to open the cash drawer').waitFor()
+  assert.equal(await kicks(), opened, 'no PIN yet: the drawer stays shut')
+  await page.keyboard.type('9999')
+  assert.equal(await kicks(), opened, 'a wrong PIN does not open the drawer')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  assert.equal(await page.getByLabel('Amount').count(), 0, 'cancelled: no amount box')
+  assert.equal(await kicks(), opened, 'cancelled: the drawer stays shut')
+
+  // the right PIN opens the drawer at once, then the amount is typed and saved (no second kick on save)
+  await button('Pay in', { exact: true }).click()
+  await page.keyboard.type('1111')
+  assert.equal(await kicksReach(opened + 1), opened + 1, 'the drawer opens as soon as the PIN is right')
   await dialog().getByLabel('Amount').fill('20')
   await dialog().getByRole('button', { name: 'SAVE' }).click()
   await page.getByText('Pay in RM 20.00 saved').waitFor()
-  assert.equal(await kicksReach(opened + 1), opened + 1, 'the drawer opens when the pay in is saved')
+  assert.equal(await kicks(), opened + 1, 'saving does not open the drawer again')
 
-  // a pay out needs a reason; with it and the confirmation the drawer opens
+  // a pay out: PIN, drawer, then a reason is needed and the confirmation
   await button('Pay out', { exact: true }).click()
+  await page.keyboard.type('1111')
+  assert.equal(await kicksReach(opened + 2), opened + 2, 'the drawer opens for the pay out after the PIN')
   await dialog().getByLabel('Amount').fill('5')
   assert.equal(await dialog().getByRole('button', { name: 'SAVE' }).isDisabled(), true, 'no reason yet: SAVE is off')
-  assert.equal(await kicks(), opened + 1, 'a pay out without a reason does not open the drawer')
   await dialog().getByLabel('Comment').fill('Tea for the staff')
   await dialog().getByRole('button', { name: 'SAVE' }).click()
   await button('YES, PAY OUT').click()
   await page.getByText('Pay out RM 5.00 saved').waitFor()
-  assert.equal(await kicksReach(opened + 2), opened + 2, 'the drawer opens when the pay out is saved')
+  assert.equal(await kicks(), opened + 2, 'saving the pay out does not open the drawer again')
 
-  // changing your mind at the confirmation leaves the drawer shut and nothing saved
-  await button('Pay out', { exact: true }).click()
-  await dialog().getByLabel('Amount').fill('3')
-  await dialog().getByLabel('Comment').fill('Cancelled one')
-  await dialog().getByRole('button', { name: 'SAVE' }).click()
-  await page.locator('.modal').last().getByRole('button', { name: /cancel|no|keep/i }).first().click()
-  assert.equal(await kicks(), opened + 2, 'a cancelled pay out does not open the drawer')
   await context.close()
 })

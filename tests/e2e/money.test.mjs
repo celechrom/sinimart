@@ -109,10 +109,10 @@ test('the cash drawer follows every money action', { timeout: 120000 }, async ()
   assert.equal((await drawer()).expected, 150)
 
   // pay in RM 10, pay out RM 5
-  await button('Pay in').click()
+  await button('Pay in').click(); await page.keyboard.type('2222')
   await dialog().getByLabel(/amount/i).fill('10')
   await dialog().getByRole('button', { name: 'SAVE', exact: true }).click()
-  await button('Pay out').click()
+  await button('Pay out').click(); await page.keyboard.type('2222')
   await dialog().getByLabel(/amount/i).fill('5')
   await dialog().getByLabel(/comment|what is it for/i).fill('Plastic bags')
   await dialog().getByRole('button', { name: 'SAVE', exact: true }).click()
