@@ -40,3 +40,24 @@ test('waiting settings changes add up, and are laid on what the cloud holds when
   assert.equal(sent.length, 1)
   assert.deepEqual(sent[0].data, { targetMargin: 35, discountPinPct: 15, storeName: 'Sini Mart', currency: 'RM', upperNames: false }, "the owner's change is kept; only ours is added")
 })
+
+test('a till that missed the live update still gets the shop settings on its next sync, with its own waiting changes on top', async () => {
+  const cloudNow = { targetMargin: 25, discountPinPct: 50, storeName: 'Sini Mart' }
+  const client = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ eq: async () => ({ data: [{ coll: 'settings', id: 'main', data: cloudNow, deleted: false }], error: null }) }) }) }) }) }
+  const applied = []
+  const old = { targetMargin: 20, discountPinPct: 20, storeName: 'Sini Mart', nextReceiptNo: 7 }
+  const me = { client, cfg: { orgId: 'o1' }, outbox: new Map(), h: { getDb: () => ({ settings: old }), applyRows: (r) => applied.push(...r) } }
+  await Cloud.prototype.pullSettings.call(me)
+  assert.equal(applied.length, 1)
+  assert.equal(applied[0].data.targetMargin, 25); assert.equal(applied[0].data.discountPinPct, 50)
+  // nothing to do when this till already agrees
+  applied.length = 0
+  me.h.getDb = () => ({ settings: { ...cloudNow, nextReceiptNo: 9 } })
+  await Cloud.prototype.pullSettings.call(me)
+  assert.equal(applied.length, 0)
+  // a change this till has not sent yet stays on top of the cloud copy
+  me.h.getDb = () => ({ settings: old })
+  me.outbox.set('settings/main', { coll: 'settings', id: 'main', patch: true, data: { discountPinPct: 30 } })
+  await Cloud.prototype.pullSettings.call(me)
+  assert.equal(applied[0].data.discountPinPct, 30); assert.equal(applied[0].data.targetMargin, 25)
+})

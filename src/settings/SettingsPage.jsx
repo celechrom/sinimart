@@ -97,6 +97,8 @@ export function SettingsPage({ db, setDb, cloud, user }) {
   // remember what the form started from, so saving writes only the fields that were changed here
   const base = useRef(s)
   const setF = (v, fresh) => { if (fresh) base.current = v; setF0(v) }
+  // the shop settings that arrive from the cloud after this page was opened show up here, as long as nothing was typed yet
+  useEffect(() => { if (JSON.stringify(f) === JSON.stringify(base.current) && JSON.stringify(s) !== JSON.stringify(f)) setF(s, true) }, [s]) // eslint-disable-line react-hooks/exhaustive-deps
   const [tax, setTax] = useState(null)
   const fileRef = useRef()
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })

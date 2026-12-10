@@ -259,7 +259,22 @@ export class Cloud {
         if (data?.length) { since = data[data.length - 1].updated_at; this.cfg.lastPull = since; saveCfg({ ...loadCfg(), lastPull: since }) }
         if (!data || data.length < 1000) break
       }
+      await this.pullSettings()
     } catch (e) { this.setStatus({ state: 'error', error: e.message || String(e) }) }
+  }
+  // The shop settings are one small record that every till must agree on. They are read on every sync, whatever the
+  // "changed since" marker says, so a till that missed a live update (or lost its marker) can't keep old values.
+  // Changes this till has not sent yet stay on top.
+  async pullSettings() {
+    const got = await this.client.from('docs').select('coll,id,data,deleted').eq('org_id', this.cfg.orgId).eq('coll', 'settings').eq('id', 'main')
+    if (got.error) throw got.error
+    const row = got.data?.[0]
+    if (!row || row.deleted) return
+    const mine = this.outbox.get('settings/main')
+    const data = { ...row.data, ...(mine?.data || {}) }
+    const have = this.h.getDb?.()?.settings
+    if (have && !settingsPatch(have, { ...have, ...data })) return
+    this.h.applyRows([{ ...row, data }])
   }
   async refreshStock() {
     try {
