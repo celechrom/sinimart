@@ -182,6 +182,9 @@ export function migrateMulti(db) {
     // cash only moves inside an open shift (every role); big manual discounts need a manager
     if (st.cashNeedsShift === undefined) st.cashNeedsShift = true
     if (st.discountPinPct === undefined) st.discountPinPct = 20
+    // the registered business shown on every receipt (the owner can change it in Settings)
+    if (st.companyName === undefined) st.companyName = 'Zia MJ Enterprise'
+    if (st.ssmNo === undefined) st.ssmNo = '202503078116 (PG0568765-D)'
     // receipts follow each till's screen language unless the owner picked one (an old default forced English)
     if (!st.receiptLangV2) { if (st.receiptLang === 'en') st.receiptLang = ''; st.receiptLangV2 = true }
   }

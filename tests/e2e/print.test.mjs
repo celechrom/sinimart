@@ -9,7 +9,7 @@ after(async () => { await browser?.close(); await server?.close() })
 test('a receipt and a price tag are complete when the browser prints them', { timeout: 60000 }, async () => {
   const d = await device(browser)
   const { page, context } = d
-  await context.addInitScript(() => { window.__printed = []; window.print = () => { const r = document.getElementById('print-root'); window.__printed.push(r ? r.innerText.slice(0, 80) : '') } })
+  await context.addInitScript(() => { window.__printed = []; window.__full = []; window.print = () => { const r = document.getElementById('print-root'); window.__printed.push(r ? r.innerText.slice(0, 80) : ''); window.__full.push(r ? r.innerText : '') } })
   const button = (n, o = {}) => page.getByRole('button', { name: n, ...o })
   await page.goto(server.url + '/pos.html')
   await button('Sini Mart Riana Green').click()
@@ -22,6 +22,8 @@ test('a receipt and a price tag are complete when the browser prints them', { ti
   await button('PRINT RECEIPT').click(); await page.waitForTimeout(500)
   const printed = await page.evaluate(() => window.__printed)
   assert.equal(printed.length, 1); assert.match(printed[0], /Sini Mart Riana Green/)
+  const full = (await page.evaluate(() => window.__full))[0]
+  assert.match(full, /Zia MJ Enterprise/); assert.match(full, /SSM: 202503078116 \(PG0568765-D\)/, 'the registered company and SSM number are on the receipt')
   const bo = await context.newPage(); await bo.bringToFront(); await bo.goto(server.url + '/backoffice.html')
   await bo.waitForSelector('.login'); await bo.keyboard.type('1234'); await bo.waitForSelector('.bo-main')
   await bo.evaluate(() => { location.hash = 'labels' })

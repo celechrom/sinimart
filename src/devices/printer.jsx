@@ -1,6 +1,7 @@
 // Direct receipt printing (ESC/POS) and cash drawer.
 // Transports: Sini Mart Android app (built-in Sunmi/iMin printers), WebUSB, Web Serial
 // (USB/Bluetooth COM printers on PC), or the normal browser print dialog.
+import mascotUrl from '../assets/mascot.png'
 import { money, fmtDT, r2 } from '../core/format'
 import { printReceipt as browserPrint, toast, printNode } from '../core/ui'
 import { summarizeShift, DENOMS } from '../money/shiftSummary'
@@ -39,6 +40,21 @@ class Esc {
   bytes() { return new Uint8Array(this.b) }
 }
 
+// The mascot at the top of the printed receipt, like on the screen: the picture turned into black dots once, when the app starts
+let MASCOT = null
+const mascotLoaded = (async () => {
+  try {
+    if (typeof Image === 'undefined' || typeof document === 'undefined') return
+    const img = new Image(); img.src = mascotUrl
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no })
+    const W = 128, H = Math.round(W * img.naturalHeight / img.naturalWidth), c = document.createElement('canvas'); c.width = W; c.height = H
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0, W, H)
+    const d = g.getImageData(0, 0, W, H).data, wBytes = W / 8, bits = new Uint8Array(wBytes * H)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 2] < 235) bits[y * wBytes + (x >> 3)] |= 0x80 >> (x & 7)
+    MASCOT = { bits, wBytes, h: H }
+  } catch { /* no picture: the receipt prints without it */ }
+})()
+
 export function receiptBytes(r, db, width = printerCfg().width) {
   const s = db.settings
   const t = (k) => tr(k, s.receiptLang || getLang())
@@ -46,11 +62,15 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   const m = (n) => money(n, s)
   const e = new Esc(width)
   if (r.training) e.align('center').bold(true).line('*** TRAINING ***').line('NOT A RECEIPT').bold(false)
-  e.align('center').bold(true).big(true).line(s.storeName).big(false)
+  e.align('center')
+  if (MASCOT) e.image(MASCOT.bits, MASCOT.wBytes, MASCOT.h)
+  e.bold(true).big(true).line(s.storeName).big(false)
   if (shop && shop.name !== s.storeName) e.line(shop.name)
   e.bold(false)
   for (const l of String(shop?.address || s.address || '').split('\n').filter(Boolean)) e.line(l)
   if (shop?.phone || s.phone) e.line('Tel: ' + (shop?.phone || s.phone))
+  if (s.companyName) e.bold(true).line(s.companyName).bold(false)
+  if (s.ssmNo) e.line('SSM: ' + s.ssmNo)
   const back = r.type === 'refund' || r.total < 0
   if (s.receiptHeader && !back) e.line(s.receiptHeader)
   e.align('left').hr()
@@ -62,18 +82,19 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   e.line(t('Cashier') + ': ' + clip(emp?.name || '-', room))
   if (r.ticketName) e.line(t('Ticket') + ': ' + clip(r.ticketName, room))
   const cust = db.customers.find((c) => c.id === r.customerId)
-  if (cust && s.receiptShowCustomer !== false) e.line(t('Customer') + ': ' + clip(cust.name, room))
+  if (cust && s.receiptShowCustomer !== false) e.line(t('Customer') + ': ' + clip(cust.name, room) + (cust.phone ? ` (${cust.phone})` : ''))
   if (r.priceLevel) e.line(t('Price level') + ': ' + r.priceLevel)
   e.hr()
   for (const l of r.lines) {
     e.line((l.qty < 0 ? t('RETURN') + ': ' : '') + l.name)
     e.lr(`  ${l.qty} x ${Number(l.price).toFixed(2)}`, Number(l.gross).toFixed(2))
+    if (l.comment && s.receiptShowComments !== false) e.line('  * ' + l.comment)
     if (l.promo) e.lr('  ' + l.promo, '')
     if (Math.abs(l.discountTotal) > 0.004 && l.qty > 0) e.lr('  ' + t('Discount'), '-' + Number(l.discountTotal).toFixed(2))
   }
   e.hr().lr(t('Subtotal'), m(r.subtotal))
   if (r.discountTotal) e.lr(t('Discounts'), '-' + m(r.discountTotal))
-  for (const x of r.taxBreak || []) e.lr(`${x.name} ${x.rate}%`, m(x.amount))
+  for (const x of r.taxBreak || []) e.lr(`${x.name} ${x.rate}%${x.inclusive ? ' (incl.)' : ''}`, m(x.amount))
   if (r.rounding) e.lr(t('Rounding'), m(r.rounding))
   e.bold(true).big(true).lr(t('TOTAL'), m(r.total)).big(false).bold(false).hr()
   for (const p of r.payments) e.lr(p.type + (p.voucherCode ? ' ' + p.voucherCode : ''), m(p.tendered > p.amount && r.change > 0 ? p.tendered : p.amount))
@@ -187,6 +208,7 @@ export async function sendBytes(bytes) {
 }
 export async function printReceiptDirect(receipt, db) {
   if (mode() === 'browser') return browserPrint(receipt, db)
+  await mascotLoaded
   try { const c = printerCfg(); for (let i = 0; i < (c.copies || 1); i++) await sendBytes(receiptBytes(receipt, db, c.width)) }
   catch (e) { toast('Printer: ' + (e.message || e) + ' — using normal print'); browserPrint(receipt, db) }
 }

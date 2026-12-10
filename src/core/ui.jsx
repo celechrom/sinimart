@@ -117,6 +117,8 @@ export function ReceiptPaper({ receipt, db }) {
       {shop && shop.name !== s.storeName && <div className="c" style={{ fontWeight: 700 }}>{shop.name}</div>}
       {(shop?.address || s.address) && <div className="c" style={{ whiteSpace: 'pre-line' }}>{shop?.address || s.address}</div>}
       {(shop?.phone || s.phone) && <div className="c">Tel: {shop?.phone || s.phone}</div>}
+      {s.companyName && <div className="c" style={{ fontWeight: 700 }}>{s.companyName}</div>}
+      {s.ssmNo && <div className="c">SSM: {s.ssmNo}</div>}
       {s.receiptHeader && !refund && !(receipt.total < 0) && <div className="c" style={{ marginTop: 6 }}>{s.receiptHeader}</div>}
       <hr />
       {refund && <div className="c" style={{ fontWeight: 700 }}>*** {t('REFUND')} ***</div>}

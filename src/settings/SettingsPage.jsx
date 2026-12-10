@@ -44,7 +44,7 @@ export function settingsErrors(f) {
   const ex = num(f.expiryWarnDays); if (!(ex >= 1 && ex <= 365 && Number.isInteger(ex))) e.expiryWarnDays = 'Whole days, 1 to 365'
   return e
 }
-export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), paymentKinds: Object.fromEntries(dedupe(f.paymentTypes).map((t) => [t, payKind(f, t)])), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays), receiptHeader: String(f.receiptHeader || '').trim(), receiptFooter: String(f.receiptFooter || '').trim(), phone: String(f.phone || '').trim(), ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}), ...(f.discountPinPct != null ? { discountPinPct: Number(f.discountPinPct) } : {}), ...(f.floatCash != null && f.floatCash !== '' ? { floatCash: Number(f.floatCash) } : {}) })
+export const cleanSettings = (f) => ({ storeName: String(f.storeName).trim(), currency: String(f.currency).trim(), paymentTypes: dedupe(f.paymentTypes), paymentKinds: Object.fromEntries(dedupe(f.paymentTypes).map((t) => [t, payKind(f, t)])), predefinedTickets: dedupe(f.predefinedTickets), cashRounding: Number(f.cashRounding) || 0, loyaltyPercent: Number(f.loyaltyPercent), pointValue: Number(f.pointValue), targetMargin: Number(f.targetMargin), expiryWarnDays: Number(f.expiryWarnDays), receiptHeader: String(f.receiptHeader || '').trim(), receiptFooter: String(f.receiptFooter || '').trim(), phone: String(f.phone || '').trim(), companyName: String(f.companyName || '').trim(), ssmNo: String(f.ssmNo || '').trim(), ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}), ...(f.discountPinPct != null ? { discountPinPct: Number(f.discountPinPct) } : {}), ...(f.floatCash != null && f.floatCash !== '' ? { floatCash: Number(f.floatCash) } : {}) })
 const SET_TABS = [['shop', 'Shop rules'], ['pos', 'Payments & POS'], ['alerts', 'Owner alerts'], ['device', 'This device'], ['cloud', 'Cloud & data']]
 // wiping sales is the owner's call only, needs a backup first, the owner PIN and the shop name typed out.
 // Receipt numbers keep counting up (never start again at 1), and the wipe is written in the audit log.
@@ -135,6 +135,10 @@ export function SettingsPage({ db, setDb, cloud, user }) {
         <div className="grid2">
           <Field label="Business name" error={errs.storeName}><input className="input" maxLength={NAME_MAX} value={f.storeName} onChange={set('storeName')} /></Field>
           <Field label="Phone" error={errs.phone}><input className="input" type="tel" value={f.phone || ''} onChange={set('phone')} /></Field>
+        </div>
+        <div className="grid2">
+          <Field label="Registered company name" hint="Printed on every receipt"><input className="input" maxLength={NAME_MAX} value={f.companyName || ''} onChange={set('companyName')} /></Field>
+          <Field label="SSM number" hint="Printed on every receipt"><input className="input" maxLength={40} value={f.ssmNo || ''} onChange={set('ssmNo')} /></Field>
         </div>
         <div className="muted small" style={{ marginBottom: 12 }}>Each shop's own name, address and phone are set in Shops and printed on its receipts.</div>
         <Field label="Receipt header" error={errs.receiptHeader} hint={`Up to ${RECEIPT_LINE_MAX} letters`}><input className="input" maxLength={RECEIPT_LINE_MAX} value={f.receiptHeader} onChange={set('receiptHeader')} /></Field>
