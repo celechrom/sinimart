@@ -34,7 +34,7 @@ export function seedDb() {
       storeName: 'Sini Mart', address: '', phone: '', currency: 'RM',
       receiptHeader: 'Thank you for shopping with us!', receiptFooter: 'Goods sold are not returnable without receipt.',
       cashRounding: 0.05, loyaltyEnabled: true, loyaltyPercent: 1, pointValue: 0.01,
-      paymentTypes: ['Cash', 'Card', 'DuitNow QR', 'E-wallet'], openTicketsEnabled: true,
+      paymentTypes: ['Cash', 'Card', 'DuitNow QR'], openTicketsEnabled: true,
       predefinedTickets: ['Counter 1', 'Counter 2', 'Delivery', 'Phone order'],
       requireShift: true, nextReceiptNo: 1, darkMode: false, demo: false,
     },
