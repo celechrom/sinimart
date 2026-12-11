@@ -128,7 +128,7 @@ export function migrateMulti(db) {
     delete e.role
     e.storeIds = e.storeIds || []
   }
-  for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses', 'documents', 'ticketHistory']) db[k] = db[k] || []
+  for (const k of ['promotions', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses', 'documents', 'ticketHistory', 'activityLog']) db[k] = db[k] || []
   fitShelves(db)   // shelves are at most 7 across × 5 down
   // permissions added later: managers get them, cashiers can sell vouchers
   if (db.settings && !db.settings.permsV2) {

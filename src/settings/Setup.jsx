@@ -17,7 +17,7 @@ import { skey, ownKey, CHANNEL } from '../core/channel'
 import { readText, writeText, forget, savedNames } from '../core/device'
 
 // Go live
-const HISTORY = ['receipts', 'shifts', 'stockMoves', 'receivings', 'openTickets', 'timecards', 'purchaseOrders', 'transfers', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'expenses', 'ticketHistory']
+const HISTORY = ['receipts', 'shifts', 'stockMoves', 'receivings', 'openTickets', 'timecards', 'purchaseOrders', 'transfers', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'expenses', 'ticketHistory', 'activityLog']
 export function GoLive({ db, setDb, user }) {
   const demoItems = db.items.some((i) => /^i_10\d\d$/.test(i.id))
   const [o, setO] = useState({ items: demoItems, people: true, staff: true, pin: '', name: user.name === 'Owner' ? '' : user.name, biz: db.settings.storeName })

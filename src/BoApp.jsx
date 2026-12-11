@@ -16,6 +16,7 @@ import { SyncDot, CloudSync } from './settings/Cloud'
 import { useDeviceHeartbeat, deviceShop, wasRemoved, RemovedScreen } from './settings/Setup'
 import { readText, writeText } from './core/device'
 import { useSessionUser } from './core/session'
+import { useActor } from './core/useActor'
 
 const fromHash = () => { const h = location.hash.slice(1); return BO_SECTION_KEYS.includes(h) ? h : 'dashboard' }
 
@@ -26,6 +27,7 @@ export default function BoApp() {
   const [locked, setLockedRaw] = useState(false)
   const [lockWarn, setLockWarn] = useState(0)
   const setLocked = (on) => { if (on) { try { document.activeElement?.blur?.() } catch { /* */ } } setLockedRaw(on); setPaused(on, user) }
+  useActor(user, 'bo', null, setDb)
   const [cloudOpen, setCloudOpen] = useState(false)
   const [section, setSectionRaw] = useState(fromHash)
   const [storeId, setStoreIdRaw] = useState(() => loadDeviceStore('bo') || ALL)

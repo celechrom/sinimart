@@ -28,6 +28,7 @@ import { AuditLog } from './reports/AuditLog'
 import { CloudSync, SyncDot } from './settings/Cloud'
 import { nextDeviceNo } from './core/cloud'
 import { logAudit } from './core/audit'
+import { useActor } from './core/useActor'
 import { lowStockAlert, notify, tellSyncStalled } from './core/alerts'
 import { levelsOf } from './items/catalog'
 import { lineCost } from './stock/stockRules'
@@ -56,6 +57,7 @@ export default function PosApp() {
   const [shopPick, setShopPick] = useState(null)
   const [training, setTrainingRaw] = useState(() => { try { return sessionStorage.getItem(TRAIN) === '1' } catch { return false } })
   const setStoreId = (id) => { setStoreIdRaw(id); saveDeviceStore('pos', id) }
+  useActor(user, 'pos', storeId, setDb)
   const isManager = !!user && can(db, user, 'bo.approveStock')
   const currentShift = db ? openShiftOf(db, storeId) : null
 

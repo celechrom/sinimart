@@ -7,6 +7,7 @@ import { plainPins, applyPinHashes } from './pins'
 import { readRaw, writeRaw, updateRaw, onOtherTabChange } from './persist'
 import { Cloud, loadCfg, saveCfg, forgetWaiting, diffDb, applyRow, applyStockLevels, prune, deviceCode } from './cloud'
 import { setLatestDb } from './live'
+import { activityOf, addActivity, currentActor } from './activity'
 import { sortedView } from './sorted'
 
 setAutoFreeze(false)
@@ -75,7 +76,10 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
     const base = cur.current
     if (!base) return
     const next = typeof fn === 'function' ? produce(base, (draft) => { const r = fn(draft); return r === draft ? undefined : r }) : fn
-    commit(next)
+    // what was changed, by whom, goes in the activity log (changes from the cloud do not come through here)
+    const who = currentActor()
+    const lines = who && next !== base ? activityOf(base, next) : []
+    commit(lines.length ? produce(next, (d) => addActivity(d, lines, who)) : next)
   }, [commit])
 
   const startCloud = useCallback(async (cfg) => {
