@@ -26,10 +26,12 @@ export function Inventory({ db, setDb, user }) {
   const low = tracked.filter((i) => i.stock <= (one ? lowLevel(i, storeId) : i.lowStock)).sort((a, b) => a.stock - b.stock)
   // every shop is valued on its own — stock below zero in one shop never hides real stock in another
   const shopsIn = one ? db.stores.filter((x) => x.id === storeId) : db.stores
-  const onHand = (i) => r2(shopsIn.reduce((a, x) => a + Math.max(0, stockOf(i, x.id)), 0))
+  // an item with one combined stock for all shops is counted once, not once per shop
+  const spots = (i) => (i.sharedStock ? shopsIn.slice(0, 1) : shopsIn)
+  const onHand = (i) => r2(spots(i).reduce((a, x) => a + Math.max(0, stockOf(i, x.id)), 0))
   const val = r2(tracked.reduce((a, i) => a + onHand(i) * (i.cost || 0), 0))
-  const retail = r2(tracked.reduce((a, i) => a + shopsIn.reduce((b, x) => b + Math.max(0, stockOf(i, x.id)) * ((priceOf(i, x.id) ?? i.price) || 0), 0), 0))
-  const below = tracked.flatMap((i) => shopsIn.map((x) => ({ i, x, q: stockOf(i, x.id) })).filter((r) => r.q < 0)).sort((a, b) => a.q - b.q)
+  const retail = r2(tracked.reduce((a, i) => a + spots(i).reduce((b, x) => b + Math.max(0, stockOf(i, x.id)) * ((priceOf(i, x.id) ?? i.price) || 0), 0), 0))
+  const below = tracked.flatMap((i) => spots(i).map((x) => ({ i, x, q: stockOf(i, x.id) })).filter((r) => r.q < 0)).sort((a, b) => a.q - b.q)
   const moves = db.stockMoves.filter((x) => storeId === ALL || x.storeId === storeId)
   // faulty / expired returns wait here — back to the shelf only if they are fine, or written off
   const damaged = (db.damaged || []).filter((x) => !x.done && (storeId === ALL || x.storeId === storeId))
@@ -59,7 +61,7 @@ export function Inventory({ db, setDb, user }) {
           <div className="kpi"><div className="l">Margin</div><div className="v">{retail ? Math.round((1 - val / retail) * 100) : 0}%</div></div>
         </div>}
         <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Item</th>{!one && db.stores.map((x) => <th key={x.id} className="num hide-sm">{x.name.replace(/^sini mart /i, '')}</th>)}<th className="num">In stock</th>{showCost && <><th className="num">Cost</th><th className="num">Inventory value</th></>}<th className="num hide-sm">Retail value</th></tr></thead>
-          <tbody>{shownTracked.map((i) => <tr key={i.id}><td>{i.name}</td>{!one && db.stores.map((x) => <td key={x.id} className="num hide-sm">{stockOf(db.items.find((y) => y.id === i.id), x.id)}</td>)}<td className="num"><b>{onHand(i)}</b>{shopsIn.some((x) => stockOf(i, x.id) < 0) && <div className="small" style={{ color: 'var(--danger)' }}>{one ? 'below zero' : 'some shops below zero'}</div>}</td>{showCost && <><td className="num">{m(i.cost)}</td><td className="num">{m(onHand(i) * i.cost)}</td></>}<td className="num hide-sm">{m(onHand(i) * (i.price || 0))}</td></tr>)}</tbody></table>{moreTracked}</div>
+          <tbody>{shownTracked.map((i) => <tr key={i.id}><td>{i.name}</td>{!one && db.stores.map((x) => <td key={x.id} className="num hide-sm">{stockOf(db.items.find((y) => y.id === i.id), x.id)}{i.sharedStock && <div className="muted small">shared</div>}</td>)}<td className="num"><b>{onHand(i)}</b>{spots(i).some((x) => stockOf(i, x.id) < 0) && <div className="small" style={{ color: 'var(--danger)' }}>{one ? 'below zero' : 'some shops below zero'}</div>}</td>{showCost && <><td className="num">{m(i.cost)}</td><td className="num">{m(onHand(i) * i.cost)}</td></>}<td className="num hide-sm">{m(onHand(i) * (i.price || 0))}</td></tr>)}</tbody></table>{moreTracked}</div>
       </>}
       {tab === 'damaged' && <div className="card tbl-wrap">
         <div className="card-pad small muted">Items customers brought back as faulty or expired. They are not in stock. Put them back only if they are fine to sell; otherwise write them off.</div>

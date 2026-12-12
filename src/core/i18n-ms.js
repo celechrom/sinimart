@@ -2,6 +2,8 @@
 // Exact text on screen (trimmed). ALL-CAPS buttons also match their normal-case key.
 export const MS = {
   // Transfer stock (staff, Dec 2026)
+  'One combined stock for all shops': 'Satu stok bersama untuk semua kedai', 'Combined stock': 'Stok bersama', shared: 'dikongsi', 'All shops (one combined stock)': 'Semua kedai (satu stok bersama)',
+  'Request stock': 'Minta stok', 'REQUEST STOCK': 'MINTA STOK', 'Ask shop': 'Minta daripada kedai', 'Deliver to': 'Hantar ke', 'Ask for': 'Minta', 'SEND REQUEST': 'HANTAR PERMINTAAN', Requested: 'Diminta', Declined: 'Ditolak', Decline: 'Tolak', 'Cancel request': 'Batal permintaan',
   'Transfer stock': 'Pindah stok', Transfer: 'Pindahan', Items: 'Barang', 'From → To': 'Dari → Ke', 'New transfer': 'Pindahan baharu', 'In transit': 'Dalam perjalanan', Received: 'Diterima', 'Received short': 'Diterima kurang', Cancelled: 'Dibatalkan', Receive: 'Terima',
   'No transfers yet': 'Belum ada pindahan', 'From shop': 'Dari kedai', 'To shop': 'Ke kedai', 'Add item (search or scan)': 'Tambah barang (cari atau imbas)', 'At source': 'Di kedai asal', 'At destination': 'Di kedai tujuan', 'No items added': 'Tiada barang ditambah', Note: 'Nota',
   'Choose two different shops': 'Pilih dua kedai yang berbeza', 'Add at least one item': 'Tambah sekurang-kurangnya satu barang', 'Fix the quantities marked in red': 'Betulkan kuantiti yang bertanda merah', Sent: 'Dihantar', Arrived: 'Tiba',

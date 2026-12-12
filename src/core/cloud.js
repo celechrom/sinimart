@@ -115,7 +115,7 @@ export function prune(d, days, storeId) {
     d[c] = (d[c] || []).filter((x) => {
       if (c === 'shifts' && !x.closedAt) return true
       if (c === 'receivings' && x.status === 'pending') return true
-      if (c === 'transfers' && x.status === 'in_transit') return true
+      if (c === 'transfers' && (x.status === 'in_transit' || x.status === 'requested')) return true
       if (c === 'timecards' && !x.out) return true
       if (storeId && storeId !== ALL && x.storeId && x.storeId !== storeId && (c === 'receipts' || c === 'stockMoves' || c === 'ticketHistory')) return false
       return (x[f] || 0) >= cut

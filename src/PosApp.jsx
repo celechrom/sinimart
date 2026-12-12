@@ -189,7 +189,7 @@ export default function PosApp() {
   )
 
   const pending = db.receivings.filter((r) => r.status === 'pending').length
-  const incoming = db.transfers.filter((t) => t.status === 'in_transit' && t.to === storeId).length
+  const incoming = db.transfers.filter((t) => (t.status === 'in_transit' && t.to === storeId) || (t.status === 'requested' && t.from === storeId)).length
   const props = { db, setDb, user, isManager, posMode: true, cloud }
   // [key, label, icon, permission, page] — the menu and the pages come from this one list (Sales is the till itself)
   const nav = [

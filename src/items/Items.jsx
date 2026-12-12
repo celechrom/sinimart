@@ -5,7 +5,7 @@ import { NewItemFromPhoto } from '../ai/AiAssistant'
 import { autoSkus } from '../core/data'
 import { money, downloadFile, toCsv, parseTable, uid, r2, fmtDT } from '../core/format'
 import { useImage, deleteImage, photoToDataUrl, putImage } from '../core/images'
-import { can, stockOf, ALL, setStock, storeName, nameCase } from '../core/model'
+import { can, stockOf, addStock, ALL, setStock, storeName, nameCase } from '../core/model'
 import { useMore } from '../core/more'
 import { useStore } from '../core/store'
 import { textOn, initials, toast, askConfirm, Toolbar, SearchBox, Modal, Field, SwitchRow, ColorPick } from '../core/ui'
@@ -168,6 +168,11 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
     setDb((d) => {
       const now = Date.now()
       const writeStock = (target, newBy) => {
+        if (target.sharedStock) { // one combined number: any change is written once, at the shop being used
+          const before = stockOf(target, ALL), after = Number(newBy?.__total ?? before) || 0, sid = storeId === ALL ? d.stores[0].id : storeId
+          if (target.trackStock && after !== before) { d.stockMoves.push({ id: uid('m_'), date: now, itemId: target.id, storeId: sid, qty: r2(after - before), reason: 'Item edit', note: 'Combined stock' }); addStock(target, sid, r2(after - before)) }
+          return
+        }
         for (const x of d.stores) {
           const before = stockOf(target, x.id), after = Number(newBy?.[x.id] ?? before) || 0
           if (target.trackStock && after !== before) d.stockMoves.push({ id: uid('m_'), date: now, itemId: target.id, storeId: x.id, qty: r2(after - before), reason: 'Item edit', note: '' })
@@ -308,7 +313,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
   const [supQ, setSupQ] = useState('') // a supplier being typed in "Also bought from"
   const [buyPrice, setBuyPrice] = useState({ supplier: '', price: '' })
   const [id] = useState(() => item.id || uid('i_'))
-  const [f, setF] = useState(() => ({ ...item, price: m2(item.price), cost: m2(item.cost), id, stockBy: { ...(item.stockBy || {}) }, priceBy: Object.fromEntries(Object.entries(item.priceBy || {}).map(([k, v]) => [k, m2(v)])), lowBy: { ...(item.lowBy || {}) }, levelPrices: { ...(item.levelPrices || {}) }, units: (item.units || []).map((u) => ({ ...u })), unitName: item.unitName || 'PCS', barcodesText: (item.barcodes || []).join(', '), bundle: (item.bundle || []).map((c) => ({ ...c })) }))
+  const [f, setF] = useState(() => ({ ...item, price: m2(item.price), cost: m2(item.cost), id, stockBy: { ...(item.stockBy || {}), ...(item.sharedStock ? { __total: stockOf(item, ALL) } : {}) }, priceBy: Object.fromEntries(Object.entries(item.priceBy || {}).map(([k, v]) => [k, m2(v)])), lowBy: { ...(item.lowBy || {}) }, levelPrices: { ...(item.levelPrices || {}) }, units: (item.units || []).map((u) => ({ ...u })), unitName: item.unitName || 'PCS', barcodesText: (item.barcodes || []).join(', '), bundle: (item.bundle || []).map((c) => ({ ...c })) }))
   const [bq, setBq] = useState('')
   const levels = levelsOf(db)
   const supName = (id) => db.suppliers.find((x) => x.id === id)?.name || '?'
@@ -347,6 +352,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
     cost: bad(f.cost) ? "Cost can't be negative" : '',
     costPct: f.costPct === '' || f.costPct == null ? '' : !(Number(f.costPct) > 0 && Number(f.costPct) <= 100) ? 'Between 0 and 100' : '',
     shopPrice: Object.fromEntries(db.stores.map((x) => [x.id, bad(f.priceBy?.[x.id]) ? "Can't be negative" : Number(f.priceBy?.[x.id]) > 99999.99 ? 'Too high' : ''])),
+    sharedQty: !f.sharedStock ? '' : f.stockBy?.__total === '' || isNaN(Number(f.stockBy?.__total)) ? 'Type the stock' : f.soldBy !== 'weight' && !Number.isInteger(Number(f.stockBy.__total)) ? 'Whole number (sold by the piece)' : '',
     shopStock: Object.fromEntries(db.stores.map((x) => { const v = f.stockBy?.[x.id]; return [x.id, v === '' || v == null ? '' : isNaN(Number(v)) ? 'Not a number' : f.soldBy !== 'weight' && !Number.isInteger(Number(v)) ? 'Whole number (sold by the piece)' : ''] })),
     other: [...Object.values(f.levelPrices || {}), ...(f.units || []).flatMap((u) => [u.price, u.cost]), ...(vOn ? vars.flatMap((v) => [v.price, v.cost]) : [])].some(neg) ? 'Pack, variant and price-level prices can\'t be negative' : '',
   }
@@ -431,7 +437,7 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
               <tr key={c.itemId}><td>{ci?.name || '?'}</td>
                 <td className="num"><input aria-label="Quantity in the bundle" className="input rv-n" type="number" min="1" step="any" value={c.qty} onChange={(e) => setF({ ...f, bundle: f.bundle.map((x, j) => (j === k ? { ...x, qty: e.target.value } : x)) })} /></td>
                 {showCost && <td className="num">{money((ci?.cost || 0) * (Number(c.qty) || 0), db.settings)}</td>}
-                {db.stores.map((x) => <td key={x.id} className="num hide-sm">{ci ? stockOf(ci, x.id) : '—'}</td>)}
+                {db.stores.map((x) => <td key={x.id} className="num hide-sm">{ci ? stockOf(ci, x.id) : '—'}{ci?.sharedStock && <div className="muted small">shared</div>}</td>)}
                 <td><button className="iconbtn" aria-label="Remove" onClick={() => setF({ ...f, bundle: f.bundle.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}
               {!f.bundle.length && <tr><td colSpan={8} className="muted">Add the items that go inside</td></tr>}</tbody></table>
           <div style={{ position: 'relative', marginTop: 8 }}>
@@ -443,10 +449,14 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
         {levels.length > 0 && <Field label="Price levels (e.g. wholesale) — empty = normal price">
           <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>{levels.map((lv) => <label key={lv.id} className="small" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{lv.name}<input className="input rv-n" style={{ width: 120 }} type="number" step="0.01" placeholder={f.price === '' || f.price == null ? '' : String(f.price)} value={f.levelPrices[lv.id] ?? ''} onChange={(e) => setF({ ...f, levelPrices: { ...f.levelPrices, [lv.id]: e.target.value } })} /></label>)}</div>
         </Field>}
+        {f.trackStock && !stockNote && db.stores.length > 1 && <>
+          <SwitchRow label="One combined stock for all shops" hint="The same stock number in every shop. A sale or delivery at any shop changes it. Use it for an item that is kept in one place for all shops." checked={!!f.sharedStock} onChange={(v) => setF({ ...f, sharedStock: v, stockBy: { ...f.stockBy, __total: v ? r2(Object.entries(f.stockBy).reduce((a, [k, x]) => (k === '__total' ? a : a + (Number(x) || 0)), 0)) : undefined } })} />
+          {f.sharedStock && <Field label={`Combined stock, all shops (${f.unitName})`}><input className="input rv-n" type="number" step="any" aria-label="Combined stock" aria-invalid={!!errs.sharedQty} value={f.stockBy.__total ?? 0} onChange={(e) => setF({ ...f, stockBy: { ...f.stockBy, __total: e.target.value } })} />{errs.sharedQty && <div className="field-err">{errs.sharedQty}</div>}</Field>}
+        </>}
         <Field label="Per shop">
           <table className="tbl"><thead><tr><th>Shop</th>{f.trackStock && <th className="num">{`In stock (${f.unitName})`}</th>}<th className="num">Price at this shop</th>{f.trackStock && <th className="num">Low stock alert</th>}</tr></thead>
             <tbody>{db.stores.map((x) => <tr key={x.id}><td>{x.name}</td>
-              {f.trackStock && <td className="num">{stockNote ? <span className="muted small">{stockNote}</span> : <><input className="input rv-n" type="number" step="any" aria-label={'In stock at ' + x.name} aria-invalid={!!errs.shopStock[x.id]} value={f.stockBy[x.id] ?? 0} onChange={(e) => setF({ ...f, stockBy: { ...f.stockBy, [x.id]: e.target.value } })} />{errs.shopStock[x.id] && <div className="field-err">{errs.shopStock[x.id]}</div>}</>}</td>}
+              {f.trackStock && <td className="num">{stockNote ? <span className="muted small">{stockNote}</span> : f.sharedStock ? <span className="muted small">shared</span> : <><input className="input rv-n" type="number" step="any" aria-label={'In stock at ' + x.name} aria-invalid={!!errs.shopStock[x.id]} value={f.stockBy[x.id] ?? 0} onChange={(e) => setF({ ...f, stockBy: { ...f.stockBy, [x.id]: e.target.value } })} />{errs.shopStock[x.id] && <div className="field-err">{errs.shopStock[x.id]}</div>}</>}</td>}
               <td className="num"><input className="input rv-n" style={{ width: 110 }} type="number" step="0.01" aria-label={'Price at ' + x.name} aria-invalid={!!errs.shopPrice[x.id]} placeholder={f.price === '' || f.price == null ? 'Variable' : String(f.price)} value={f.priceBy[x.id] ?? ''} onChange={(e) => setF({ ...f, priceBy: { ...f.priceBy, [x.id]: e.target.value } })} />{errs.shopPrice[x.id] && <div className="field-err">{errs.shopPrice[x.id]}</div>}</td>
               {f.trackStock && <td className="num"><input className="input rv-n" type="number" step="any" placeholder={String(f.lowStock)} value={f.lowBy[x.id] ?? ''} onChange={(e) => setF({ ...f, lowBy: { ...f.lowBy, [x.id]: e.target.value } })} /></td>}</tr>)}</tbody></table>
           <div className="muted small">Leave a shop's price or alert empty to use the normal one.</div>
