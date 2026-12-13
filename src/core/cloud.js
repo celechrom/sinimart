@@ -48,6 +48,12 @@ export function sendOldLists(engine, db) {
 }
 // signing out of the cloud: nothing is left waiting for it
 export async function forgetWaiting() { await writeOutbox([]); forget(SINCE); forget(TOLD) }
+// Signing out ends THIS device's cloud sign-in only. Every till signs in with the owner's one account, and a sign-out
+// that does not say so ends every sign-in of that account: on 13 Dec 2026 one "Disconnect this device" on an iPhone
+// stopped every till in every shop from saving to the cloud.
+export const signOutHere = (client) => client?.auth?.signOut({ scope: 'local' })
+// what checkStall reports when the device has no cloud sign-in (the owner's alert then says to sign in again)
+export const SIGNED_OUT_WHY = 'signed out of the cloud'
 export function deviceCode() {
   const c = loadCfg() || {}
   if (c.device) return c.device
@@ -191,18 +197,25 @@ export class Cloud {
   }
   setStatus(p) { this.status = { ...this.status, ...p, pending: this.outbox.size }; this.h.onStatus?.(this.status) }
   // changes left waiting when the app last closed; anything changed since is newer and stays
-  // (nothing is saved before they are read, or the saved list would be replaced by the new changes alone)
+  // (nothing is saved before they are read, or the saved list would be replaced by the new changes alone).
+  // h.carry: the list held by the engine this one replaces (signing in again). It is newer than the saved list,
+  // whose last save may not be on the device yet, so it comes first, and the whole list is saved straight away.
   async loadOutbox() {
+    const carried = this.h.carry || []
     try {
-      for (const r of await this.keep.read()) { const k = r.coll + '/' + r.id; if (!this.outbox.has(k)) this.outbox.set(k, r) }
+      const add = (r) => { const k = r.coll + '/' + r.id; if (!this.outbox.has(k)) this.outbox.set(k, r) }
+      for (const r of carried) add(r)
+      for (const r of await this.keep.read()) add(r)
     } finally {
       this.loaded = true
       this.setStatus({})
-      if (this.saveAgain) this.saveOutbox()
+      if (this.saveAgain || carried.length) this.saveOutbox()
     }
   }
-  // one save at a time, always of the newest list; a device that is full is shown, not hidden
+  // one save at a time, always of the newest list; a device that is full is shown, not hidden.
+  // A retired engine was replaced (or the app closed): its list must never be written over the new engine's.
   saveOutbox() {
+    if (this.retired) return this.saving
     if (!this.loaded || this.saving) { this.saveAgain = true; return this.saving }
     this.saving = (async () => {
       do {
@@ -243,14 +256,35 @@ export class Cloud {
     if (!since) return writeTime(SINCE, now)
     if (now - since < STALL_MS || now - readTime(TOLD) < TELL_AGAIN_MS) return
     writeTime(TOLD, now)
-    const why = this.status.state === 'signed-out' ? 'signed out of the cloud' : navigator.onLine === false ? 'no internet' : this.status.error || ''
+    const why = this.status.state === 'signed-out' ? SIGNED_OUT_WHY : navigator.onLine === false ? 'no internet' : this.status.error || ''
     this.h.onStalled?.({ pending: this.outbox.size, minutes: Math.round((now - since) / 60000), why })
+  }
+  // This device has no cloud sign-in any more: it was ended somewhere else (a sign-out, a password change) or could
+  // not be renewed. Nothing is sent or read until the owner signs in again; every waiting change stays on the device.
+  // (Sending as nobody is refused all the same: "permission denied for table docs".)
+  signedOut() {
+    if (this.retired || this.status.state === 'signed-out') return
+    this.setStatus({ state: 'signed-out', error: null, live: false })
+    this.h.onSignedOut?.(this.outbox.size)
+  }
+  // true when a refusal means "nobody is signed in" (and the engine is now signed out), not a problem with the data
+  async lostSignIn(e) {
+    if (!/42501|PGRST30\d|JWT|not authenticated|permission denied/i.test(`${e?.code || ''} ${e?.message || ''}`)) return false
+    let session = null
+    try { session = (await this.client.auth.getSession()).data?.session } catch { /* */ }
+    if (session) return false
+    this.signedOut()
+    return true
   }
   async start() {
     await this.loadOutbox()
+    if (this.retired) return false
     this.watch = setInterval(() => this.checkStall(), 5 * 60000)
+    // a sign-in that ends while the app runs (the client could not renew it) is noticed at once
+    this.authSub = this.client.auth.onAuthStateChange?.((event) => { if (event === 'SIGNED_OUT') this.signedOut() })?.data?.subscription
     const { data } = await this.client.auth.getSession()
-    if (!data.session) { this.setStatus({ state: 'signed-out' }); return false }
+    if (this.retired) return false
+    if (!data.session) { this.signedOut(); return false }
     this.channel = this.client.channel('docs-' + this.cfg.orgId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'org_id=eq.' + this.cfg.orgId }, (p) => { const r = p.new; if (r && r.updated_by !== deviceCode()) this.gather(r) })
       .subscribe((s) => { if (s === 'SUBSCRIBED') this.setStatus({ live: true }); if (s === 'CLOSED' || s === 'CHANNEL_ERROR') this.setStatus({ live: false }) })
@@ -261,8 +295,11 @@ export class Cloud {
     await this.flush(); await this.pull(); await this.refreshStock()
     return true
   }
+  // stopped: no more timers (tests set only this); retired: replaced or closed, so it never saves its waiting list,
+  // starts or reports again
   stop() {
-    this.stopped = true; clearTimeout(this.timer); clearTimeout(this.inboxTimer); clearInterval(this.poll); clearInterval(this.stockPoll); clearInterval(this.watch)
+    this.stopped = true; this.retired = true; clearTimeout(this.timer); clearTimeout(this.inboxTimer); clearInterval(this.poll); clearInterval(this.stockPoll); clearInterval(this.watch)
+    this.authSub?.unsubscribe?.()
     if (this.onlineH) { window.removeEventListener('online', this.onlineH); window.removeEventListener('offline', this.onlineH) }
     if (this.channel) this.client.removeChannel(this.channel)
   }
@@ -297,7 +334,7 @@ export class Cloud {
     this.setStatus({ state: navigator.onLine === false ? 'offline' : 'synced', error: null })
   }
   async flush() {
-    if (this.busy) return
+    if (this.busy || this.status.state === 'signed-out') return
     const waiting = this.toSend()
     if (!waiting.length) return this.settle()
     if (navigator.onLine === false) { this.setStatus({ state: 'offline' }); return }
@@ -310,11 +347,11 @@ export class Cloud {
       if (this.toSend().length) this.schedule(50)
     } catch (e) {
       this.saveOutbox()
-      this.setStatus({ state: 'error', error: e.message || String(e) }); this.schedule(15000)
+      if (!(await this.lostSignIn(e))) { this.setStatus({ state: 'error', error: e.message || String(e) }); this.schedule(15000) }
     } finally { this.busy = false }
   }
   async pull() {
-    if (navigator.onLine === false) return
+    if (navigator.onLine === false || this.status.state === 'signed-out') return
     try {
       let since = this.cfg.lastPull || new Date(Date.now() - 86400000).toISOString()
       for (let guard = 0; guard < 50; guard++) {
@@ -326,7 +363,7 @@ export class Cloud {
         if (!data || data.length < 1000) break
       }
       await this.pullSettings()
-    } catch (e) { this.setStatus({ state: 'error', error: e.message || String(e) }) }
+    } catch (e) { if (!(await this.lostSignIn(e))) this.setStatus({ state: 'error', error: e.message || String(e) }) }
   }
   // The shop settings are one small record that every till must agree on. They are read on every sync, whatever the
   // "changed since" marker says, so a till that missed a live update (or lost its marker) can't keep old values.
@@ -343,12 +380,13 @@ export class Cloud {
     this.h.applyRows([{ ...row, data }])
   }
   async refreshStock() {
+    if (this.status.state === 'signed-out') return
     try {
       const levels = await fetchStock(this.client, this.cfg.orgId)
       // moves not pushed yet are still ours: add them on top of the cloud totals
       for (const c of this.outbox.values()) if (c.coll === 'stockMoves' && c.data) { const k = c.data.itemId + '|' + c.data.storeId; levels[k] = r2((levels[k] || 0) + c.data.qty) }
       this.h.setStock(levels)
-    } catch (e) { this.setStatus({ state: 'error', error: e.message || String(e) }) }
+    } catch (e) { if (!(await this.lostSignIn(e))) this.setStatus({ state: 'error', error: e.message || String(e) }) }
   }
 }
 

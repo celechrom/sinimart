@@ -9,13 +9,58 @@ import setupSql from '../../supabase/setup.sql?raw'
 
 const LABEL = { synced: ['All changes saved to cloud', 'var(--ok)'], syncing: ['Syncing…', 'var(--warn)'], offline: ['Offline — will sync when back online', 'var(--muted)'], error: ['Sync problem', 'var(--danger)'], starting: ['Connecting…', 'var(--warn)'], 'signed-out': ['Signed out — sign in again', 'var(--danger)'], online: ['Online', 'var(--ok)'] }
 
-export function SyncDot({ cloud }) {
+// onSignIn: what a tap does when the device is signed out (opens Sign in again)
+export function SyncDot({ cloud, onSignIn }) {
   if (!cloud?.status) return null
   const st = cloud.status.state
   const [l, c] = LABEL[st] || [st, 'var(--muted)']
-  return <span className="sync-dot" title={`${l}${cloud.status.pending ? ` · ${cloud.status.pending} waiting` : ''}`} onClick={() => cloud.syncNow?.()}>
-    {st === 'offline' ? <CloudOff size={16} /> : <CloudIcon size={16} />}<i style={{ background: c }} />{cloud.status.pending > 0 && <b>{cloud.status.pending}</b>}
+  return <span className="sync-dot" title={`${l}${cloud.status.pending ? ` · ${cloud.status.pending} waiting` : ''}`} onClick={() => (st === 'signed-out' && onSignIn ? onSignIn() : cloud.syncNow?.())}>
+    {st === 'offline' || st === 'signed-out' ? <CloudOff size={16} /> : <CloudIcon size={16} />}<i style={{ background: c }} />{cloud.status.pending > 0 && <b>{cloud.status.pending}</b>}
   </span>
+}
+
+const changes = (n) => `${n} change${n === 1 ? '' : 's'}`
+export const isSignedOut = (cloud) => !!cloud?.cfg?.orgId && cloud?.status?.state === 'signed-out'
+
+// Across the top of the till and Back Office while the device is signed out of the cloud: selling goes on, the
+// changes wait on the device, and the owner signs in again from here.
+export function SignedOutBar({ cloud, onSignIn }) {
+  if (!isSignedOut(cloud)) return null
+  const n = cloud.status.pending || 0
+  return <div className="cloud-out-bar" role="alert"><CloudOff size={18} /><span className="grow">Not saving to the cloud: this device is signed out.{n ? ` ${changes(n)} kept on it.` : ''}</span><button className="btn" onClick={onSignIn}>SIGN IN AGAIN</button></div>
+}
+
+// A device that lost its cloud sign-in (signed out somewhere else, or it could not be renewed) signs in again here.
+// Its data and the changes waiting for the cloud stay as they are; they are sent once it is signed in.
+function SignInAgain({ cloud, cfg, pending, onDone }) {
+  const [email, setEmail] = useState(cfg.email || '')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const go = async (e) => {
+    e.preventDefault()
+    setBusy(true); setMsg('')
+    try {
+      await cloud.signInAgain(email.trim(), password)
+      toast(pending ? `Signed in. Sending ${changes(pending)} to the cloud…` : 'Signed in to the cloud')
+      onDone?.()
+    } catch (err) {
+      const t = err?.message || String(err)
+      setMsg(/invalid login/i.test(t) ? 'Wrong email or password.' : /email not confirmed/i.test(t) ? 'Confirm your email first (check your inbox), then sign in.' : t)
+    } finally { setBusy(false) }
+  }
+  return (
+    <form className="rv-warn" style={{ margin: '10px 0' }} onSubmit={go}>
+      <b>This device was signed out of the cloud.</b>
+      <div className="small" style={{ margin: '4px 0 10px' }}>{pending ? `${changes(pending)} ${pending === 1 ? 'is' : 'are'} kept on this device and will be sent` : 'Its sales will be saved to the cloud again'} as soon as you sign in. Use the owner's cloud account. Nothing on this device is replaced. Don't press Disconnect.</div>
+      <div className="grid2">
+        <Field label="Email"><input className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+      </div>
+      {msg && <div className="small" role="alert" style={{ color: 'var(--danger)', fontWeight: 600, marginBottom: 8 }}>{msg}</div>}
+      <button className="btn primary" type="submit" disabled={busy || !email.trim() || password.length < 6}>{busy ? 'Signing in…' : 'SIGN IN AGAIN'}</button>
+    </form>
+  )
 }
 
 // Settings card (Back Office) and first-run setup (POS device)
@@ -72,16 +117,25 @@ export function CloudSync({ db, cloud, app = 'bo', storeId, onDone }) {
   if (connected) {
     const st = cloud.status || {}
     const [l, c] = LABEL[st.state] || ['Starting…', 'var(--muted)']
+    const out = st.state === 'signed-out', n = st.pending || 0
+    // only this device stops syncing; changes not yet in the cloud are thrown away, so that is said first, with the count
+    const disconnect = async () => {
+      const ask = n
+        ? `${changes(n)} on this device ${n === 1 ? 'has' : 'have'} not reached the cloud yet. Disconnecting throws ${n === 1 ? 'it' : 'them'} away: ${n === 1 ? 'it' : 'they'} will never reach the cloud.${out ? ' Sign in again instead to send them.' : ''} Disconnect anyway?`
+        : 'Disconnect this device from the cloud? Only this device stops syncing; the other devices stay signed in. Data on this device stays.'
+      if (await askConfirm(ask, n ? { ok: `Disconnect and lose ${changes(n)}` } : {})) cloud.disconnect()
+    }
     return (
       <div>
-        <div className="row" style={{ marginBottom: 10 }}><CheckCircle2 color="var(--ok)" /><div className="grow"><b>Connected to {cfg.orgName || 'Sini Mart'} cloud</b><div className="small muted">{cfg.email} · device {cfg.device}</div></div></div>
-        <div className="small" style={{ color: c, fontWeight: 600 }}>{l}{st.pending ? ` · ${st.pending} change${st.pending > 1 ? 's' : ''} waiting` : ''}{st.live ? ' · live' : ''}</div>
+        <div className="row" style={{ marginBottom: 10 }}>{out ? <CloudOff color="var(--danger)" /> : <CheckCircle2 color="var(--ok)" />}<div className="grow"><b>{out ? 'Signed out of' : 'Connected to'} {cfg.orgName || 'Sini Mart'} cloud</b><div className="small muted">{cfg.email} · device {cfg.device}</div></div></div>
+        <div className="small" style={{ color: c, fontWeight: 600 }}>{l}{n ? ` · ${changes(n)} waiting` : ''}{st.live ? ' · live' : ''}</div>
         {st.last && <div className="small muted">Last saved {fmtDT(st.last)}</div>}
         {st.error && <div className="small" style={{ color: 'var(--danger)' }}>{st.error}</div>}
+        {out && <SignInAgain cloud={cloud} cfg={cfg} pending={n} onDone={onDone} />}
         <div className="small muted" style={{ margin: '8px 0' }}>This device keeps the last {cfg.retentionDays || 90} days of sales; older history stays in the cloud.</div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button className="btn" onClick={() => cloud.syncNow()}><RefreshCw size={16} />Sync now</button>
-          <button className="btn danger" onClick={async () => { if (await askConfirm('Disconnect this device from the cloud? Data on this device stays, but it stops syncing.')) cloud.disconnect() }}><LogOut size={16} />Disconnect this device</button>
+          {!out && <button className="btn" onClick={() => cloud.syncNow()}><RefreshCw size={16} />Sync now</button>}
+          <button className="btn danger" onClick={disconnect}><LogOut size={16} />Disconnect this device</button>
         </div>
       </div>
     )

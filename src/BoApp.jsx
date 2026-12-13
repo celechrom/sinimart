@@ -12,7 +12,7 @@ import Login from './core/Login'
 import BackOffice, { BO_SECTION_KEYS } from './BackOffice'
 import { ALL, canBackOffice, roleOf, userStores, lockMinutes } from './core/model'
 import { StoreCtx, StoreSwitch, loadDeviceStore, saveDeviceStore } from './core/store'
-import { SyncDot, CloudSync } from './settings/Cloud'
+import { SyncDot, CloudSync, SignedOutBar, isSignedOut } from './settings/Cloud'
 import { useDeviceHeartbeat, deviceShop, wasRemoved, RemovedScreen } from './settings/Setup'
 import { readText, writeText } from './core/device'
 import { useSessionUser } from './core/session'
@@ -64,10 +64,11 @@ export default function BoApp() {
   if (wasRemoved()) return <RemovedScreen />
   if (!db) return <div className="splash">Loading Sini Mart…</div>
   if (isOutdated(db)) return <Outdated />
-  const cloudModal = cloudOpen && <Modal title="Connect this device to the cloud" onClose={() => setCloudOpen(false)}><CloudSync db={db} cloud={cloud} app="bo" onDone={() => setCloudOpen(false)} /></Modal>
+  const cloudModal = cloudOpen && <Modal title={isSignedOut(cloud) ? 'Sign in to the cloud again' : 'Connect this device to the cloud'} onClose={() => setCloudOpen(false)}><CloudSync db={db} cloud={cloud} app="bo" onDone={() => setCloudOpen(false)} /></Modal>
   if (!user) return <><Login db={db} setDb={setDb} appName="Back Office" allow={(u) => canBackOffice(db, u)} denyMsg="Your role can't use the Back Office"
     onLogin={setUser} footer={<>
       {!cloud?.cfg?.orgId && <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setCloudOpen(true)}>Connect to cloud</button>}
+      {isSignedOut(cloud) && <button className="btn danger block" style={{ marginTop: 10 }} onClick={() => setCloudOpen(true)}>Signed out of the cloud: SIGN IN AGAIN</button>}
       <div className="muted small" style={{ marginTop: 16 }}>{db.settings.demo && 'Demo PINs: Owner 1234 · Manager 2222 · '}<a href="./pos.html" style={{ color: 'var(--brand-700)' }}>Go to POS</a></div>
     </>} />{cloudModal}<ToastHost /><ConfirmHost /></>
 
@@ -78,16 +79,17 @@ export default function BoApp() {
   return (
     <StoreCtx.Provider value={{ storeId: sid, setStoreId }}>
       <div className="app">
+        <SignedOutBar cloud={cloud} onSignIn={() => setCloudOpen(true)} />
         <BackOffice key={user.id} db={db} setDb={setDb} user={user} section={section} setSection={setSection} cloud={cloud}
           topRight={<>
-            <SyncDot cloud={cloud} />
+            <SyncDot cloud={cloud} onSignIn={() => setCloudOpen(true)} />
             <span className="bo-shop-top"><StoreSwitch db={limited ? { ...db, stores: mine } : db} value={sid} onChange={setStoreId} allowAll={!limited} /></span>
             <span className="hide-sm small user-name" title={user.name}>{user.name}{roleOf(db, user).name !== user.name ? ' · ' + roleOf(db, user).name : ''}</span>
             <a className="applink" href="./pos.html" target="_blank" rel="noopener"><ExternalLink size={14} /><span className="hide-sm">Open </span>POS</a>
             <button className="iconbtn" title="Lock" onClick={() => { setLockedRaw(false); setUser(null) }}><Lock size={20} /></button>
           </>}
           subBar={<div className="bo-shopbar"><span className="small muted">Shop</span><StoreSwitch db={limited ? { ...db, stores: mine } : db} value={sid} onChange={setStoreId} allowAll={!limited} /></div>} />
-        <ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost /><UpdateBanner />
+        {cloudModal}<ToastHost /><PrintHost /><ConfirmHost /><ManagerPinHost /><ReasonHost /><UpdateBanner />
         {lockWarn > 0 && !locked && <div className="lock-warn" role="status">Locking in {lockWarn} s — tap anywhere to stay signed in</div>}
         {locked && <div className="lock-overlay"><Login db={db} appName="Back Office" allow={(u) => canBackOffice(db, u)} denyMsg="Your role can't use the Back Office"
           top={<div className="muted small" style={{ textAlign: 'center', marginBottom: 6 }}>Locked after {lockMinutes(db.settings)} min without use. {user.name}: your screen comes back as you left it.</div>}

@@ -5,7 +5,7 @@ import { uid } from './format'
 import { demoDb } from './demo'
 import { plainPins, applyPinHashes } from './pins'
 import { readRaw, writeRaw, updateRaw, onOtherTabChange, logSaves, LOG_MAX, changesBetween, changeSize } from './persist'
-import { Cloud, loadCfg, saveCfg, forgetWaiting, diffDb, applyRow, applyStockLevels, prune, deviceCode, indexer, sendOldLists } from './cloud'
+import { Cloud, loadCfg, saveCfg, forgetWaiting, diffDb, applyRow, applyStockLevels, prune, deviceCode, indexer, sendOldLists, signOutHere, makeClient, signIn, myOrg } from './cloud'
 import { setLatestDb } from './live'
 import { activityOf, addActivity, currentActor } from './activity'
 import { sortedView } from './sorted'
@@ -96,21 +96,26 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
     commit(lines.length ? produce(next, (d) => addActivity(d, lines, who)) : next)
   }, [commit])
 
-  const startCloud = useCallback(async (cfg) => {
-    cloud.current?.stop()
+  // client: one already signed in (signing in again); otherwise the engine makes its own
+  const startCloud = useCallback(async (cfg, client) => {
+    // the engine being replaced hands over every change it still holds (its last save may not be on the device yet)
+    const old = cloud.current
+    const carry = old ? [...old.outbox.values()] : []
+    old?.stop()
     cloud.current = null
     if (!cfg?.orgId) { setCloudStatus(null); return }
     const c = new Cloud(cfg, {
+      client, carry,
       getDb: () => cur.current,
       applyRows: (rows) => commit(produce(cur.current, (d) => { const at = indexer(rows.length <= 16); for (const r of rows) applyRow(d, r, at) }), { toCloud: false }),
       setStock: (levels) => commit(produce(cur.current, (d) => applyStockLevels(d, levels)), { toCloud: false }),
       onStatus: setCloudStatus,
       onStalled: (s) => hooks.current.onStalled({ ...s, db: cur.current, device: deviceCode(), shopId: cfg.posStore }),
+      onSignedOut: (n) => hooks.current.say(`Not saving to the cloud: this device is signed out.${n ? ` ${n} change${n > 1 ? 's are' : ' is'} kept on it.` : ''} Sign in again with the owner's cloud password.`),
     })
     cloud.current = c
     const ok = await c.start()
-    if (!ok) hooks.current.say('Cloud sync: please sign in again')
-    else if (cloud.current === c) sendOldLists(c, cur.current)
+    if (ok && cloud.current === c) sendOldLists(c, cur.current)
   }, [commit])
 
   useEffect(() => {
@@ -165,7 +170,25 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
     cfg: loadCfg(),
     engine: cloud.current,
     connect: async (cfg, replaceDb) => { saveCfg({ ...loadCfg(), ...cfg, ...(replaceDb ? { damagedSent: true } : {}) }); if (replaceDb) { const d = { ...replaceDb, _stamp: uid('s') }; stamp.current = d._stamp; kept.current = { db: null, n: 0 }; show(d); await writeRaw(d); kept.current = { db: d, n: 0 } } await startCloud(loadCfg()) },
-    disconnect: async () => { const c0 = cloud.current; c0?.stop(); cloud.current = null; try { await c0?.client?.auth.signOut() } catch { /* */ } const c = loadCfg() || {}; saveCfg({ device: c.device, seq: c.seq }); await forgetWaiting(); setCloudStatus(null) },
+    // this device only: every other device stays signed in
+    disconnect: async () => { const c0 = cloud.current; c0?.stop(); cloud.current = null; try { await signOutHere(c0?.client) } catch { /* */ } const c = loadCfg() || {}; saveCfg({ device: c.device, seq: c.seq }); await forgetWaiting(); setCloudStatus(null) },
+    // Signed out of the cloud: sign in again and carry on, with every change still waiting on this device.
+    // Nothing on the device is replaced (connecting a new device downloads the cloud's copy; this does not).
+    signInAgain: async (email, password) => {
+      const cfg = loadCfg()
+      if (!cfg?.orgId) throw new Error('This device is not connected to the cloud')
+      const client = makeClient(cfg.url, cfg.key)
+      await signIn(client, email, password)
+      // the waiting changes belong to this device's cloud: an account that cannot reach it would have them all refused
+      let org
+      try { org = await myOrg(client) } catch { org = undefined } // could not check (no internet): syncing will say
+      if (org !== undefined && org?.id !== cfg.orgId) {
+        try { await signOutHere(client) } catch { /* */ }
+        throw new Error(`This account does not have this shop's cloud. Sign in with ${cfg.email || "the owner's account"}.`)
+      }
+      if (email !== cfg.email) saveCfg({ ...loadCfg(), email })
+      await startCloud(loadCfg(), client)
+    },
     syncNow: () => { cloud.current?.flush(); cloud.current?.pull(); cloud.current?.refreshStock() },
   }
   // screens see every list A–Z (sorted.js); writes still go to the data as it is

@@ -54,10 +54,16 @@ export async function flushAlerts(db) {
     }
   } finally { flushingAlerts = false }
 }
-// the data store could not reach the cloud for a while
+// the data store could not reach the cloud for a while: what happened, and what to do about it
+export function stalledText(app, { pending, minutes, why, device, shop }) {
+  const head = `☁️ ${app === 'pos' ? 'Till' : 'Back Office'} ${device}${shop ? ' at ' + shop : ''}: ${pending} change${pending > 1 ? 's' : ''} not saved to the cloud for ${minutes} minutes${why ? ` (${why})` : ''}. They are safe on the device.`
+  // the device lost its cloud sign-in: only signing in again helps (Disconnect would throw the waiting changes away)
+  if (/signed out/.test(why || '')) return `${head} Sign in again on that device with the owner's cloud password (the till shows SIGN IN AGAIN). Don't press Disconnect: it throws the waiting changes away.`
+  return `${head} Open it and check the internet, then Settings → Cloud sync.`
+}
 export function tellSyncStalled(app, { db, pending, minutes, why, device, shopId }) {
   const shop = app === 'pos' ? db?.stores?.find((s) => s.id === shopId)?.name : null
-  notify(db, 'sync', `☁️ ${app === 'pos' ? 'Till' : 'Back Office'} ${device}${shop ? ' at ' + shop : ''}: ${pending} change${pending > 1 ? 's' : ''} not saved to the cloud for ${minutes} minutes${why ? ` (${why})` : ''}. They are safe on the device. Open it and check the internet, then Settings → Cloud sync.`)
+  notify(db, 'sync', stalledText(app, { pending, minutes, why, device, shop }))
 }
 export function notify(db, kind, text) {
   if (!alertsOn(db, kind)) return

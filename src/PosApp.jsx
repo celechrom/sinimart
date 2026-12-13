@@ -25,7 +25,7 @@ import { ClockInOut } from './staff/TimeClock'
 import { LabelsPage } from './items/Labels'
 import { DeviceSettings } from './devices/Devices'
 import { AuditLog } from './reports/AuditLog'
-import { CloudSync, SyncDot } from './settings/Cloud'
+import { CloudSync, SyncDot, SignedOutBar, isSignedOut } from './settings/Cloud'
 import { nextDeviceNo } from './core/cloud'
 import { logAudit } from './core/audit'
 import { useActor } from './core/useActor'
@@ -154,7 +154,9 @@ export default function PosApp() {
   if (!db) return <div className="splash">Loading Sini Mart…</div>
   // a till on an older build than the shop already uses does not sell until it is updated
   if (isOutdated(db)) return <Outdated pos />
-  const cloudModal = cloudOpen && <Modal title="Connect this device to the cloud" onClose={() => setCloudOpen(false)}><CloudSync db={db} cloud={cloud} app="pos" storeId={storeId} onDone={() => setCloudOpen(false)} /></Modal>
+  const cloudModal = cloudOpen && <Modal title={isSignedOut(cloud) ? 'Sign in to the cloud again' : 'Connect this device to the cloud'} onClose={() => setCloudOpen(false)}><CloudSync db={db} cloud={cloud} app="pos" storeId={storeId} onDone={() => setCloudOpen(false)} /></Modal>
+  // signed out of the cloud: anyone can open Sign in again (it needs the owner's cloud password, and replaces nothing)
+  const signInAgain = () => { setDrawer(false); setCloudOpen(true) }
   // a new device first chooses which shop it belongs to
   if (!storeId || !db.stores.some((x) => x.id === storeId)) return <><StorePicker db={db} stores={db.stores} onPick={setStoreId}
     footer={!cloud.cfg?.orgId && <button className="btn ghost block" onClick={() => setCloudOpen(true)}>Connect this device to Sini Mart cloud first</button>} />{cloudModal}<ToastHost /><ConfirmHost /></>
@@ -163,6 +165,7 @@ export default function PosApp() {
     onLogin={(u) => { setUser(u); setView('pos') }}
     footer={<>
       {!cloud.cfg?.orgId && <button className="btn ghost block" style={{ marginTop: 10 }} onClick={() => setCloudOpen(true)}>Connect to cloud</button>}
+      {isSignedOut(cloud) && <button className="btn danger block" style={{ marginTop: 10 }} onClick={signInAgain}>Signed out of the cloud: SIGN IN AGAIN</button>}
       {db.settings.timeClockEnabled && <button className="btn block" style={{ marginTop: 14 }} onClick={() => setClock(true)}><Timer size={18} />Clock in / out</button>}
       {training && <div className="training-bar" style={{ marginTop: 14, borderRadius: 8 }}><GraduationCap size={16} />Training mode is on</div>}
       {db.settings.demo && <div className="muted small" style={{ marginTop: 14 }}>Demo PINs — Owner 1234 · Manager 2222 · Cashier 1111</div>}
@@ -212,6 +215,7 @@ export default function PosApp() {
   return (
     <StoreCtx.Provider value={{ storeId, setStoreId }}>
     <div className="app">
+      <SignedOutBar cloud={cloud} onSignIn={signInAgain} />
       {view === 'pos'
         ? <POS db={db} setDb={setDb} user={user} openDrawer={() => setDrawer(true)} completeSale={completeSale} currentShift={currentShift} goShift={() => setView('shift')} training={training} />
         : <>
@@ -229,7 +233,7 @@ export default function PosApp() {
             <div className="drawer-head">
               <img src={mascot} alt="" />
               <div className="grow clip"><b className="clip">{storeName(db, storeId)}</b><span className="small clip">{user.name} · {roleOf(db, user).name}</span></div>
-              <SyncDot cloud={cloud} />
+              <SyncDot cloud={cloud} onSignIn={signInAgain} />
             </div>
             <div className="drawer-lang"><LangToggle compact /></div>
             <nav>
@@ -249,6 +253,7 @@ export default function PosApp() {
                 if (ok) setTraining(true)
               }}><GraduationCap size={22} />{training ? 'Turn training mode off' : 'Training mode'}</button>
               {!cloud.cfg?.orgId && <button onClick={async () => { setDrawer(false); const by = await askManagerPin({ db, title: 'Connect to cloud', need: (e) => roleOf(db, e).fixed, why: 'Owner only.' }); if (by) setCloudOpen(true) }}><Cloud size={22} />Connect to cloud</button>}
+              {isSignedOut(cloud) && <button onClick={signInAgain}><Cloud size={22} />Sign in to the cloud again</button>}
             </nav>
             <div className="muted small" style={{ padding: '16px 16px 4px' }}>Sini Mart POS · {cloud.cfg?.orgId ? 'synced with the cloud' : 'data saved on this device'}</div>
             <div className="muted small drawer-ver">Build: {versionText()}</div>
