@@ -192,7 +192,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
       <div className="topbar">
         <button className="iconbtn" aria-label="Back" onClick={() => (payments.length ? toast('Remove split payments first') : onBack())}><ArrowLeft size={24} /></button>
         <div className="title">{ticket.name || 'Payment'}</div>
-        <button className="btn sm" style={{ background: split ? '#fff' : 'transparent', color: split ? 'var(--brand-700)' : '#fff', borderColor: 'rgba(255,255,255,.6)' }} onClick={() => !payments.length && setSplit(!split)}>
+        <button className="btn sm" style={{ background: split ? '#fff' : 'transparent', color: split ? 'var(--brand-deep)' : '#fff', borderColor: 'rgba(255,255,255,.6)' }} onClick={() => !payments.length && setSplit(!split)}>
           <SplitSquareHorizontal size={16} />SPLIT
         </button>
       </div>

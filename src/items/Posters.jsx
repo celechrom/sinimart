@@ -251,8 +251,8 @@ export function Posters({ db, setDb, cloud }) {
             <Field label="From"><input className="input" type="date" value={spec.start} onChange={(e) => set({ start: e.target.value })} /></Field>
             <Field label="Until"><input className="input" type="date" value={spec.end} onChange={(e) => set({ end: e.target.value })} /></Field>
           </div>
-          <div className="small" style={{ margin: '6px 0' }}>Shops: {db.stores.map((st) => <label key={st.id} style={{ marginRight: 12, whiteSpace: 'nowrap' }}><input type="checkbox" checked={spec.shops.includes(st.id)} onChange={(e) => set({ shops: e.target.checked ? [...spec.shops, st.id] : spec.shops.filter((x) => x !== st.id) })} /> {st.name}</label>)}</div>
-          <label className="small"><input type="checkbox" checked={spec.promo} onChange={(e) => set({ promo: e.target.checked })} /> Also create the promotion, so the tills charge these prices (when you print, save or share)</label>
+          <div className="small" style={{ margin: '6px 0' }}>Shops: {db.stores.map((st) => <label key={st.id} className="tick" style={{ marginRight: 12, whiteSpace: 'nowrap' }}><input type="checkbox" checked={spec.shops.includes(st.id)} onChange={(e) => set({ shops: e.target.checked ? [...spec.shops, st.id] : spec.shops.filter((x) => x !== st.id) })} /> {st.name}</label>)}</div>
+          <label className="small tick"><input type="checkbox" checked={spec.promo} onChange={(e) => set({ promo: e.target.checked })} /> Also create the promotion, so the tills charge these prices (when you print, save or share)</label>
         </div>
         <div className="card card-pad">
           <h4>3. Look</h4>

@@ -248,7 +248,7 @@ export const SearchBox = ({ value, onChange, ph = 'Search' }) => (
 )
 export const ColorPick = ({ value, onChange, allowNone }) => (
   <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-    {allowNone && <button aria-label="No colour" type="button" onClick={() => onChange(null)} className="dot" style={{ width: 30, height: 30, border: value == null ? '3px solid var(--text)' : '1px solid var(--line)', background: 'linear-gradient(135deg,#fff 45%,#d32f2f 47%,#d32f2f 53%,#fff 55%)' }} title="Category colour" />}
-    {TILE_COLORS.map((c) => <button aria-label={'Colour ' + c} type="button" key={c} onClick={() => onChange(c)} className="dot" style={{ width: 30, height: 30, background: c, border: value === c ? '3px solid var(--text)' : '0' }} />)}
+    {allowNone && <button aria-label="No colour" type="button" onClick={() => onChange(null)} className="dot pick" style={{ border: value == null ? '3px solid var(--text)' : '1px solid var(--line)', background: 'linear-gradient(135deg,#fff 45%,#d32f2f 47%,#d32f2f 53%,#fff 55%)' }} title="Category colour" />}
+    {TILE_COLORS.map((c) => <button aria-label={'Colour ' + c} type="button" key={c} onClick={() => onChange(c)} className="dot pick" style={{ background: c, border: value === c ? '3px solid var(--text)' : '0' }} />)}
   </div>
 )

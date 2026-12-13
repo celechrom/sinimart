@@ -326,7 +326,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
                     const it = itemById[r.itemId]
                     return (
                       <tr key={r.key} className={(r.include ? '' : 'rv-off ') + (hover === r.key ? 'rv-on' : '')} onMouseEnter={() => setHover(r.key)} onClick={() => { setHover(r.key); if (r.page != null) setPage(r.page) }}>
-                        <td><input aria-label="Include this line" type="checkbox" disabled={readOnly} checked={r.include} onChange={(e) => upd(r.key, { include: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--brand)' }} /></td>
+                        <td><label className="tick"><input aria-label="Include this line" type="checkbox" disabled={readOnly} checked={r.include} onChange={(e) => upd(r.key, { include: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--brand)' }} /></label></td>
                         <td className="rv-c-line" style={{ minWidth: 150 }}>
                           {d.source === 'manual' || !r.raw ? <input className="input" disabled={readOnly} placeholder="Description" value={r.desc} onChange={(e) => upd(r.key, { desc: e.target.value })} /> : <b style={{ fontWeight: 600 }}>{r.desc}</b>}
                           {(r.code || r.barcode) && <div className="small muted" title={r.raw ? 'Read from photo: ' + r.raw : ''}>{r.code || r.barcode}</div>}

@@ -544,7 +544,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
               {ticket.lines.length > 0 && <button onClick={() => (ticket.openId ? saveTicket(ticket.name) : setModal({ type: 'save' }))}>SAVE</button>}
             </div>
           )}
-          {returnMode && <div className="ticket-cust" style={{ background: '#fdecea' }}><Undo2 size={18} color="var(--danger)" /><div style={{ flex: 1 }}><b>Return mode</b><div className="small muted">Scan or tap the item the customer is bringing back</div></div><button className="iconbtn" aria-label="Cancel return mode" onClick={() => setReturnMode(false)}><X size={16} /></button></div>}
+          {returnMode && <div className="ticket-cust" style={{ background: 'var(--danger-bg)' }}><Undo2 size={18} color="var(--danger)" /><div style={{ flex: 1 }}><b>Return mode</b><div className="small muted">Scan or tap the item the customer is bringing back</div></div><button className="iconbtn" aria-label="Cancel return mode" onClick={() => setReturnMode(false)}><X size={16} /></button></div>}
           {level && <div className="ticket-cust"><Tag size={18} color="var(--brand-700)" /><div style={{ flex: 1 }}><b>{level.name} prices</b></div>{can(db, user, 'pos.priceLevels') && <button className="iconbtn" aria-label="Back to normal prices" onClick={() => applyLevel(null)}><X size={16} /></button>}</div>}
           {customer && (
             <div className="ticket-cust">

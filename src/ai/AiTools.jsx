@@ -65,7 +65,7 @@ export function UsageMeter({ cloud, db, setDb }) {
       <div className="row" style={{ alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <b>AI use this month</b>
         <span className="grow" />
-        <label className="small muted">Monthly credit US$ <input className="input" style={{ width: 80, display: 'inline-block', minHeight: 32, padding: '2px 8px' }} inputMode="decimal" value={db.settings.ai?.budget ?? 200} onChange={(e) => setDb((d) => { d.settings.ai = { ...(d.settings.ai || {}), budget: e.target.value }; return d })} aria-label="Monthly credit" /></label>
+        <label className="small muted">Monthly credit US$ <input className="input short" style={{ width: 80, display: 'inline-block', padding: '2px 8px' }} inputMode="decimal" value={db.settings.ai?.budget ?? 200} onChange={(e) => setDb((d) => { d.settings.ai = { ...(d.settings.ai || {}), budget: e.target.value }; return d })} aria-label="Monthly credit" /></label>
         <button className="iconbtn" aria-label="Refresh" disabled={busy || !aiReady(cloud)} onClick={load}><RefreshCw size={16} /></button>
       </div>
       {u?.err && <div className="small" style={{ color: 'var(--danger)', marginTop: 6 }}>{u.err}</div>}
@@ -137,9 +137,9 @@ export function AiReorder({ db, setDb, user, cloud, go }) {
           </div>
           <div className="tbl-wrap"><table className="tbl"><thead><tr><th /><th>Item</th><th className="num">Order</th><th className="num hide-sm">Stock</th><th className="num hide-sm">Sold 7d / 28d</th><th>Why</th></tr></thead>
             <tbody>{list.map((l) => (
-              <tr key={l.k}><td><input type="checkbox" checked={l.on} onChange={(e) => edit(l.k, { on: e.target.checked })} aria-label="Include" /></td>
+              <tr key={l.k}><td><label className="tick"><input type="checkbox" checked={l.on} onChange={(e) => edit(l.k, { on: e.target.checked })} aria-label="Include" /></label></td>
                 <td>{l.urgent && '❗ '}{l.row.item}</td>
-                <td className="num"><input className="input" style={{ width: 70, minHeight: 34, padding: '2px 6px' }} inputMode="numeric" value={l.qty} onChange={(e) => edit(l.k, { qty: e.target.value })} aria-label="Quantity" /> {unit(l)}</td>
+                <td className="num"><input className="input short" style={{ width: 70, padding: '2px 6px' }} inputMode="numeric" value={l.qty} onChange={(e) => edit(l.k, { qty: e.target.value })} aria-label="Quantity" /> {unit(l)}</td>
                 <td className="num hide-sm">{l.row.stock}{l.row.incoming ? ` (+${l.row.incoming})` : ''}</td><td className="num hide-sm">{l.row.sold7} / {l.row.sold28}</td><td className="small">{l.reason}</td></tr>))}</tbody></table></div>
         </div>
       ))}
@@ -366,10 +366,10 @@ export function ExpiryPhoto({ db, setDb, cloud }) {
       {rows && !rows.length && <div className="card card-pad muted">No dates could be read — try a closer, sharper photo.</div>}
       {rows?.length > 0 && <div className="card card-pad" style={{ marginTop: 12 }}>
         <div className="tbl-wrap"><table className="tbl"><thead><tr><th /><th>Read from photo</th><th>Item</th><th>Expires</th><th className="num">How many</th></tr></thead>
-          <tbody>{rows.map((x, i) => <tr key={i}><td><input type="checkbox" checked={x.on} onChange={(e) => set(i, { on: e.target.checked })} aria-label="Include" /></td><td>{x.name}{x.size ? ' ' + x.size : ''}{x.note ? <div className="small muted">{x.note}</div> : ''}</td>
+          <tbody>{rows.map((x, i) => <tr key={i}><td><label className="tick"><input type="checkbox" checked={x.on} onChange={(e) => set(i, { on: e.target.checked })} aria-label="Include" /></label></td><td>{x.name}{x.size ? ' ' + x.size : ''}{x.note ? <div className="small muted">{x.note}</div> : ''}</td>
             <td style={{ minWidth: 200 }}><ItemSelect db={db} text={[x.name, x.size].filter(Boolean).join(' ')} value={x.itemId} onChange={(v) => set(i, { itemId: v })} /></td>
             <td><input className="input" type="date" value={x.expiry} onChange={(e) => set(i, { expiry: e.target.value })} aria-label="Expiry date" /></td>
-            <td className="num"><input className="input" style={{ width: 80, minHeight: 36 }} inputMode="numeric" value={x.qty} onChange={(e) => set(i, { qty: e.target.value })} aria-label="Quantity" /></td></tr>)}</tbody></table></div>
+            <td className="num"><input className="input" style={{ width: 80 }} inputMode="numeric" value={x.qty} onChange={(e) => set(i, { qty: e.target.value })} aria-label="Quantity" /></td></tr>)}</tbody></table></div>
         <button className="btn primary" style={{ marginTop: 10 }} onClick={add}>Add to the expiry list</button>
       </div>}
     </div>
@@ -454,13 +454,13 @@ export function PhotoMatch({ db, setDb, cloud }) {
         <input ref={ref} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={(e) => { run(e.target.files); e.target.value = '' }} />
         <div className="row" style={{ gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
           <button className="btn primary" disabled={busy || !aiReady(cloud)} onClick={() => ref.current.click()}><Camera size={16} />{busy ? `Reading ${prog}…` : 'Choose product photos'}</button>
-          <label className="small"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> Replace pictures items already have</label>
+          <label className="small tick"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> Replace pictures items already have</label>
         </div>
       </div>
       {rows?.length > 0 && !busy && <div className="card card-pad" style={{ marginTop: 12 }}>
         <div className="tbl-wrap"><table className="tbl"><thead><tr><th /><th>Photo</th><th>Read from photo</th><th>Item in Sini Mart</th><th>Result</th></tr></thead>
           <tbody>{rows.map((x, i) => { const it = db.items.find((a) => a.id === x.itemId); const dup = x.use && x.itemId && rows.findIndex((y) => y.use && y.itemId === x.itemId) !== i; return (
-            <tr key={i}><td><input type="checkbox" checked={x.use} onChange={(e) => set(i, { use: e.target.checked })} aria-label="Use this photo" /></td>
+            <tr key={i}><td><label className="tick"><input type="checkbox" checked={x.use} onChange={(e) => set(i, { use: e.target.checked })} aria-label="Use this photo" /></label></td>
               <td><img src={x.thumb} alt={'Photo ' + (i + 1)} style={{ height: 56, borderRadius: 6 }} /></td>
               <td>{x.read || <span className="muted">could not read</span>}{x.barcode ? <div className="small muted">{x.barcode}</div> : ''}{x.err ? <div className="small" style={{ color: 'var(--danger)' }}>{x.err}</div> : ''}</td>
               <td style={{ minWidth: 220 }}><ItemSelect db={db} text={x.read} value={x.itemId} onChange={(v) => set(i, { itemId: v, how: v ? 'chosen' : '' })} /></td>
