@@ -2,7 +2,7 @@
 // a bill is paid in cash at the shop, and each prints on an A4 page.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { builds, launch, device, problems } from './helpers.mjs'
+import { builds, launch, device, problems, storedDb } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser
@@ -10,7 +10,7 @@ before(async () => { server = await serve(builds.demo); browser = await launch()
 after(async () => { await browser?.close(); await server?.close() })
 
 // what is stored on the device. A change reaches it a moment after the screen shows it, so wait until it is there.
-const stored = (page) => page.evaluate(() => new Promise((res) => { const q = indexedDB.open('sinimart-data'); q.onsuccess = () => { const t = q.result.transaction('kv').objectStore('kv').get('db'); t.onsuccess = () => res(t.result) } }))
+const stored = storedDb
 async function saved(page, ready = () => true) {
   let db
   for (let i = 0; i < 50; i++) { db = await stored(page); if (db && ready(db)) return db; await page.waitForTimeout(100) }

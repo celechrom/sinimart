@@ -2,32 +2,12 @@
 // receives it. The cashier can't send from another shop, can't receive at the wrong end, and the owner can turn it off.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { builds, launch, device, problems } from './helpers.mjs'
+import { builds, launch, device, problems, readDb, patchDb } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser
 before(async () => { server = await serve(builds.demo); browser = await launch() })
 after(async () => { await browser?.close(); await server?.close() })
-
-const IDB = `const open = () => new Promise((res, rej) => { const r = indexedDB.open('sinimart-data', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })`
-// change the shop data stored on this device, then the page reads it afresh
-const patchDb = (page, body) => page.evaluate(async ([body, IDB]) => {
-  const open = new Function(IDB + '; return open')()
-  for (let i = 0; i < 50; i++) { const d = await open(); const has = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(!!q.result) }); d.close(); if (has) break; await new Promise((r) => setTimeout(r, 100)) }
-  const d = await open()
-  const db = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(q.result) })
-  new Function('db', body)(db)
-  db._stamp = 'patched' + Math.random()
-  await new Promise((r) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(db, 'db'); t.oncomplete = r })
-  d.close()
-}, [body, IDB])
-const readDb = (page, pick) => page.evaluate(async ([pick, IDB]) => {
-  const open = new Function(IDB + '; return open')()
-  const d = await open()
-  const db = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(q.result) })
-  d.close()
-  return new Function('db', 'return ' + pick)(db)
-}, [pick, IDB])
 
 const ISOTONIC = '9556001000035'
 

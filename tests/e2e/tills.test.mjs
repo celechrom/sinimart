@@ -18,7 +18,7 @@ const patchDb = (page, body) => page.evaluate(async (body) => {
   const db = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(q.result) })
   new Function('db', body)(db)
   db._stamp = 'patched' + Math.random()
-  await new Promise((r) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(db, 'db'); t.oncomplete = r })
+  await new Promise((r) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(db._stamp, 'stamp'); t.objectStore('kv').put(db, 'db'); t.oncomplete = r })   // the stamp record too, or the open page writes its own copy over this
   d.close()
 }, body)
 // the code this device calls itself (kept next to the cloud settings)

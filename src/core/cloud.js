@@ -5,6 +5,7 @@
 // (stockMoves), totalled by the database, so shops selling at the same time can't
 // overwrite each other.
 import { createClient } from '@supabase/supabase-js'
+import { isDraft, original } from 'immer'
 import { addStock, ALL } from './model'
 import { migrate, seedDb } from './data'
 import { r2, uid } from './format'
@@ -26,6 +27,8 @@ const CFG = 'sinimart-cloud'
 // "stuck": changes waiting and none accepted for this long. SINCE / TOLD are kept so a restart doesn't hide it.
 export const STALL_MS = 30 * 60000
 const TELL_AGAIN_MS = 6 * 3600000
+// rows from other devices are gathered this long before they are applied together
+export const LIVE_WAIT_MS = 250
 const SINCE = 'sinimart-outbox-since', TOLD = 'sinimart-outbox-told'
 const readTime = (k) => Number(readText(k)) || 0
 const writeTime = (k, v) => writeText(k, v || null)
@@ -67,8 +70,15 @@ export function diffDb(prev, next) {
   for (const c of ARRAY_COLLS) {
     const a = prev[c] || [], b = next[c] || []
     if (a === b) continue
-    const am = new Map(a.map((x) => [x.id, x]))
-    for (const x of b) { if (am.get(x.id) !== x) ch.push({ coll: c, id: x.id, data: x }); am.delete(x.id) }
+    // nearly every change adds records at the end or replaces one where it is, so the two lists are walked side
+    // by side; ids are only looked up from the first place where the order itself differs (a record was removed)
+    const n = Math.min(a.length, b.length)
+    let k = 0
+    for (; k < n; k++) { const x = b[k]; if (a[k] === x) continue; if (a[k].id !== x.id) break; ch.push({ coll: c, id: x.id, data: x }) }
+    if (k === a.length) { for (; k < b.length; k++) ch.push({ coll: c, id: b[k].id, data: b[k] }); continue }
+    const am = new Map()
+    for (let i = k; i < a.length; i++) am.set(a[i].id, a[i])
+    for (let j = k; j < b.length; j++) { const x = b[j]; if (am.get(x.id) !== x) ch.push({ coll: c, id: x.id, data: x }); am.delete(x.id) }
     for (const id of am.keys()) ch.push({ coll: c, id, data: null })
   }
   for (const m of META) {
@@ -92,19 +102,54 @@ function toRow(orgId, ch) {
   return { org_id: orgId, coll: ch.coll, id: String(ch.id), data: data || {}, deleted: !ch.data, store_id: data?.storeId || null, ts: tsField && data?.[tsField] ? Math.round(data[tsField]) : null, updated_by: deviceCode() }
 }
 
-// Apply one cloud row to a draft db (inside immer produce)
-export function applyRow(d, row) {
+// Where each record sits in its list, for a batch of rows: made once, so a thousand rows do not each search a list
+// of a hundred thousand records. Use: const at = indexer(); for (const r of rows) applyRow(d, r, at)
+// (the lists of d must only be changed through applyRow while the index is in use).
+// few = true for a handful of rows: looking through the plain list is then quicker than indexing all of it.
+export function indexer(few = false) {
+  const maps = new Map(), moved = new Set()
+  const scan = (list) => { const added = new Map(); return { get: (id) => { if (added.has(id)) return added.get(id); for (let i = list.length - 1; i >= 0; i--) if (list[i].id === id) return i }, set: (id, i) => added.set(id, i) } }
+  return {
+    of(d, coll) {
+      let m = maps.get(coll)
+      if (m) return m
+      // read from the plain data when we can (a draft makes a stand-in for every record it is asked about)
+      const list = (!moved.has(coll) && isDraft(d) ? original(d)[coll] : d[coll]) || []
+      if (few) m = scan(list)
+      else { m = new Map(); for (let i = 0; i < list.length; i++) m.set(list[i].id, i) }
+      maps.set(coll, m)
+      return m
+    },
+    // a record was taken out: the places after it changed
+    forget(coll) { maps.delete(coll); moved.add(coll) },
+  }
+}
+const plain = (x) => (isDraft(x) ? original(x) : x)
+const sameDoc = (a, b) => { try { return JSON.stringify(a) === JSON.stringify(b) } catch { return false } }
+
+// Apply one cloud row to a draft db (inside immer produce). `at` (see indexer) is optional.
+export function applyRow(d, row, at) {
   const { coll, id, deleted } = row
   let data = row.data
-  if (META.includes(coll)) { if (!deleted) d[coll] = { ...(d[coll] || {}), ...data, ...(coll === 'settings' ? { nextReceiptNo: d.settings?.nextReceiptNo } : {}) }; return }
+  if (META.includes(coll)) {
+    if (deleted) return
+    const have = plain(d[coll]) || {}
+    if (Object.keys(data || {}).every((k) => (coll === 'settings' && k === 'nextReceiptNo') || sameDoc(have[k], data[k]))) return   // nothing new in it
+    d[coll] = { ...(d[coll] || {}), ...data, ...(coll === 'settings' ? { nextReceiptNo: d.settings?.nextReceiptNo } : {}) }
+    return
+  }
   if (coll === 'ocrAliases') { d.ocrAliases = d.ocrAliases || {}; if (deleted) delete d.ocrAliases[id]; else d.ocrAliases[id] = data; return }
   if (!ARRAY_COLLS.includes(coll)) return
   const arr = d[coll] || (d[coll] = [])
-  const i = arr.findIndex((x) => x.id === id)
-  if (deleted) { if (i >= 0) arr.splice(i, 1); return }
+  const where = at?.of(d, coll)
+  const i = where ? where.get(id) ?? -1 : arr.findIndex((x) => x.id === id)
+  if (deleted) { if (i >= 0) { arr.splice(i, 1); at?.forget(coll) } return }
   if (coll === 'items') data = { ...data, stockBy: i >= 0 ? arr[i].stockBy || {} : {} }
-  if (coll === 'stockMoves' && i < 0) { const it = d.items.find((x) => x.id === data.itemId); if (it) addStock(it, data.storeId, data.qty) }
-  if (i >= 0) arr[i] = data; else arr.push(data)
+  // the same record again (a row that came live and then once more with the next pull): nothing to do,
+  // so nothing is saved or drawn again
+  if (i >= 0 && sameDoc(plain(arr[i]), plain(data))) return
+  if (coll === 'stockMoves' && i < 0) { const it = at ? d.items[at.of(d, 'items').get(data.itemId) ?? -1] : d.items.find((x) => x.id === data.itemId); if (it) addStock(it, data.storeId, data.qty) }
+  if (i >= 0) arr[i] = data; else { arr.push(data); where?.set(id, arr.length - 1) }
 }
 
 // Keep only recent history on this device
@@ -169,6 +214,17 @@ export class Cloud {
     if (!readTime(SINCE)) writeTime(SINCE, Date.now())
     this.saveOutbox(); this.setStatus({}); this.schedule(400)
   }
+  // Rows from other devices arrive one at a time (a sale is a receipt, its stock moves, a log line…). They are
+  // gathered for a moment and applied together: one change of the data, one save, one redraw — not one per row.
+  gather(row) {
+    (this.inbox ||= []).push(row)
+    this.inboxTimer ||= setTimeout(() => this.takeIn(), LIVE_WAIT_MS)
+  }
+  takeIn() {
+    clearTimeout(this.inboxTimer); this.inboxTimer = null
+    const rows = this.inbox; this.inbox = null
+    if (rows?.length && !this.stopped) this.h.applyRows(rows)
+  }
   schedule(ms = 1500) { clearTimeout(this.timer); if (!this.stopped) this.timer = setTimeout(() => this.flush(), ms) }
   // tell the owner when changes have been waiting too long (signed out, a server error, no internet)
   checkStall(now = Date.now()) {
@@ -186,7 +242,7 @@ export class Cloud {
     const { data } = await this.client.auth.getSession()
     if (!data.session) { this.setStatus({ state: 'signed-out' }); return false }
     this.channel = this.client.channel('docs-' + this.cfg.orgId)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'org_id=eq.' + this.cfg.orgId }, (p) => { const r = p.new; if (r && r.updated_by !== deviceCode()) this.h.applyRows([r]) })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'org_id=eq.' + this.cfg.orgId }, (p) => { const r = p.new; if (r && r.updated_by !== deviceCode()) this.gather(r) })
       .subscribe((s) => { if (s === 'SUBSCRIBED') this.setStatus({ live: true }); if (s === 'CLOSED' || s === 'CHANNEL_ERROR') this.setStatus({ live: false }) })
     this.onlineH = () => { this.setStatus({ state: navigator.onLine ? 'online' : 'offline' }); if (navigator.onLine) { this.flush(); this.pull() } }
     window.addEventListener('online', this.onlineH); window.addEventListener('offline', this.onlineH)
@@ -196,7 +252,7 @@ export class Cloud {
     return true
   }
   stop() {
-    this.stopped = true; clearTimeout(this.timer); clearInterval(this.poll); clearInterval(this.stockPoll); clearInterval(this.watch)
+    this.stopped = true; clearTimeout(this.timer); clearTimeout(this.inboxTimer); clearInterval(this.poll); clearInterval(this.stockPoll); clearInterval(this.watch)
     if (this.onlineH) { window.removeEventListener('online', this.onlineH); window.removeEventListener('offline', this.onlineH) }
     if (this.channel) this.client.removeChannel(this.channel)
   }
@@ -296,12 +352,18 @@ async function fetchStock(client, orgId) {
   }
   return out
 }
+// Only items whose stock is different are touched: the check runs every 5 minutes and mostly finds nothing new,
+// and an untouched item is not saved, sent or drawn again.
 export function applyStockLevels(d, levels) {
-  for (const it of d.items) {
+  const base = plain(d)
+  for (let k = 0; k < base.items.length; k++) {
+    const it = base.items[k]
     if (it.hasVariants) continue
     const by = {}
-    for (const s of d.stores) { const v = levels[it.id + '|' + s.id]; if (v !== undefined) by[s.id] = v }
-    it.stockBy = by
+    for (const s of base.stores) { const v = levels[it.id + '|' + s.id]; if (v !== undefined) by[s.id] = v }
+    const old = it.stockBy || null, keys = Object.keys(by)
+    if (old && Object.keys(old).length === keys.length && keys.every((x) => old[x] === by[x])) continue
+    d.items[k].stockBy = by
   }
 }
 
@@ -340,13 +402,14 @@ export async function downloadAll(client, orgId, days, onProgress) {
   const d = seedDb()
   for (const c of ARRAY_COLLS) d[c] = []
   d.ocrAliases = {}
+  const at = indexer()
   const cut = Date.now() - days * 86400000
   let n = 0
   for (let from = 0; ; from += 1000) {
     const { data, error } = await client.from('docs').select('coll,id,data,deleted,ts,updated_at').eq('org_id', orgId).eq('deleted', false)
       .or(`ts.is.null,ts.gte.${cut}`).order('coll').order('id').range(from, from + 999)
     if (error) throw error
-    for (const r of data) applyRow(d, { ...r, data: r.data })
+    for (const r of data) applyRow(d, { ...r, data: r.data }, at)
     n += data.length; onProgress?.(n)
     if (data.length < 1000) break
   }

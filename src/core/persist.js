@@ -25,15 +25,96 @@ let chan
 const channel = () => { if (chan === undefined) { try { chan = new BroadcastChannel('sinimart-db') } catch { chan = null } } return chan }
 const tabId = Math.random().toString(36).slice(2)
 
+// ── The change log ──
+// Writing the whole shop data takes longer the more history a device holds (all of it is copied each time, and the
+// screen cannot react meanwhile). So between two whole copies a save can write only WHAT CHANGED, as a small record:
+//   'db'             the whole shop data, as before
+//   ['log', stamp]   { from, to, ch } — the changes that take the data from stamp `from` to stamp `to`
+//   'stamp'          the stamp of the newest state, as before
+// Reading = the whole copy, then every change record that follows on from it. Writing a whole copy clears the records.
+// Records that do not follow on from the whole copy (an older version of the app wrote a whole copy and left them)
+// are never used.
+//
+// LOG_SAVES is step 2 of 2. This version can READ change records but still writes whole copies. Once every shop
+// device has opened this version (or a later one), set it to true: from then on a version from before this one must
+// not be put back on the shops, because it would not see the newest changes on a device.
+const LOG_SAVES = false
+export const logSaves = () => LOG_SAVES || (typeof window !== 'undefined' && window.__SM_LOG_SAVES === true)
+// a whole copy is written again after this many change records (and by the first save after the app starts)
+export const LOG_MAX = 1000
+const LOG = 'log'
+const logRange = () => IDBKeyRange.bound([LOG], [LOG, []])
+
+// What differs between two versions of the shop data that share their unchanged parts (immer keeps them shared):
+// one entry per top-level part.
+//   { k, all }                 the part as a whole (settings, counters…)
+//   { k, gone: true }          the part is no longer there
+//   { k, n, at, del, add }     a list that had n records: at = [[place, record]…] replaced where they are,
+//                              del = places taken out, add = records put at the end
+export function changesBetween(a, b) {
+  const out = []
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (k === '_stamp' || a[k] === b[k]) continue
+    if (b[k] === undefined) out.push({ k, gone: true })
+    else if (Array.isArray(a[k]) && Array.isArray(b[k])) out.push({ k, ...listChanges(a[k], b[k]) })
+    else out.push({ k, all: b[k] })
+  }
+  return out
+}
+// The two lists are walked side by side. A record at the same place with the same id was replaced; with another id,
+// the old one was taken out. Whatever is left of the new list was put at the end. Laid on the old list in that order
+// (replace, take out, add) this always gives the new list, whatever the ids are; ids only keep the entry small.
+function listChanges(a, b) {
+  const at = [], del = []
+  let i = 0, j = 0
+  while (i < a.length && j < b.length) {
+    const x = a[i], y = b[j]
+    if (x === y) { i++; j++ } else if (x?.id === y?.id) { at.push([i, y]); i++; j++ } else { del.push(i); i++ }
+  }
+  for (; i < a.length; i++) del.push(i)
+  return { n: a.length, at, del, add: b.slice(j) }
+}
+// how many records an entry list carries (a very big change is better written as a whole copy)
+export const changeSize = (ch) => ch.reduce((n, e) => n + (e.at ? e.at.length + e.add.length : 1), 0)
+// Lay changes on the data they were made from (the data is changed in place). False, and nothing done, when the data
+// is not what the changes were made from.
+export function applyChanges(db, ch) {
+  for (const e of ch) if (e.at && !(Array.isArray(db[e.k]) && db[e.k].length === e.n)) return false
+  for (const e of ch) {
+    if (e.gone) { delete db[e.k]; continue }
+    if (!e.at) { db[e.k] = e.all; continue }
+    let list = db[e.k]
+    for (const [i, v] of e.at) list[i] = v
+    if (e.del.length) { const dead = new Set(e.del); list = list.filter((_, i) => !dead.has(i)) }
+    for (const v of e.add) list.push(v)
+    db[e.k] = list
+  }
+  return true
+}
+// the whole copy with the change records that follow on from it
+export function replay(db, recs) {
+  if (!db || !recs?.length) return db
+  const byFrom = new Map(recs.map((r) => [r.from, r]))
+  let st = db._stamp
+  for (let left = recs.length, r; left > 0 && (r = byFrom.get(st)); left--) { if (!applyChanges(db, r.ch)) break; st = r.to }
+  db._stamp = st
+  return db
+}
+// the whole copy and its change records, read together
+const readAll = async () => {
+  const d = await idb()
+  return new Promise((res, rej) => { const t = d.transaction(OS, 'readonly'), s = t.objectStore(OS); const a = s.get(KEY), b = s.getAll(logRange()); t.oncomplete = () => res(replay(a.result, b.result)); t.onerror = () => rej(t.error) })
+}
+
 export async function readRaw() {
-  try { const v = await tx('readonly', (s) => s.get(KEY)); if (v) return v } catch { /* fall back */ }
+  try { const v = await readAll(); if (v) return v } catch { /* fall back */ }
   try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw) } catch { /* none */ }
   return null
 }
 const announce = (db) => { try { channel()?.postMessage({ from: tabId, stamp: db._stamp }) } catch { /* */ } }
 export async function writeRaw(db) {
   let ok = false
-  try { await tx('readwrite', (s) => { s.put(db._stamp, STAMP); s.put(db, KEY) }); ok = true; try { localStorage.removeItem(STORAGE_KEY) } catch { /* */ } } catch { /* fall back */ }
+  try { await tx('readwrite', (s) => { s.put(db._stamp, STAMP); s.put(db, KEY); s.delete(logRange()) }); ok = true; try { localStorage.removeItem(STORAGE_KEY) } catch { /* */ } } catch { /* fall back */ }
   if (!ok) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); ok = true } catch { /* full */ } }
   announce(db)
   if (!ok) window.dispatchEvent(new CustomEvent('sinimart-storage-full'))
@@ -46,28 +127,37 @@ export async function writeRaw(db) {
 //   ourStamp   the stamp of the copy we last read or wrote
 //   merge(raw) called with the saved copy (only when somebody else saved since ourStamp) and returns what to write
 //   plain()    returns what to write when nobody else saved (our own copy as it is now)
+//   part()     optional; called instead of plain() when nobody else saved. It may return { stamp, ch }: only these
+//              changes are written (a change record, see above), { skip: true }: nothing differs, nothing is written,
+//              or null: write the whole copy (plain() is called)
 // The saved stamp is kept as its own small record, so when nobody else saved, the (large) database is not read at all.
 // Returns true when saved. Without IndexedDB it falls back to reading and writing separately.
-export async function updateRaw(ourStamp, plain, merge) {
+export async function updateRaw(ourStamp, plain, merge, part) {
   try {
     const d = await idb()
     const out = await new Promise((res, rej) => {
       let next = null, failed = null
       const t = d.transaction(OS, 'readwrite'), s = t.objectStore(OS)
-      const write = (v) => { next = v; s.put(v._stamp, STAMP); s.put(v, KEY) }
+      const write = (v) => { next = v; s.put(v._stamp, STAMP); s.put(v, KEY); s.delete(logRange()) }
       const guard = (fn) => { try { fn() } catch (e) { failed = e; try { t.abort() } catch { /* */ } } }
       const g = s.get(STAMP)
       g.onsuccess = () => guard(() => {
-        if (g.result && g.result === ourStamp) return write(plain())
-        const r = s.get(KEY)   // a stamp we do not know (another tab saved), or none stored yet: read the copy and merge
-        r.onsuccess = () => guard(() => write(merge(r.result || null)))
+        if (g.result && g.result === ourStamp) {
+          const p = part?.()
+          if (p?.skip) return
+          if (p) { next = { _stamp: p.stamp }; s.put({ from: ourStamp, to: p.stamp, ch: p.ch }, [LOG, p.stamp]); s.put(p.stamp, STAMP); return }
+          return write(plain())
+        }
+        // a stamp we do not know (another tab saved), or none stored yet: read the copy (with its change records) and merge
+        const r = s.get(KEY), l = s.getAll(logRange())
+        l.onsuccess = () => guard(() => write(merge(replay(r.result || null, l.result))))
       })
       t.oncomplete = () => res(next)
       t.onerror = () => rej(failed || t.error)
       t.onabort = () => rej(failed || t.error || new Error('aborted'))
     })
     try { localStorage.removeItem(STORAGE_KEY) } catch { /* */ }
-    announce(out)
+    if (out) announce(out)
     return true
   } catch {
     // no IndexedDB, or it refused: read and write separately (the old way)

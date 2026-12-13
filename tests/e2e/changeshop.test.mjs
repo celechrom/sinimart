@@ -2,20 +2,12 @@
 // While the shop has an open shift the move stays blocked until the shift is closed.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { builds, launch, device } from './helpers.mjs'
+import { builds, launch, device, readDb, patchDb } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser
 before(async () => { server = await serve(builds.demo); browser = await launch() })
 after(async () => { await browser?.close(); await server?.close() })
-
-const readDb = (page, pick) => page.evaluate(async (pick) => {
-  await new Promise((r) => setTimeout(r, 600))
-  const d = await new Promise((res, rej) => { const r = indexedDB.open('sinimart-data', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })
-  const db = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(q.result) })
-  d.close()
-  return new Function('db', 'return ' + pick)(db)
-}, pick)
 
 test('a cashier moves the till to another shop when no shift is open, and cannot while one is', { timeout: 120000 }, async () => {
   const { page, context, errors } = await device(browser, { width: 1280, height: 800 })
@@ -38,16 +30,11 @@ test('a cashier moves the till to another shop when no shift is open, and cannot
   await dialog().getByRole('button', { name: /cancel/i }).click()
 
   // the shift gets closed (done in the data here; closing it on screen is covered elsewhere), then the till starts again
-  await page.evaluate(async () => {
-    const d = await new Promise((res, rej) => { const r = indexedDB.open('sinimart-data', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })
-    const db = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(q.result) })
+  await patchDb(page, `
     for (const x of db.shifts) if (!x.closedAt) { x.closedAt = Date.now(); x.actualCash = x.startCash }
     // 17 hutang tickets are kept as saved tickets at this shop: they never stop the till moving, and they stay here
     for (let i = 0; i < 17; i++) db.openTickets.push({ storeId: db.stores[0].id, id: 'ot_h' + i, name: 'Hutang ' + i, comment: '', lines: [], discountIds: [], discountVals: {}, customerId: null, pointsRedeemedPts: 0, createdAt: Date.now(), employeeId: db.employees[0].id, priceLevelId: null, ageOk: false, log: [] })
-    db._stamp = 'patched' + Math.random()
-    await new Promise((r) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(db, 'db'); t.oncomplete = r })
-    d.close()
-  })
+  `)
   await page.reload()
   await page.waitForSelector('.login, [aria-label="Menu"]')
   if (await page.locator('.login').count()) await page.keyboard.type('1111')

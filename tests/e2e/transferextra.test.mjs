@@ -2,30 +2,12 @@
 // and the extra 1 comes off the sending shop's stock. Less arriving still works as before.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { builds, launch, device, problems } from './helpers.mjs'
+import { builds, launch, device, problems, readDb, patchDb } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser
 before(async () => { server = await serve(builds.demo); browser = await launch() })
 after(async () => { await browser?.close(); await server?.close() })
-
-const patchDb = (page, body) => page.evaluate(async (body) => {
-  const open = () => new Promise((res, rej) => { const r = indexedDB.open('sinimart-data', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })
-  for (let i = 0; i < 50; i++) { const d = await open(); const has = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(!!q.result) }); d.close(); if (has) break; await new Promise((r) => setTimeout(r, 100)) }
-  const d = await open()
-  const db = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(q.result) })
-  new Function('db', body)(db)
-  db._stamp = 'patched' + Math.random()
-  await new Promise((r) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(db, 'db'); t.oncomplete = r })
-  d.close()
-}, body)
-const readDb = (page, pick) => page.evaluate(async (pick) => {
-  await new Promise((r) => setTimeout(r, 600))
-  const d = await new Promise((res, rej) => { const r = indexedDB.open('sinimart-data', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })
-  const db = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(q.result) })
-  d.close()
-  return new Function('db', 'return ' + pick)(db)
-}, pick)
 
 test('more arrived than was sent: the extra is taken off the sending shop', { timeout: 120000 }, async () => {
   const { page, context, errors } = await device(browser, { width: 360, height: 740 })

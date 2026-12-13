@@ -1,20 +1,14 @@
 // One combined stock for all shops: the owner switches it on for an item, and a sale at one shop lowers it everywhere.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { builds, launch, device, problems } from './helpers.mjs'
+import { builds, launch, device, problems, readDb as readStored } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser
 before(async () => { server = await serve(builds.demo); browser = await launch() })
 after(async () => { await browser?.close(); await server?.close() })
 
-const readDb = (page, pick) => page.evaluate(async (pick) => {
-  await new Promise((r) => setTimeout(r, 700))
-  const d = await new Promise((res, rej) => { const r = indexedDB.open('sinimart-data', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })
-  const db = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(q.result) })
-  d.close()
-  return new Function('db', 'return ' + pick)(db)
-}, pick)
+const readDb = (page, pick) => readStored(page, pick, 700)
 const ISOTONIC = '9556001000035'
 
 test('one combined stock: set in Back Office, lowered by a sale at one shop', { timeout: 180000 }, async () => {

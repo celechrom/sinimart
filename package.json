@@ -10,7 +10,9 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "node --test tests/unit/*.test.mjs tests/sql/*.test.mjs",
-    "test:browser": "node tests/e2e/build.mjs && node --test --test-concurrency=1 tests/e2e/*.test.mjs"
+    "test:browser": "node tests/e2e/build.mjs && node --test --test-concurrency=1 tests/e2e/*.test.mjs",
+    "bench": "node tests/bench/speed.bench.mjs",
+    "bench:browser": "node tests/bench/browser.bench.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

@@ -17,6 +17,8 @@ export async function device(browser, { width = 1280, height = 800, wide = !!pro
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 600, isMobile: width < 600 })
   await context.addInitScript(axe)
   if (!autoNewSale) await context.addInitScript(() => { window.__keepSaleDone = true })
+  // SM_LOG_SAVES=1 runs every test with saving of only what changed switched on (src/core/persist.js, step 2)
+  if (process.env.SM_LOG_SAVES) await context.addInitScript(() => { window.__SM_LOG_SAVES = true })
   if (wide) await context.addInitScript((css) => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: css }))), WIDE)
   const page = await context.newPage()
   page.setDefaultTimeout(10000)
@@ -57,3 +59,45 @@ export async function problems(page, where) {
   })
   return found.map((f) => `${where} — ${f}`)
 }
+
+// The shop data stored on this device, read the way the app reads it: the whole copy and the change records that
+// follow on from it (src/core/persist.js). Tests look at it, or change it as if another till had put it there.
+const STORE = `
+  const open = () => new Promise((res, rej) => { const r = indexedDB.open('sinimart-data', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })
+  const logs = () => IDBKeyRange.bound(['log'], ['log', []])
+  const read = async () => {
+    const d = await open()
+    const [db, recs] = await new Promise((res) => { const t = d.transaction('kv'), s = t.objectStore('kv'); const a = s.get('db'), b = s.getAll(logs()); t.oncomplete = () => res([a.result, b.result]) })
+    d.close()
+    if (!db) return db
+    const next = new Map(recs.map((r) => [r.from, r]))
+    for (let left = recs.length, r; left > 0 && (r = next.get(db._stamp)); left--) {
+      for (const e of r.ch) {
+        if (e.gone) { delete db[e.k]; continue }
+        if (!e.at) { db[e.k] = e.all; continue }
+        let l = db[e.k]
+        for (const [i, v] of e.at) l[i] = v
+        if (e.del.length) { const dead = new Set(e.del); l = l.filter((_, i) => !dead.has(i)) }
+        for (const v of e.add) l.push(v)
+        db[e.k] = l
+      }
+      db._stamp = r.to
+    }
+    return db
+  }
+  const write = async (db) => { const d = await open(); await new Promise((res) => { const t = d.transaction('kv', 'readwrite'), s = t.objectStore('kv'); s.put(db._stamp, 'stamp'); s.put(db, 'db'); s.delete(logs()); t.oncomplete = res }); d.close() }
+`
+// everything stored
+export const storedDb = (page) => page.evaluate((src) => new Function(src + '; return read()')(), STORE)
+// one thing from it, e.g. readDb(page, 'db.shifts.length') — a change reaches the storage a moment after the screen shows it
+export const readDb = (page, pick, wait = 600) => page.evaluate(async ([src, pick, wait]) => { await new Promise((r) => setTimeout(r, wait)); const db = await new Function(src + '; return read()')(); return new Function('db', 'return ' + pick)(db) }, [STORE, pick, wait])
+// change it (body is code that works on `db`); the page reads it afresh when it is opened again.
+// The stamp is written too, so a page that is still open lays its own changes on top instead of writing over this.
+export const patchDb = (page, body) => page.evaluate(async ([src, body]) => {
+  const { read, write } = new Function(src + '; return { read, write }')()
+  let db
+  for (let i = 0; i < 50 && !(db = await read()); i++) await new Promise((r) => setTimeout(r, 100))
+  new Function('db', body)(db)
+  db._stamp = 'patched' + Math.random()
+  await write(db)
+}, [STORE, body])
