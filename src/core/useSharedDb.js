@@ -5,7 +5,7 @@ import { uid } from './format'
 import { demoDb } from './demo'
 import { plainPins, applyPinHashes } from './pins'
 import { readRaw, writeRaw, updateRaw, onOtherTabChange, logSaves, LOG_MAX, changesBetween, changeSize } from './persist'
-import { Cloud, loadCfg, saveCfg, forgetWaiting, diffDb, applyRow, applyStockLevels, prune, deviceCode, indexer } from './cloud'
+import { Cloud, loadCfg, saveCfg, forgetWaiting, diffDb, applyRow, applyStockLevels, prune, deviceCode, indexer, sendOldLists } from './cloud'
 import { setLatestDb } from './live'
 import { activityOf, addActivity, currentActor } from './activity'
 import { sortedView } from './sorted'
@@ -110,6 +110,7 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
     cloud.current = c
     const ok = await c.start()
     if (!ok) hooks.current.say('Cloud sync: please sign in again')
+    else if (cloud.current === c) sendOldLists(c, cur.current)
   }, [commit])
 
   useEffect(() => {
@@ -163,7 +164,7 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
     status: cloudStatus,
     cfg: loadCfg(),
     engine: cloud.current,
-    connect: async (cfg, replaceDb) => { saveCfg({ ...loadCfg(), ...cfg }); if (replaceDb) { const d = { ...replaceDb, _stamp: uid('s') }; stamp.current = d._stamp; kept.current = { db: null, n: 0 }; show(d); await writeRaw(d); kept.current = { db: d, n: 0 } } await startCloud(loadCfg()) },
+    connect: async (cfg, replaceDb) => { saveCfg({ ...loadCfg(), ...cfg, ...(replaceDb ? { damagedSent: true } : {}) }); if (replaceDb) { const d = { ...replaceDb, _stamp: uid('s') }; stamp.current = d._stamp; kept.current = { db: null, n: 0 }; show(d); await writeRaw(d); kept.current = { db: d, n: 0 } } await startCloud(loadCfg()) },
     disconnect: async () => { const c0 = cloud.current; c0?.stop(); cloud.current = null; try { await c0?.client?.auth.signOut() } catch { /* */ } const c = loadCfg() || {}; saveCfg({ device: c.device, seq: c.seq }); await forgetWaiting(); setCloudStatus(null) },
     syncNow: () => { cloud.current?.flush(); cloud.current?.pull(); cloud.current?.refreshStock() },
   }

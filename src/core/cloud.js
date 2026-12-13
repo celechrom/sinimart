@@ -16,7 +16,7 @@ import { readOutbox, writeOutbox } from './persist'
 export const DEFAULT_URL = 'https://pspmhzseebgskmmxdvkh.supabase.co'
 export const DEFAULT_KEY = 'sb_publishable_wDts5Dor3ya0Mv0s1aN38A_A9Rfnf_g'
 
-export const ARRAY_COLLS = ['stores', 'items', 'categories', 'discounts', 'taxes', 'customers', 'employees', 'roles', 'suppliers', 'promotions', 'purchaseOrders', 'transfers', 'receivings', 'openTickets', 'shifts', 'timecards', 'receipts', 'stockMoves', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses', 'documents', 'ticketHistory', 'activityLog']
+export const ARRAY_COLLS = ['stores', 'items', 'categories', 'discounts', 'taxes', 'customers', 'employees', 'roles', 'suppliers', 'promotions', 'purchaseOrders', 'transfers', 'receivings', 'openTickets', 'shifts', 'timecards', 'receipts', 'stockMoves', 'creditTx', 'batches', 'auditLog', 'priceHistory', 'tagQueue', 'priceAlerts', 'vouchers', 'voucherTx', 'devices', 'salePages', 'expenses', 'documents', 'ticketHistory', 'activityLog', 'damaged']
 export const META = ['settings', 'counters']
 // history collections: only recent rows are kept on each device (all stay in the cloud)
 const HEAVY = { receipts: 'date', stockMoves: 'date', timecards: 'in', shifts: 'openedAt', receivings: 'createdAt', transfers: 'createdAt', auditLog: 'at', priceHistory: 'at', batches: 'receivedAt', ticketHistory: 'at', activityLog: 'at' }
@@ -36,6 +36,16 @@ const writeTime = (k, v) => writeText(k, v || null)
 const refusedByDatabase = (error) => /^(22|23)/.test(String(error?.code || ''))
 export const loadCfg = () => readJson(CFG)
 export const saveCfg = (c) => writeJson(CFG, c || null)
+// The Damaged list (returns kept apart from the shelf) was not sent to the cloud before Dec 2026, so each device
+// held only its own. What a device already has goes up once; from then on the list syncs like every other.
+// Returns how many records were queued.
+export function sendOldLists(engine, db) {
+  if (loadCfg()?.damagedSent) return 0
+  const ch = (db?.damaged || []).filter((x) => x?.id).map((x) => ({ coll: 'damaged', id: x.id, data: x }))
+  engine.enqueue(ch)
+  saveCfg({ ...loadCfg(), damagedSent: true })
+  return ch.length
+}
 // signing out of the cloud: nothing is left waiting for it
 export async function forgetWaiting() { await writeOutbox([]); forget(SINCE); forget(TOLD) }
 export function deviceCode() {
