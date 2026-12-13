@@ -8,35 +8,11 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { builds, launch, device, storedDb, problems } from './helpers.mjs'
 import { serve } from './serve.mjs'
+import { fakeCloud } from './fakecloud.mjs'
 
 let server, browser
 before(async () => { server = await serve(builds.demo); browser = await launch() })
 after(async () => { await browser?.close(); await server?.close() })
-
-// A stand-in for the Supabase client (makeClient uses window.__SM_TEST_CLIENT): the owner's one account and its
-// password, what reached the cloud, and every sign-out asked for. This device is already connected to the cloud.
-function fakeCloud() {
-  const S = window.__cloud = { session: { access_token: 'a' }, password: 'owner-pass-1', sent: [], signOuts: [], listeners: new Set() }
-  if (!localStorage.getItem('sinimart-cloud')) localStorage.setItem('sinimart-cloud', JSON.stringify({ url: 'https://example.supabase.co', key: 'k', email: 'owner@sinimart.test', orgId: 'org1', orgName: 'Sini Mart', device: 'TT1', retentionDays: 90, posStore: 'st_1', lastPull: new Date().toISOString(), damagedSent: true }))
-  const refused = { code: '42501', message: 'permission denied for table docs' }
-  const query = () => { const q = new Proxy({}, { get: (_, k) => (k === 'then' ? (ok, no) => Promise.resolve(S.session ? { data: [], error: null } : { data: null, error: refused }).then(ok, no) : () => q) }); return q }
-  window.__SM_TEST_CLIENT = () => ({
-    auth: {
-      getSession: async () => ({ data: { session: S.session } }),
-      signInWithPassword: async ({ password }) => {
-        if (password !== S.password) return { data: {}, error: { message: 'Invalid login credentials' } }
-        S.session = { access_token: 'b' }
-        return { data: { session: S.session }, error: null }
-      },
-      signOut: async (o) => { S.signOuts.push(o || {}); S.session = null; return { error: null } },
-      onAuthStateChange: (cb) => { S.listeners.add(cb); return { data: { subscription: { unsubscribe: () => S.listeners.delete(cb) } } } },
-    },
-    from: () => ({ upsert: async (rows) => (S.session ? (S.sent.push(...rows), { error: null }) : { error: refused }), select: () => query() }),
-    rpc: async () => (S.session ? { data: [{ id: 'org1', name: 'Sini Mart' }], error: null } : { data: null, error: refused }),
-    channel: () => { const ch = { on: () => ch, subscribe: () => ch }; return ch },
-    removeChannel() {},
-  })
-}
 
 test('a till signed out of the cloud keeps selling, and the sales that waited go up once the owner signs in again', { timeout: 120000 }, async () => {
   const { page, context, errors } = await device(browser, { width: 1280, height: 800 })

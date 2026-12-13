@@ -5,7 +5,8 @@ import { uid } from './format'
 import { demoDb } from './demo'
 import { plainPins, applyPinHashes } from './pins'
 import { readRaw, writeRaw, updateRaw, onOtherTabChange, logSaves, LOG_MAX, changesBetween, changeSize } from './persist'
-import { Cloud, loadCfg, saveCfg, forgetWaiting, diffDb, applyRow, applyStockLevels, prune, deviceCode, indexer, sendOldLists, signOutHere, makeClient, signIn, myOrg } from './cloud'
+import { Cloud, loadCfg, saveCfg, forgetWaiting, diffDb, applyRow, applyStockLevels, prune, deviceCode, indexer, sendOldLists, signOutHere, makeClient, signIn, myOrg, tillShopToKeep, fillOtherShops, applyHistoryRow } from './cloud'
+import { loadDeviceStore } from './store'
 import { setLatestDb } from './live'
 import { activityOf, addActivity, currentActor } from './activity'
 import { sortedView } from './sorted'
@@ -96,6 +97,21 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
     commit(lines.length ? produce(next, (d) => addActivity(d, lines, who)) : next)
   }, [commit])
 
+  // Back Office on a device whose till kept only its own shop's history (they share one copy): the other shops'
+  // recent history comes back from the cloud, once. If it fails it is tried again the next time Back Office opens.
+  const fillIn = async (c) => {
+    const cfg = loadCfg(), kept = cfg?.shopOnly
+    if (!kept) return
+    try {
+      const n = await fillOtherShops(c.client, cfg.orgId, cfg.retentionDays || 90, kept, (rows) => commit(produce(cur.current, (d) => { const at = indexer(); for (const r of rows) applyHistoryRow(d, r, at) }), { toCloud: false }))
+      if (cloud.current !== c) return
+      const now = loadCfg() || {}
+      delete now.shopOnly
+      saveCfg(now)
+      if (n) hooks.current.say(`Other shops' sales brought back to this device from the cloud`)
+    } catch { /* next time */ }
+  }
+
   // client: one already signed in (signing in again); otherwise the engine makes its own
   const startCloud = useCallback(async (cfg, client) => {
     // the engine being replaced hands over every change it still holds (its last save may not be on the device yet)
@@ -110,13 +126,14 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
       applyRows: (rows) => commit(produce(cur.current, (d) => { const at = indexer(rows.length <= 16); for (const r of rows) applyRow(d, r, at) }), { toCloud: false }),
       setStock: (levels) => commit(produce(cur.current, (d) => applyStockLevels(d, levels)), { toCloud: false }),
       onStatus: setCloudStatus,
-      onStalled: (s) => hooks.current.onStalled({ ...s, db: cur.current, device: deviceCode(), shopId: cfg.posStore }),
+      onStalled: (s) => hooks.current.onStalled({ ...s, db: cur.current, device: deviceCode(), shopId: loadDeviceStore('pos') || cfg.posStore }),
       onSignedOut: (n) => hooks.current.say(`Not saving to the cloud: this device is signed out.${n ? ` ${n} change${n > 1 ? 's are' : ' is'} kept on it.` : ''} Sign in again with the owner's cloud password.`),
     })
     cloud.current = c
     const ok = await c.start()
-    if (ok && cloud.current === c) sendOldLists(c, cur.current)
-  }, [commit])
+    if (ok && cloud.current === c) { sendOldLists(c, cur.current); if (app === 'bo') fillIn(c) }
+  }, [commit, app]) // eslint-disable-line react-hooks/exhaustive-deps
+
 
   useEffect(() => {
     let alive = true
@@ -125,8 +142,15 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
       // eslint-disable-next-line no-undef
       let d = raw ? migrate(raw) : (__SM_DEMO__ ? demoDb() : seedDb())
       const cfg = loadCfg()
+      // Back Office in use here: the till on this device keeps every shop's history from now on (they share this copy).
+      // Versions before Dec 2026 dropped other shops on any device connected from the till (cfg.posStore) and left no
+      // mark: such a copy is filled in once too (fillIn).
+      if (cfg?.orgId && app === 'bo') saveCfg({ ...cfg, boUsed: Date.now(), ...(!cfg.filledOnce && cfg.posStore ? { shopOnly: cfg.shopOnly || cfg.posStore, filledOnce: true } : {}) })
+      const keep = cfg?.orgId ? tillShopToKeep(app, loadCfg(), loadDeviceStore('pos')) : null
       // (prune only replaces whole lists, so a plain copy of the top level is enough — no draft of every record)
-      if (cfg?.orgId) { d = { ...d }; prune(d, cfg.retentionDays || 90, app === 'pos' ? cfg.posStore : null) }
+      if (cfg?.orgId) { d = { ...d }; prune(d, cfg.retentionDays || 90, keep) }
+      // this copy now lacks the other shops' history: Back Office on this device fetches it back (fillIn)
+      if (keep) saveCfg({ ...loadCfg(), shopOnly: keep })
       if (!alive) return
       if (!d._stamp) d = { ...d, _stamp: uid('s') }
       stamp.current = d._stamp

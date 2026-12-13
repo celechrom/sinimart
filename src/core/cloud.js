@@ -184,6 +184,44 @@ export function prune(d, days, storeId) {
   }
 }
 
+// The shop whose history a till keeps (other shops' sales, stock moves and ticket copies are dropped at start; the
+// cloud keeps everything). The POS and Back Office on one device share ONE copy of the data, so a till on a device
+// where Back Office was used in the last 30 days keeps every shop: before Dec 2026 Back Office on such a phone missed
+// other shops' sales. The till's shop is the one it is in now (it can move), else the one it was connected in.
+export const BO_KEEPS_ALL_MS = 30 * 86400000
+const HISTORY_BY_SHOP = ['receipts', 'stockMoves', 'ticketHistory']
+export function tillShopToKeep(app, cfg, deviceShop, now = Date.now()) {
+  if (app !== 'pos' || !cfg) return null
+  if (cfg.boUsed && now - cfg.boUsed < BO_KEEPS_ALL_MS) return null
+  return deviceShop || cfg.posStore || null
+}
+// Other shops' recent history, for a device whose copy held only its till's shop: fetched from the cloud and handed to
+// onRows a page at a time. Returns how many records came.
+export async function fillOtherShops(client, orgId, days, keptShop, onRows, now = Date.now()) {
+  const cut = now - days * 86400000
+  let n = 0
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await client.from('docs').select('coll,id,data,deleted,ts').eq('org_id', orgId).eq('deleted', false)
+      .in('coll', HISTORY_BY_SHOP).neq('store_id', keptShop).gte('ts', cut).order('coll').order('id').range(from, from + 999)
+    if (error) throw error
+    if (data.length) onRows(data)
+    n += data.length
+    if (data.length < 1000) break
+  }
+  return n
+}
+// A record of past history from the cloud (filling in what this device dropped): added when the device lacks it, never
+// replacing the copy it has, and never moving stock (the cloud's stock levels already count every stock move).
+export function applyHistoryRow(d, row, at) {
+  const { coll, id, data, deleted } = row
+  if (deleted || !data || !HISTORY_BY_SHOP.includes(coll)) return
+  const arr = d[coll] || (d[coll] = [])
+  const where = at?.of(d, coll)
+  const i = where ? where.get(id) ?? -1 : arr.findIndex((x) => x.id === id)
+  if (i >= 0) return
+  arr.push(data); where?.set(id, arr.length - 1)
+}
+
 // The engine
 export class Cloud {
   constructor(cfg, h) {
