@@ -55,6 +55,7 @@ jobs:
     outputs:
       sha: ${{ steps.pick.outputs.sha }}
       name: ${{ steps.pick.outputs.name }}
+      stamp: ${{ steps.pick.outputs.stamp }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -105,6 +106,11 @@ jobs:
           name=$(git tag -l 'shops-*' | sort | tail -1)
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-list -n1 "$name")" >> "$GITHUB_OUTPUT"
+          # The build number is the time of THIS release, not of the commit. A till refuses to sell on a build older
+          # than the newest one that has used the shop's data, so a rolled-back version built with its old commit time
+          # would leave every till on "Update needed". With the release time, the version put back is the newest
+          # again, and tills still on the version that was taken back are the ones asked to update.
+          echo "stamp=$(date -u +%s)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: release
@@ -129,6 +135,7 @@ jobs:
           SINIMART_CHANNEL: shops
           SINIMART_COMMIT: ${{ needs.release.outputs.sha }}
           SINIMART_RELEASE: ${{ needs.release.outputs.name }}
+          SINIMART_STAMP: ${{ needs.release.outputs.stamp }}
         run: |
           git worktree add -q ../shops-src "$SINIMART_COMMIT"
           cd ../shops-src
