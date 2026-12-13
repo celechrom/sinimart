@@ -1,8 +1,10 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useDeferredValue } from 'react'
 import { Download, ArrowUpDown } from 'lucide-react'
 import { money, r2, toCsv, downloadFile } from '../core/format'
 import { can, storeName } from '../core/model'
 import { useStore } from '../core/store'
+import { SearchBox } from '../core/ui'
+import { useMore } from '../core/more'
 import { useRange, filterReceipts, Delta } from './reportkit'
 
 // Sales by item
@@ -12,6 +14,7 @@ export function SalesByItem({ db, user }) {
   const { storeId } = useStore()
   const range = useRange('30')
   const [cat, setCat] = useState('all')
+  const [q, setQ] = useState('')
   const [sort, setSort] = useState(['net', -1])
   const showCost = can(db, user, 'bo.viewCost')
   // looked up once per line, so keep them by id instead of searching the whole item list each time
@@ -33,17 +36,26 @@ export function SalesByItem({ db, user }) {
     }
     return by
   }
-  const cur = agg(filterReceipts(db, range, storeId))
-  const prev = agg(filterReceipts(db, { ...range, a: range.prevA, b: range.prevB }, storeId))
+  // added up once for the dates and shop chosen — not again for every letter typed in the search box
+  const [cur, prev] = useMemo(() => [agg(filterReceipts(db, range, storeId)), agg(filterReceipts(db, { ...range, a: range.prevA, b: range.prevB }, storeId))],
+    [db.receipts, itemById, storeId, range.a, range.b, range.prevA, range.prevB, range.label]) // eslint-disable-line react-hooks/exhaustive-deps
   let rows = Object.entries(cur).map(([k, x]) => ({ k, ...x, profit: x.net - x.cost, margin: x.net ? (1 - x.cost / x.net) * 100 : 0, prevNet: prev[k]?.net || 0 }))
   if (cat !== 'all') rows = rows.filter((x) => x.cat === cat)
+  // search by name, words in any order; the totals above then say how much of it was sold
+  // the box shows each letter at once; the list follows a moment later, so typing never waits for it
+  const typed = useDeferredValue(q)
+  const words = typed.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length) rows = rows.filter((x) => words.every((w) => x.name.toLowerCase().includes(w)))
   rows.sort((a, b) => (a[sort[0]] > b[sort[0]] ? 1 : a[sort[0]] < b[sort[0]] ? -1 : 0) * sort[1])
   const tot = rows.reduce((a, x) => ({ qty: a.qty + x.qty, net: a.net + x.net, profit: a.profit + x.profit }), { qty: 0, net: 0, profit: 0 })
   const catName = (id) => db.categories.find((c) => c.id === id)?.name || '—'
+  // the first 100 rows are drawn; more come as the list is scrolled (totals and Export always cover every row)
+  const [shown, more] = useMore(rows, [typed, cat, sort.join(), storeId, range.label].join('|'))
   const H = ({ k, children, num }) => <th className={num ? 'num' : ''} style={{ cursor: 'pointer' }} onClick={() => setSort([k, sort[0] === k ? -sort[1] : -1])}>{children} {sort[0] === k && <ArrowUpDown size={11} />}</th>
   return (
     <>
       <div className="toolbar">
+        <SearchBox value={q} onChange={setQ} ph="Item name" />
         {range.ui}
         <select aria-label="Category" className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <div style={{ flex: 1 }} />
@@ -59,10 +71,11 @@ export function SalesByItem({ db, user }) {
       <div className="card tbl-wrap">
         <table className="tbl">
           <thead><tr><H k="name">Item</H><th className="hide-sm">Category</th><H k="qty" num>Qty</H><H k="net" num>Net sales</H><th className="num hide-sm">vs prev.</th>{showCost && <><H k="profit" num>Profit</H><H k="margin" num>Margin</H></>}</tr></thead>
-          <tbody>{rows.map((x) => <tr key={x.k}><td>{x.name}</td><td className="hide-sm muted">{catName(x.cat)}</td><td className="num">{x.qty}</td><td className="num">{m(x.net)}</td><td className="num hide-sm"><Delta now={x.net} prev={x.prevNet} /></td>
+          <tbody>{shown.map((x) => <tr key={x.k}><td>{x.name}</td><td className="hide-sm muted">{catName(x.cat)}</td><td className="num">{x.qty}</td><td className="num">{m(x.net)}</td><td className="num hide-sm"><Delta now={x.net} prev={x.prevNet} /></td>
             {showCost && <><td className="num">{m(x.profit)}</td><td className="num">{x.margin.toFixed(0)}%</td></>}</tr>)}
-            {!rows.length && <tr><td colSpan={7} className="muted">No sales in this period</td></tr>}</tbody>
+            {!rows.length && <tr><td colSpan={7} className="muted">{words.length ? `No sales of “${typed.trim()}” in this period` : 'No sales in this period'}</td></tr>}</tbody>
         </table>
+        {more}
       </div>
     </>
   )
