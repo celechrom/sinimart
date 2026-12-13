@@ -2,24 +2,12 @@
 // (It used to need a "Sell on credit" permission that managers had and cashiers could be denied.)
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { builds, launch, device } from './helpers.mjs'
+import { builds, launch, device, patchDb } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser
 before(async () => { server = await serve(builds.demo); browser = await launch() })
 after(async () => { await browser?.close(); await server?.close() })
-
-// change the shop data stored on this device, then the page reads it afresh
-const patchDb = (page, body) => page.evaluate(async (body) => {
-  const open = () => new Promise((res, rej) => { const r = indexedDB.open('sinimart-data', 1); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })
-  for (let i = 0; i < 50; i++) { const d = await open(); const has = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(!!q.result) }); d.close(); if (has) break; await new Promise((r) => setTimeout(r, 100)) }
-  const d = await open()
-  const db = await new Promise((r) => { const q = d.transaction('kv').objectStore('kv').get('db'); q.onsuccess = () => r(q.result) })
-  new Function('db', body)(db)
-  db._stamp = 'patched' + Math.random()
-  await new Promise((r) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(db, 'db'); t.oncomplete = r })
-  d.close()
-}, body)
 
 test('a cashier whose role has no credit setting can still sell on hutang and take a repayment', { timeout: 120000 }, async () => {
   const d = await device(browser, { width: 1280, height: 800 })
