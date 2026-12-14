@@ -94,8 +94,9 @@ function DocumentsPage({ db, setDb, user, kind }) {
       if (made) { setEdit(null); setViewId(made.id) }
       return
     }
+    // id and number are taken inside the change: a record that already existed can't be read after it
     let saved = null
-    setDb((d) => { saved = saveDoc(d, doc, user); return d })
+    setDb((d) => { const { id, no } = saveDoc(d, doc, user); saved = { id, no }; return d })
     setEdit(null); setViewId(saved.id); toast(`${KINDS[doc.kind].name} ${saved.no} saved`)
   }
 }
@@ -208,7 +209,7 @@ function DocView({ db, setDb, user, doc, onClose, onEdit, onOpen }) {
   }
   return (
     <Modal wide title={`${k.name} ${doc.no}`} onClose={onClose} footer={<>
-      <button className="btn" onClick={() => printA4(<DocPaper db={db} doc={doc} />)}><Printer size={16} />Print / PDF</button>
+      <button className="btn" onClick={() => printA4(<DocPaper db={db} doc={doc} />, [doc.no, to.name].filter(Boolean).join(' '))}><Printer size={16} />Print / PDF</button>
       <button className="btn" onClick={send}><MessageCircle size={16} />WhatsApp</button>
       <div style={{ flex: 1 }} />
       {doc.kind !== 'invoice' && ['open', 'unpaid'].includes(doc.status) && <button className="btn ghost danger" onClick={cancel}><Trash2 size={16} />Cancel {k.name.toLowerCase()}</button>}

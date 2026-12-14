@@ -184,10 +184,11 @@ export function printNode(node) {
   PrintBus.set?.({ node, print: true })
 }
 // print a full A4 page (quotations, invoices, bills); the print dialog can also save it as a PDF
-export function printA4(node) {
+// title: the name the computer offers for the PDF
+export function printA4(node, title) {
   let host = document.getElementById('print-root')
   if (!host) { host = document.createElement('div'); host.id = 'print-root'; document.body.appendChild(host) }
-  PrintBus.set?.({ node, print: true, a4: true })
+  PrintBus.set?.({ node, print: true, a4: true, title })
 }
 // print once the slip is on the page with its pictures (shop logo, QR) and letters loaded
 export async function printWhenDrawn(root) {
@@ -205,8 +206,10 @@ export function PrintHost() {
     if (!data?.print || !host) return
     // A4 pages need their own paper size while they print
     const page = data.a4 ? document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '@media print{@page{size:A4;margin:12mm}}' })) : null
+    const was = document.title
+    if (data.title) document.title = data.title
     printWhenDrawn(host)
-    return () => page?.remove()
+    return () => { page?.remove(); document.title = was }
   }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!data || !host) return null
   return createPortal(data.a4 ? <div className="a4-paper">{data.node}</div> : data.node ? <div className="receipt-paper">{data.node}</div> : <ReceiptPaper receipt={data.receipt} db={data.db} />, host)

@@ -7,6 +7,7 @@ import { useStore } from '../core/store'
 import { normText } from './ocr/parse'
 import { logAudit } from '../core/audit'
 import { findCode } from '../items/catalog'
+import { ScanButton } from '../devices/Scanner'
 import { recordPrice, costAlert } from '../items/priceHistory'
 import { recordPurchase, supplierByName, itemsOfSupplier, lastBuyFrom } from './supplierItems'
 import { unitsOf, fmtQty } from '../items/units'
@@ -359,7 +360,12 @@ function TransferEditor({ db, user, t: init, lockFrom, lockTo, onClose, onSend }
   // an item with one combined stock for all shops has nothing to move between shops
   const items = db.items.filter((i) => i.trackStock && !i.hasVariants && !i.sharedStock)
   const matches = searchItems(items.filter((i) => !t.lines.some((l) => l.itemId === i.id)), q, 8)
-  const add = (i) => { setT({ ...t, lines: [...t.lines, { itemId: i.id, qty: 1 }] }); setQ('') }
+  // one line per item, the item added last on top: an item that is already on the list gets one more and moves to the top
+  const add = (i) => { setT((x) => { const old = x.lines.find((l) => l.itemId === i.id); const line = old ? { ...old, qty: r2((Number(old.qty) || 0) + 1) } : { itemId: i.id, qty: 1 }; return { ...x, lines: [line, ...x.lines.filter((l) => l.itemId !== i.id)] } }); setQ('') }
+  // an item already on the list is not offered in the list below, but its barcode or full name still counts one more
+  const enter = (text) => { const ex = findCode(items, text)?.item || searchItems(items, text, 1)[0]; if (ex) add(ex); return ex }
+  // the camera read a barcode: a code no item here has stays in the box, so the person sees what was read
+  const scanned = (code) => { const hit = findCode(items, code)?.item; if (hit) return add(hit); setQ(code); toast('Item not found: ' + code) }
   // whole numbers for pieces, at least 1, never more than the source shop has
   const lineErr = (l) => { const it = db.items.find((i) => i.id === l.itemId); const n = Number(l.qty); const src = stockOf(it, t.from)
     return l.qty === '' || isNaN(n) ? 'Type a quantity' : n <= 0 ? 'At least 1' : it?.soldBy !== 'weight' && !Number.isInteger(n) ? 'Whole number' : !req && n > src ? `Only ${src} at ${storeName(db, t.from)}` : '' }
@@ -376,7 +382,7 @@ function TransferEditor({ db, user, t: init, lockFrom, lockTo, onClose, onSend }
         <Field label={req ? 'Ask shop' : 'From shop'}><select className="input" value={t.from} disabled={!!lockFrom || answer} onChange={(e) => setT({ ...t, from: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
         <Field label={req ? 'Deliver to' : 'To shop'}><select className="input" value={t.to} disabled={!!lockTo || answer} onChange={(e) => setT({ ...t, to: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
       </div>
-      <Field label="Add item (search or scan)"><input className="input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(items, q)?.item || matches[0]; if (ex) add(ex) } }} />
+      <Field label="Add item (search or scan)"><div className="row"><input aria-label="Add item (search or scan)" className="input grow" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) enter(q) }} /><ScanButton onCode={scanned} /></div>
         {matches.map((i) => <div key={i.id} className="list-item" onClick={() => add(i)}><span className="grow">{i.name}</span><span className="muted small">{stockOf(i, t.from)} at source</span></div>)}</Field>
       <table className="tbl"><thead><tr><th>Item</th><th className="num">At source</th><th className="num">At destination</th><th className="num">{req ? 'Ask for' : 'Send'}</th><th /></tr></thead>
         <tbody>{t.lines.map((l, k) => { const it = db.items.find((i) => i.id === l.itemId); const src = stockOf(it, t.from); return (
