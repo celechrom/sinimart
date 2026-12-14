@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import JsBarcode from 'jsbarcode'
 import { Printer, Search, Plus, Trash2, Tags, X, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
 import { money, fmtDate } from '../core/format'
-import { Modal, toast, askConfirm, PrintBus, printWhenDrawn } from '../core/ui'
+import { Modal, toast, askConfirm, PrintBus, printWhenDrawn, rowButton } from '../core/ui'
 import { storeName, ALL } from '../core/model'
 import { priceOf } from './catalog'
 import { useStore } from '../core/store'
@@ -209,8 +209,8 @@ export function LabelsPage({ db, setDb }) {
       <div className="row" style={{ alignItems: 'flex-start', gap: 18, flexWrap: 'wrap' }}>
         <div className="card card-pad" style={{ flex: '1 1 380px' }}>
           <div className="row" style={{ position: 'relative', marginBottom: 10 }}><Search size={16} style={{ position: 'absolute', left: 10, color: 'var(--muted)' }} />
-            <input className="input" style={{ paddingLeft: 32 }} placeholder="Add item — search or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(sellable, q)?.item || matches[0]; if (ex) { add(ex.id); setQ('') } } }} /></div>
-          {matches.map((i) => <div key={i.id} className="list-item" onClick={() => { add(i.id); setQ('') }}><span className="grow">{i.name}</span><Plus size={16} /></div>)}
+            <input className="input" aria-label="Add an item" style={{ paddingLeft: 32 }} placeholder="Add item — search or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(sellable, q)?.item || matches[0]; if (ex) { add(ex.id); setQ('') } } }} /></div>
+          {matches.map((i) => <div key={i.id} className="list-item" {...rowButton(() => { add(i.id); setQ('') })}><span className="grow">{i.name}</span><Plus size={16} /></div>)}
           <div className="row" style={{ flexWrap: 'wrap', gap: 8, margin: '6px 0 12px' }}>
             {queue.length > 0 && <button className="btn sm" onClick={() => queue.forEach((t) => add(t.id))}><Tags size={14} />Prices changed ({queue.length})</button>}
             {recent.length > 0 && <button className="btn sm" onClick={() => recent.forEach((id) => add(id))}>Received this week ({recent.length})</button>}

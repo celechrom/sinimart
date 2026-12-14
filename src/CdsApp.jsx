@@ -1,6 +1,7 @@
 // Customer display: shown on the second screen (iMin Swan 2 Pro via the Sini Mart
 // Android app, or a second monitor on a PC). Read-only; follows the POS.
 import { useEffect, useRef, useState } from 'react'
+import { Tag, Undo2 } from 'lucide-react'
 import { cdsListen } from './sales/cds'
 import Mascot3D from './core/Mascot3D'
 import { qrDataUrl } from './money/duitnow'
@@ -77,7 +78,7 @@ export default function CdsApp() {
         {msg.type === 'ticket' && !empty && <>
           {msg.customer && <div className="cds-cust">Hi, {msg.customer}!</div>}
           <div className="cds-lines">{lines.map((l, i) => (
-            <div key={i} className="cds-line"><div className="grow"><b>{l.name}</b>{l.promo && <div className="cds-promo">🏷 {l.promo} −{fmt(l.promoDiscount, cur)}</div>}</div><span className="cds-q">× {Math.abs(l.qty)}{l.qty < 0 ? ' ↩' : ''}</span><span className="cds-a">{fmt(l.gross, cur)}</span></div>
+            <div key={i} className="cds-line"><div className="grow"><b>{l.name}</b>{l.promo && <div className="cds-promo"><Tag size="0.9em" aria-hidden="true" /> {l.promo} −{fmt(l.promoDiscount, cur)}</div>}</div><span className="cds-q">× {Math.abs(l.qty)}{l.qty < 0 && <> <Undo2 size="0.9em" aria-label="returned" /></>}</span><span className="cds-a">{fmt(l.gross, cur)}</span></div>
           ))}</div>
           <div className="cds-totals">
             {msg.discount > 0 && <div className="cds-save">You save {fmt(msg.discount, cur)}</div>}
@@ -92,7 +93,7 @@ export default function CdsApp() {
         {msg.type === 'done' && <div className="cds-center">
           <div className="cds-hello">{th ? th.thanks : 'Terima kasih!'}</div><div className="cds-sub">{th ? 'Terima kasih · Thank you for shopping with us' : 'Thank you for shopping with us'}</div>
           {msg.change > 0 && <div className="cds-change">Change: <b>{fmt(msg.change, cur)}</b></div>}
-          {msg.saved > 0 && <div className="cds-save">You saved {fmt(msg.saved, cur)} today 🎉</div>}
+          {msg.saved > 0 && <div className="cds-save">You saved {fmt(msg.saved, cur)} today</div>}
           {promo && <div className="cds-festpromo">{promo}</div>}
         </div>}
       </main>

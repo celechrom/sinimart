@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { Rocket, Trash2, MonitorSmartphone, Plus, Send, QrCode, Upload, CheckCircle2, AlertTriangle, LogOut, Tag, Bell, Copy, Link } from 'lucide-react'
 import jsQR from 'jsqr'
 import { uid, fmtDT, openExternal } from '../core/format'
-import { Modal, Field, SwitchRow, toast, askConfirm } from '../core/ui'
+import { Modal, Field, SwitchRow, toast, askConfirm, rowButton } from '../core/ui'
 import { storeName, nameCase } from '../core/model'
 import { deviceCode } from '../core/cloud'
 import { sendTelegram, sendWhatsApp, daySummaryText } from '../core/alerts'
@@ -66,9 +66,9 @@ export function GoLive({ db, setDb, user }) {
         <Field label="Business name"><input className="input" value={o.biz} onChange={(e) => setO({ ...o, biz: e.target.value })} /></Field>
         <Field label="Shops (name, address and phone print on receipts)">
           {shops.map((x, k) => <div key={x.id} className="grid3" style={{ marginBottom: 6 }}>
-            <input aria-label={'Name of shop ' + (k + 1)} className="input caps" value={x.name} onChange={(e) => setShops(shops.map((y, j) => (j === k ? { ...y, name: nameCase(db, e.target.value) } : y)))} />
-            <input className="input" placeholder="Address" value={x.address || ''} onChange={(e) => setShops(shops.map((y, j) => (j === k ? { ...y, address: e.target.value } : y)))} />
-            <input className="input" placeholder="Phone" value={x.phone || ''} onChange={(e) => setShops(shops.map((y, j) => (j === k ? { ...y, phone: e.target.value } : y)))} />
+            <label className="mini-field"><span>{'Shop ' + (k + 1)}</span><input className="input caps" value={x.name} onChange={(e) => setShops(shops.map((y, j) => (j === k ? { ...y, name: nameCase(db, e.target.value) } : y)))} /></label>
+            <label className="mini-field"><span>Address</span><input className="input" placeholder="Address" value={x.address || ''} onChange={(e) => setShops(shops.map((y, j) => (j === k ? { ...y, address: e.target.value } : y)))} /></label>
+            <label className="mini-field"><span>Phone</span><input className="input" placeholder="Phone" value={x.phone || ''} onChange={(e) => setShops(shops.map((y, j) => (j === k ? { ...y, phone: e.target.value } : y)))} /></label>
           </div>)}
         </Field>
         <h4>Remove demo data</h4>
@@ -177,7 +177,7 @@ export function DevicesPage({ db, setDb, cloud }) {
     <>
       <AppLinkCard />
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Device</th><th className="hide-sm">Type</th><th>Shop</th><th className="hide-sm">Apps</th><th className="num">Last seen</th><th /></tr></thead>
-        <tbody>{list.map((x) => <tr key={x.id} className={x.revoked ? '' : 'click'} onClick={() => !x.revoked && setEdit({ ...x })}>
+        <tbody>{list.map((x) => <tr key={x.id} className={x.revoked ? '' : 'click'} {...(x.revoked ? {} : rowButton(() => setEdit({ ...x })))}>
           <td><b>{x.name}</b>{x.id === deviceCode() && <span className="badge green" style={{ marginLeft: 6 }}>this device</span>}<div className="small muted">code {x.id}</div></td>
           <td className="hide-sm">{x.kind || '—'}</td><td>{x.storeId ? storeName(db, x.storeId) : '—'}{x.assignedStoreId && x.assignedStoreId !== x.storeId && db.stores.some((s) => s.id === x.assignedStoreId) && <div className="small muted">set to {storeName(db, x.assignedStoreId)}</div>}</td>
           <td className="hide-sm small">{Object.keys(x.apps || {}).map((a) => (a === 'pos' ? 'POS' : 'Back Office')).join(', ')}</td>

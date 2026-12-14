@@ -5,7 +5,7 @@ import { photoForAi, aiCall, aiReady } from '../ai/ai'
 import { money, r2, uid, downloadFile, fmtDate } from '../core/format'
 import { ALL, storeName } from '../core/model'
 import { useStore } from '../core/store'
-import { toast, askConfirm, Modal, Field } from '../core/ui'
+import { toast, askConfirm, Modal, Field, rowButton } from '../core/ui'
 import { monthRange, expensesIn, expenseCats, expensesCsv, profitLoss, plCsv } from './expenses'
 import { saveExpense } from './money'
 import { openShiftOf, severalOpen, manyTills } from '../core/shifts'
@@ -79,8 +79,8 @@ export function Expenses({ db, setDb, user, cloud }) {
         <table className="tbl">
           <thead><tr><th>Date</th>{storeId === ALL && <th>Shop</th>}<th>Category</th><th className="hide-sm">Paid to</th><th className="num">Amount</th></tr></thead>
           <tbody>
-            {list.map((x) => <tr key={x.id} className="click" onClick={() => setEdit({ ...x })}><td>{fmtDate(x.date)}</td>{storeId === ALL && <td>{x.storeId ? storeName(db, x.storeId) : 'All shops'}</td>}<td>{x.category}{x.note ? <div className="small muted">{x.note}</div> : null}</td><td className="hide-sm">{x.vendor}</td><td className="num">{m(x.amount)}</td></tr>)}
-            {!list.length && <tr><td colSpan={5} className="empty">No expenses in {month}</td></tr>}
+            {list.map((x) => <tr key={x.id} className="click" {...rowButton(() => setEdit({ ...x }))}><td>{fmtDate(x.date)}</td>{storeId === ALL && <td>{x.storeId ? storeName(db, x.storeId) : 'All shops'}</td>}<td>{x.category}{x.note ? <div className="small muted">{x.note}</div> : null}</td><td className="hide-sm">{x.vendor}</td><td className="num">{m(x.amount)}</td></tr>)}
+            {!list.length && <tr><td colSpan={5} className="empty">{`No expenses in ${month}. Press Add manually or take a photo of the bill.`}</td></tr>}
           </tbody>
         </table>
       </div>

@@ -2,7 +2,7 @@ import { NAME_MAX } from '../core/valid'
 import { useState } from 'react'
 import { Plus, Trash2, Store, ShieldCheck } from 'lucide-react'
 import { uid } from '../core/format'
-import { Modal, Field, SwitchRow, toast, askConfirm } from '../core/ui'
+import { Modal, Field, SwitchRow, toast, askConfirm, rowButton } from '../core/ui'
 import { POS_PERMS, BO_PERMS, stockOf } from '../core/model'
 
 // Roles & access
@@ -16,7 +16,7 @@ export function Roles({ db, setDb }) {
     <>
       <div className="toolbar"><button className="btn primary" onClick={() => setEdit({ id: null, name: '', pos: true, backOffice: false, posPerms: { acceptPayments: true }, boPerms: {} })}><Plus size={16} />ADD ROLE</button></div>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Role</th><th>Access</th><th className="num">Employees</th></tr></thead>
-        <tbody>{db.roles.map((r) => <tr key={r.id} className={r.fixed ? '' : 'click'} onClick={() => !r.fixed && setEdit(structuredClone(r))}><td><ShieldCheck size={14} color="var(--brand)" /> {r.name}{r.fixed && <span className="badge gray" style={{ marginLeft: 6 }}>full access</span>}</td><td>{access(r)}</td><td className="num">{count(r.id)}</td></tr>)}</tbody></table></div>
+        <tbody>{db.roles.map((r) => <tr key={r.id} className={r.fixed ? '' : 'click'} {...(r.fixed ? {} : rowButton(() => setEdit(structuredClone(r))))}><td><ShieldCheck size={14} color="var(--brand)" /> {r.name}{r.fixed && <span className="badge gray" style={{ marginLeft: 6 }}>full access</span>}</td><td>{access(r)}</td><td className="num">{count(r.id)}</td></tr>)}</tbody></table></div>
       <div className="muted small">The Owner role always has full access and can't be changed.</div>
       {edit && (
         <Modal wide title={edit.id ? 'Edit role' : 'Create role'} onClose={() => setEdit(null)} footer={<>
@@ -52,7 +52,7 @@ export function Shops({ db, setDb }) {
     <>
       <div className="toolbar"><button className="btn primary" onClick={() => setEdit({ id: null, name: 'SINI MART ', address: '', phone: '', receiptHeader: '' })}><Plus size={16} />ADD SHOP</button></div>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Shop</th><th className="hide-sm">Address</th><th className="num">Items in stock</th><th className="num">Staff</th></tr></thead>
-        <tbody>{db.stores.map((s) => <tr key={s.id} className="click" onClick={() => setEdit({ ...s })}><td><Store size={14} color="var(--brand)" /> <b style={{ fontWeight: 600 }}>{s.name}</b></td><td className="hide-sm muted">{s.address || '—'}</td>
+        <tbody>{db.stores.map((s) => <tr key={s.id} className="click" {...rowButton(() => setEdit({ ...s }))}><td><Store size={14} color="var(--brand)" /> <b style={{ fontWeight: 600 }}>{s.name}</b></td><td className="hide-sm muted">{s.address || '—'}</td>
           <td className="num">{db.items.filter((i) => i.trackStock && !i.hasVariants && stockOf(i, s.id) > 0).length}{(() => { const n = db.items.filter((i) => i.trackStock && !i.hasVariants && stockOf(i, s.id) < 0).length; return n ? <div className="small" style={{ color: 'var(--danger)' }}>{n} below zero</div> : null })()}</td><td className="num">{db.employees.filter((e) => !e.storeIds?.length || e.storeIds.includes(s.id)).length}</td></tr>)}</tbody></table></div>
       {edit && (
         <Modal title={edit.id ? 'Edit shop' : 'Add shop'} onClose={() => setEdit(null)} footer={<>

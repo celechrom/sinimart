@@ -10,6 +10,7 @@ import { batchesLeft, daysTo } from '../stock/expiry'
 import { codesOf, levelsOf } from '../items/catalog'
 import { isBundle, bundleAvail } from '../stock/stockRules'
 import { ItemThumb } from '../items/Items'
+import { rowButton } from '../core/ui'
 import { searchItems } from '../items/catalog'
 
 export function PriceCheck({ db, storeId, user }) {
@@ -38,7 +39,7 @@ export function PriceCheck({ db, storeId, user }) {
       <div className="card card-pad">
         <div className="row"><ScanSearch size={22} color="var(--brand)" />
           <input ref={ref} autoFocus className="input grow" style={{ fontSize: 20, padding: 14 }} placeholder="Scan a barcode or type a name" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && look(q)} /></div>
-        {matches.length > 0 && <div style={{ marginTop: 8 }}>{matches.map((i) => <div key={i.id} className="list-item" onClick={() => { setHit({ item: i, unit: null }); setQ('') }}><span className="grow">{i.name}</span><b className="tnum">{i.price == null ? 'Variable' : m(i.price)}</b></div>)}</div>}
+        {matches.length > 0 && <div style={{ marginTop: 8 }}>{matches.map((i) => <div key={i.id} className="list-item" {...rowButton(() => { setHit({ item: i, unit: null }); setQ('') })}><span className="grow">{i.name}</span><b className="tnum">{i.price == null ? 'Variable' : m(i.price)}</b></div>)}</div>}
       </div>
       {hit?.notFound && <div className="card card-pad"><div className="empty"><Package size={36} />No item with code <b>{hit.notFound}</b></div></div>}
       {it && (

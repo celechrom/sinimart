@@ -130,11 +130,20 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     finish([{ type, amount: due, tendered: due }], r2(due - calc.total), 0)
   }
 
+  // Escape does what the Back arrow does (not on the finished sale, and not while a pop-up is open)
+  const splitOn = payments.length > 0
+  useEffect(() => {
+    if (done) return
+    const k = (e) => { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.modal-wrap')) { e.preventDefault(); if (splitOn) toast('Remove split payments first'); else onBack() } }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [done, splitOn, onBack])
+
   if (done) {
     const receipt = done.receipt
     return (
       <div className="payscreen">
-        <div className="topbar"><div className="title">{training ? 'Training sale complete (not saved)' : done.total < 0 ? (calc.lines.some((l) => l.qty > 0) ? 'Exchange complete' : 'Return complete') : 'Sale complete'}</div></div>
+        <header className="topbar"><h1 className="title">{training ? 'Training sale complete (not saved)' : done.total < 0 ? (calc.lines.some((l) => l.qty > 0) ? 'Exchange complete' : 'Return complete') : 'Sale complete'}</h1></header>
         <div className="pay-body"><div className="pay-main">
           <div className="done-check"><Check size={48} /></div>
           <div className="grid2" style={{ marginTop: 22, width: '100%', maxWidth: 520, textAlign: 'center' }}>
@@ -142,12 +151,14 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
             {done.total >= 0 && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(done.change)}</div><div className="muted">Change</div></div>}
           </div>
           <div className="pay-card" onPointerDownCapture={() => { touched.current = true }} onFocusCapture={() => { touched.current = true }}>
+            <label htmlFor="rc-phone" className="small muted" style={{ fontWeight: 600 }}>WhatsApp receipt</label>
             <div className="row">
-              <input className="input grow" type="tel" inputMode="tel" placeholder="Customer's phone for WhatsApp receipt" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <input id="rc-phone" className="input grow" type="tel" inputMode="tel" placeholder="Customer's phone for WhatsApp receipt" value={phone} onChange={(e) => setPhone(e.target.value)} />
               <button className="btn" disabled={!phone.replace(/\D/g, '') || !receipt} onClick={() => openExternal(waLink(phone, receiptText(receipt, db)))}><MessageCircle size={16} />WhatsApp</button>
             </div>
-            <div className="row" style={{ marginTop: 10 }}>
-              <input className="input grow" type="email" placeholder="Email receipt to…" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <label htmlFor="rc-email" className="small muted" style={{ fontWeight: 600, display: 'block', marginTop: 10 }}>Email receipt</label>
+            <div className="row">
+              <input id="rc-email" className="input grow" type="email" placeholder="Email receipt to…" value={email} onChange={(e) => setEmail(e.target.value)} />
               <button className="btn" disabled={!email || !emailOk(email) || !receipt} onClick={() => openExternal(`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(s.storeName + ' receipt #' + receipt.no)}&body=${encodeURIComponent(receiptText(receipt, db, true))}`)}><Mail size={16} />Send</button>
             </div>
             <button className="btn block" style={{ marginTop: 12 }} disabled={!receipt} onClick={() => printReceiptDirect(receipt, db)}><Printer size={18} />PRINT RECEIPT</button>
@@ -161,10 +172,10 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   if (giveBack || remaining === 0) {
     return (
       <div className="payscreen">
-        <div className="topbar">
+        <header className="topbar">
           <button className="iconbtn" aria-label="Back" onClick={onBack}><ArrowLeft size={24} /></button>
-          <div className="title">{ticket.name || (pureReturn ? 'Return' : giveBack ? 'Exchange' : 'Payment')}</div>
-        </div>
+          <h1 className="title">{ticket.name || (pureReturn ? 'Return' : giveBack ? 'Exchange' : 'Payment')}</h1>
+        </header>
         <div className="pay-body"><div className="pay-main">
           {training && <div className="training-bar" style={{ borderRadius: 8, marginBottom: 12 }}>TRAINING — nothing is saved</div>}
           <div className="pay-amount tnum">{m(giveBack ? Math.abs(calc.total) : 0)}</div>
@@ -189,13 +200,13 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
 
   return (
     <div className="payscreen">
-      <div className="topbar">
+      <header className="topbar">
         <button className="iconbtn" aria-label="Back" onClick={() => (payments.length ? toast('Remove split payments first') : onBack())}><ArrowLeft size={24} /></button>
-        <div className="title">{ticket.name || 'Payment'}</div>
+        <h1 className="title">{ticket.name || 'Payment'}</h1>
         <button className="btn sm" style={{ background: split ? '#fff' : 'transparent', color: split ? 'var(--brand-deep)' : '#fff', borderColor: 'rgba(255,255,255,.6)' }} onClick={() => !payments.length && setSplit(!split)}>
           <SplitSquareHorizontal size={16} />SPLIT
         </button>
-      </div>
+      </header>
       <div className="pay-body"><div className="pay-main">
         {training && <div className="training-bar" style={{ borderRadius: 8, marginBottom: 12 }}>TRAINING — not a real sale</div>}
         <div className="pay-amount tnum">{m(remaining)}</div>
@@ -223,8 +234,8 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
           </div>
         )}
         <div className="pay-card">
-          <label className="small muted" style={{ fontWeight: 600 }}>{split ? 'AMOUNT FOR THIS PAYMENT' : 'CASH RECEIVED'}</label>
-          <input className="input" style={{ fontSize: 24, padding: 14, marginTop: 6 }} type="number" inputMode="decimal" step="0.01" placeholder={(split ? remaining : cashDue).toFixed(2)} value={cash} onChange={(e) => setCash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && cashType && pay(cashType)} autoFocus={vcode == null} />
+          <label htmlFor="pay-cash" className="small muted" style={{ fontWeight: 600 }}>{split ? 'AMOUNT FOR THIS PAYMENT' : 'CASH RECEIVED'}</label>
+          <input id="pay-cash" className="input" style={{ fontSize: 24, padding: 14, marginTop: 6 }} type="number" inputMode="decimal" step="0.01" placeholder={(split ? remaining : cashDue).toFixed(2)} value={cash} onChange={(e) => setCash(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && cashType && pay(cashType)} autoFocus={vcode == null} />
           <div className="quick">{quick.map((v) => <button key={v} onClick={() => (split || !cashType ? setCash(String(v)) : pay(cashType, true, v))}>{m(v)}</button>)}</div>
           {noShift && <div className="rv-warn" style={{ margin: '8px 0' }}>No shift is open in this shop — take card, QR or e-wallet, or open a shift for cash.</div>}
           <div className="paytypes">

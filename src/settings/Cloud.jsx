@@ -3,7 +3,7 @@ import { Cloud as CloudIcon, CloudOff, RefreshCw, LogOut, Copy, CheckCircle2 } f
 import { needsSetup } from '../core/data'
 import { fmtDT } from '../core/format'
 import { CHANNEL } from '../core/channel'
-import { Field, toast, askConfirm } from '../core/ui'
+import { Field, toast, askConfirm, rowButton } from '../core/ui'
 import { DEFAULT_URL, DEFAULT_KEY, makeClient, signIn, signUp, myOrg, createOrg, uploadAll, downloadAll, deviceCode } from '../core/cloud'
 import setupSql from '../../supabase/setup.sql?raw'
 
@@ -14,7 +14,7 @@ export function SyncDot({ cloud, onSignIn }) {
   if (!cloud?.status) return null
   const st = cloud.status.state
   const [l, c] = LABEL[st] || [st, 'var(--muted)']
-  return <span className="sync-dot" title={`${l}${cloud.status.pending ? ` · ${cloud.status.pending} waiting` : ''}`} onClick={() => (st === 'signed-out' && onSignIn ? onSignIn() : cloud.syncNow?.())}>
+  return <span className="sync-dot" title={`${l}${cloud.status.pending ? ` · ${cloud.status.pending} waiting` : ''}`} {...rowButton(() => (st === 'signed-out' && onSignIn ? onSignIn() : cloud.syncNow?.()))}>
     {st === 'offline' || st === 'signed-out' ? <CloudOff size={16} /> : <CloudIcon size={16} />}<i style={{ background: c }} />{cloud.status.pending > 0 && <b>{cloud.status.pending}</b>}
   </span>
 }

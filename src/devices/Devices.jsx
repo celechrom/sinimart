@@ -1,6 +1,6 @@
 // Per-device hardware settings: receipt printer, cash drawer, customer display
 import { useState } from 'react'
-import { Tag, Printer, MonitorSmartphone, Usb, Cable, Smartphone, Wallet, Languages } from 'lucide-react'
+import { Tag, Printer, MonitorSmartphone, Usb, Cable, Smartphone, Wallet, Languages, Check } from 'lucide-react'
 import { Field, SwitchRow, toast } from '../core/ui'
 import { printerCfg, savePrinterCfg, connectPrinter, sendBytes, testBytes, openDrawer, isNativeApp, labelCfg, saveLabelCfg, connectLabelPrinter, pairedPrinters, scanBle, testLabel, labelLog, probeLabelPrinter } from './printer'
 import { openCdsWindow, cdsSend, hasNativeDisplay } from '../sales/cds'
@@ -86,7 +86,7 @@ function LabelPrinterSettings({ native }) {
         <div className="row" style={{ marginTop: 12, gap: 8, flexWrap: 'wrap' }}><button className="btn primary" disabled={c.mode === 'app' && !c.address} onClick={test}><Printer size={16} />Print a test label</button>
           {c.mode === 'app' && <button className="btn" disabled={!c.address || checking} onClick={check}>{checking ? 'Checking…' : 'Check connection'}</button>}</div>
         {c.mode === 'app' && result && <div className="rv-warn" style={{ marginTop: 10, background: result.ok ? '#e8f6ee' : '#fdecea', color: result.ok ? '#1d6b3f' : '#9b2c2c' }}>
-          <span style={{ flex: 1 }}>{result.ok ? '✓ ' : ''}{result.text}</span>
+          <span style={{ flex: 1 }}>{result.ok && <Check size={14} aria-hidden="true" />} {result.text}</span>
           {log && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setDetails(!details)}>{details ? 'Hide details' : 'Details'}</button>}
         </div>}
         {c.mode === 'app' && result && details && log && <div style={{ marginTop: 6 }}>

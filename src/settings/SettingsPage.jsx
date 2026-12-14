@@ -1,11 +1,11 @@
 // Back Office → Settings.
 import { useState, useEffect, useRef } from 'react'
-import { Download, Plus, Upload, Trash2 } from 'lucide-react'
+import { Download, Plus, Upload, Trash2, Check } from 'lucide-react'
 import { logAudit } from '../core/audit'
 import { migrate } from '../core/data'
 import { phoneOk, phoneMsg, downloadFile, r2, uid } from '../core/format'
 import { roleOf } from '../core/model'
-import { toast, Modal, Field, askConfirm, SwitchRow } from '../core/ui'
+import { toast, Modal, Field, askConfirm, SwitchRow, rowButton } from '../core/ui'
 import { TICKET_NAME_MAX, clip, RESERVED_PAY, sameName, NAME_MAX } from '../core/valid'
 import { DeviceSettings } from '../devices/Devices'
 import { askScan } from '../devices/Scanner'
@@ -79,7 +79,7 @@ function DangerZone({ db, setDb, user }) {
       <div className="row" style={{ flexWrap: 'wrap' }}><button className="btn danger" disabled={!!why} onClick={() => setOpen(true)}>Clear sales data…</button>{why && <span className="why">{why}</span>}</div>
       {open && <Modal title="Clear all sales data?" onClose={() => setOpen(false)} footer={<>{!ready && <span className="why">{!backed ? 'Download the backup first' : `Type ${name} to confirm`}</span>}<button className="btn danger" disabled={!ready} onClick={go}>CLEAR SALES DATA</button></>}>
         <div className="rv-warn red">{sales} sale{sales === 1 ? '' : 's'}, {db.shifts.length} shift{db.shifts.length === 1 ? '' : 's'} and {db.stockMoves.length} stock movement{db.stockMoves.length === 1 ? '' : 's'} will be deleted on every shop.</div>
-        <Field label="1. Download a backup first"><div className="row"><button className="btn" onClick={backup}><Download size={16} />{backed ? 'Backup downloaded ✓' : 'Download backup'}</button></div></Field>
+        <Field label="1. Download a backup first"><div className="row"><button className="btn" onClick={backup}><Download size={16} />{backed ? <>Backup downloaded <Check size={14} aria-hidden="true" /></> : 'Download backup'}</button></div></Field>
         <Field label={`2. Type the shop name: ${name}`}><input className="input" aria-label="Shop name to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} /></Field>
         <div className="muted small">3. The owner enters the PIN. Receipt numbers carry on — they never start again at 1.</div>
       </Modal>}
@@ -204,7 +204,7 @@ export function SettingsPage({ db, setDb, cloud, user }) {
 
       {tab === 'shop' && <div className="card card-pad">
         <div className="row" style={{ marginBottom: 8 }}><h4 className="grow" style={{ margin: 0 }}>Taxes</h4><button className="btn sm" onClick={() => setTax({ id: null, name: '', rate: '', inclusive: false, enabled: true })}><Plus size={14} />Add tax</button></div>
-        {db.taxes.map((t) => <div key={t.id} className="list-item" onClick={() => setTax({ ...t, rate: t.badRate ? '' : t.rate })}><span className="grow">{t.name}{t.badRate && <div className="small" style={{ color: 'var(--danger)' }}>Switched off: its rate ({t.rate}%) is not 0–100 %. Open it to set a correct rate, or delete it.</div>}</span><span className="muted">{t.rate}% · {t.inclusive ? 'included in price' : 'added to price'} · {db.items.filter((i) => i.taxIds.includes(t.id)).length} items</span></div>)}
+        {db.taxes.map((t) => <div key={t.id} className="list-item" {...rowButton(() => setTax({ ...t, rate: t.badRate ? '' : t.rate }))}><span className="grow">{t.name}{t.badRate && <div className="small" style={{ color: 'var(--danger)' }}>Switched off: its rate ({t.rate}%) is not 0–100 %. Open it to set a correct rate, or delete it.</div>}</span><span className="muted">{t.rate}% · {t.inclusive ? 'included in price' : 'added to price'} · {db.items.filter((i) => i.taxIds.includes(t.id)).length} items</span></div>)}
         {!db.taxes.length && <div className="muted">No taxes</div>}
       </div>}
 

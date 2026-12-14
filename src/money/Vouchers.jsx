@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Gift, Printer, Plus, Download, MessageCircle, Ban } from 'lucide-react'
 import { money, r2, roundCash, uid, fmtDT, isoDay, toCsv, downloadFile, waLink, openExternal, fmtIso } from '../core/format'
-import { Modal, Field, toast, printNode, askConfirm } from '../core/ui'
+import { Modal, Field, toast, printNode, askConfirm, rowButton } from '../core/ui'
 import { storeName, can, roleOf } from '../core/model'
 import { bigMoneyOk, askManagerPin } from '../staff/ManagerPin'
 import { notify } from '../core/alerts'
@@ -155,12 +155,12 @@ export function VouchersPage({ db, setDb, user }) {
       <div className="toolbar">
         {canEdit && <button className="btn primary" onClick={() => setIssue({ value: '10', count: '10', expiry: expiryFrom(db) || '', note: '' })}><Plus size={16} />FREE VOUCHERS</button>}
         <div className="seg">{[['active', 'Active'], ['done', 'Used / expired'], ['all', 'All']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
-        <input className="input" placeholder="Code, buyer, note" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input" aria-label="Search vouchers" placeholder="Code, buyer, note" value={q} onChange={(e) => setQ(e.target.value)} />
         <div style={{ flex: 1 }} />
         <button className="btn" onClick={() => downloadFile('gift-vouchers.csv', toCsv([['Code', 'Value', 'Balance', 'Status', 'Issued', 'Shop', 'Paid by', 'Valid until', 'Buyer', 'Note'], ...all.map(({ v, bal, st }) => [v.code, v.value, bal, st, fmtDT(v.issuedAt), v.storeId ? storeName(db, v.storeId) : '', v.method, v.expiry || '', v.buyer || '', v.note || ''])]))}><Download size={16} />Export</button>
       </div>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Code</th><th className="num">Value</th><th className="num">Balance</th><th>Status</th><th className="hide-sm">Issued / by</th><th className="hide-sm">Valid until</th><th className="hide-sm">Buyer / note</th></tr></thead>
-        <tbody>{rows.slice(0, 500).map(({ v, bal, st }) => <tr key={v.id} className="click" onClick={() => setSel(v.id)}><td className="nowrap"><b>{v.code}</b></td><td className="num">{m(v.value)}</td><td className="num">{m(bal)}</td><td><span className={'badge ' + (st === 'active' ? 'green' : 'gray')}>{st}</span></td><td className="hide-sm">{fmtDT(v.issuedAt)}{v.storeId ? ' · ' + storeName(db, v.storeId).replace(/^sini mart /i, '') : ''}<div className="small muted cell-clip">by {db.employees.find((e) => e.id === v.soldBy)?.name || '—'}</div></td><td className="hide-sm">{v.expiry ? fmtIso(v.expiry) : '—'}</td><td className="hide-sm muted">{[v.buyer, v.note].filter(Boolean).join(' · ') || (v.paid ? '' : 'Free')}</td></tr>)}
+        <tbody>{rows.slice(0, 500).map(({ v, bal, st }) => <tr key={v.id} className="click" {...rowButton(() => setSel(v.id))}><td className="nowrap"><b>{v.code}</b></td><td className="num">{m(v.value)}</td><td className="num">{m(bal)}</td><td><span className={'badge ' + (st === 'active' ? 'green' : 'gray')}>{st}</span></td><td className="hide-sm">{fmtDT(v.issuedAt)}{v.storeId ? ' · ' + storeName(db, v.storeId).replace(/^sini mart /i, '') : ''}<div className="small muted cell-clip">by {db.employees.find((e) => e.id === v.soldBy)?.name || '—'}</div></td><td className="hide-sm">{v.expiry ? fmtIso(v.expiry) : '—'}</td><td className="hide-sm muted">{[v.buyer, v.note].filter(Boolean).join(' · ') || (v.paid ? '' : 'Free')}</td></tr>)}
           {!rows.length && <tr><td colSpan={7} className="muted">No vouchers here. Sell them at the POS (menu → Sell gift voucher) or create free ones for promotions.</td></tr>}</tbody></table></div>
       {issue && <Modal title="Create free vouchers (promotion)" onClose={() => setIssue(null)} footer={<>{issueWhy && <span className="why">{issueWhy}</span>}<button className="btn primary" disabled={!!issueWhy} onClick={doIssue}>CREATE</button></>}>
         <div className="grid2">

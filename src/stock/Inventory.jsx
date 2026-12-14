@@ -5,7 +5,7 @@ import { money, r2, uid, fmtDT } from '../core/format'
 import { can, ALL, stockOf, addStock, storeName } from '../core/model'
 import { useMore } from '../core/more'
 import { useStore } from '../core/store'
-import { Toolbar, askConfirm, toast, Modal, Field } from '../core/ui'
+import { Toolbar, askConfirm, toast, Modal, Field, rowButton } from '../core/ui'
 import { priceOf, searchItems, findCode } from '../items/catalog'
 import { bigLimit, bigMoneyOk } from '../staff/ManagerPin'
 import { addBatch } from './expiry'
@@ -137,7 +137,7 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
         <Field label="Note"><input className="input" value={a.note} onChange={(e) => setA({ ...a, note: e.target.value })} placeholder="Supplier, invoice no…" /></Field>
       </div>
       <Field label="Add item (search or scan barcode)"><input className="input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(tracked, q)?.item || matches[0]; if (ex) add(ex) } }} />
-        {matches.map((i) => <div key={i.id} className="list-item" onClick={() => add(i)}><span className="grow">{i.name}</span><span className="muted small">in stock {stockOf(i, storeId)}</span></div>)}</Field>
+        {matches.map((i) => <div key={i.id} className="list-item" {...rowButton(() => add(i))}><span className="grow">{i.name}</span><span className="muted small">in stock {stockOf(i, storeId)}</span></div>)}</Field>
       {count && <div className="muted small" style={{ marginBottom: 6 }}>Leave a line empty to skip it. Only counted items change.</div>}
       <table className="tbl"><thead><tr><th>Item</th><th className="num">Expected</th><th>{qtyLabel}</th>{count && <th className="num">Difference</th>}{a.reason === 'Receive items' && showCost && <th>Unit cost</th>}{a.reason === 'Receive items' && <th>Expiry</th>}<th /></tr></thead>
         <tbody>{a.lines.map((l, k) => { const it = db.items.find((i) => i.id === l.itemId); const exp = stockOf(it, storeId); const upd = (p) => setA({ ...a, lines: a.lines.map((x, j) => (j === k ? { ...x, ...p } : x)) }); const diff = l.qty === '' ? null : r2(Number(l.qty) - exp); return (

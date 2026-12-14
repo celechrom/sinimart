@@ -1,9 +1,9 @@
 // Back Office → Promotions.
 import { useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, X } from 'lucide-react'
 import { money, isoDay, fmtDate, uid, r2 } from '../core/format'
 import { nameCase } from '../core/model'
-import { Toolbar, toast, askConfirm, Modal, Field, SwitchRow } from '../core/ui'
+import { Toolbar, toast, askConfirm, Modal, Field, SwitchRow, rowButton } from '../core/ui'
 import { searchItems } from './catalog'
 import { promoState } from '../sales/promotions'
 
@@ -21,7 +21,7 @@ export function Promotions({ db, setDb }) {
       <Toolbar><button className="btn primary" onClick={() => setEdit({ id: null, name: '', type: 'multibuy', qty: 2, price: '', percent: 10, itemIds: [], categoryIds: [], start: isoDay(new Date()), end: '', days: [], storeIds: [], memberOnly: false, active: true })}><Plus size={16} />ADD PROMOTION</button></Toolbar>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Promotion</th><th>Deal</th><th className="hide-sm">Applies to</th><th className="hide-sm">Dates</th><th>Status</th></tr></thead>
         <tbody>{(db.promotions || []).map((p) => { const st = promoState(p); return (
-          <tr key={p.id} className="click" onClick={() => setEdit(structuredClone(p))}><td><b style={{ fontWeight: 600 }}>{p.name}</b>{p.memberOnly && <span className="badge" style={{ marginLeft: 6 }}>members</span>}</td><td>{desc(p)}</td><td className="hide-sm muted">{scope(p)}</td>
+          <tr key={p.id} className="click" {...rowButton(() => setEdit(structuredClone(p)))}><td><b style={{ fontWeight: 600 }}>{p.name}</b>{p.memberOnly && <span className="badge" style={{ marginLeft: 6 }}>members</span>}</td><td>{desc(p)}</td><td className="hide-sm muted">{scope(p)}</td>
             <td className="hide-sm small">{p.start ? fmtDate(p.start) : 'now'} – {p.end ? fmtDate(p.end) : 'no end'}{p.days?.length ? ` · ${p.days.map((d) => DAYS[d]).join(' ')}` : ''}</td><td><span className={STATE[st][1]}>{STATE[st][0]}</span></td></tr>) })}
           {!(db.promotions || []).length && <tr><td colSpan={5} className="muted">No promotions yet. Example: "MILO 2 FOR RM40", "WEEKEND 10% OFF SNACKS", "MEMBER PRICE".</td></tr>}</tbody></table></div>
       <div className="muted small">Promotions apply automatically at the POS. If two could apply to one item, the customer gets the better one.</div>
@@ -70,8 +70,8 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
       </div>
       <Field label="Items">
         <input className="input" placeholder="Search items to add" value={q} onChange={(e) => setQ(e.target.value)} />
-        {matches.map((i) => <div key={i.id} className="list-item" onClick={() => { setP({ ...p, itemIds: [...p.itemIds, i.id] }); setQ('') }}><span className="grow">{i.name}</span><Plus size={16} /></div>)}
-        <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>{p.itemIds.map((id) => <span key={id} className="badge" style={{ cursor: 'pointer' }} onClick={() => setP({ ...p, itemIds: p.itemIds.filter((x) => x !== id) })}>{db.items.find((i) => i.id === id)?.name} ✕</span>)}</div>
+        {matches.map((i) => <div key={i.id} className="list-item" {...rowButton(() => { setP({ ...p, itemIds: [...p.itemIds, i.id] }); setQ('') })}><span className="grow">{i.name}</span><Plus size={16} /></div>)}
+        <div className="row" style={{ flexWrap: 'wrap', gap: 6, marginTop: 6 }}>{p.itemIds.map((id) => <span key={id} className="badge" aria-label={'Remove ' + (db.items.find((i) => i.id === id)?.name || 'item')} style={{ cursor: 'pointer' }} {...rowButton(() => setP({ ...p, itemIds: p.itemIds.filter((x) => x !== id) }))}>{db.items.find((i) => i.id === id)?.name} <X size={12} aria-hidden="true" /></span>)}</div>
       </Field>
       <Field label="Or whole categories">{db.categories.map((c) => <label key={c.id} className="check" style={{ display: 'inline-flex', marginRight: 14 }}><input type="checkbox" checked={p.categoryIds.includes(c.id)} onChange={(e) => setP({ ...p, categoryIds: e.target.checked ? [...p.categoryIds, c.id] : p.categoryIds.filter((x) => x !== c.id) })} />{c.name}</label>)}</Field>
       <div className="grid2">

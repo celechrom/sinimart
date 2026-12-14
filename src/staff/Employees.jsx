@@ -4,7 +4,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { uid, money } from '../core/format'
 import { storeName } from '../core/model'
 import { hasPin, WEAK_PINS, pinInUse, hashPin } from '../core/pins'
-import { toast, Toolbar, Modal, askConfirm, Field } from '../core/ui'
+import { toast, Toolbar, Modal, askConfirm, Field, rowButton } from '../core/ui'
 import { sameName, NAME_MAX } from '../core/valid'
 
 export function Employees({ db, setDb, user }) {
@@ -48,7 +48,7 @@ export function Employees({ db, setDb, user }) {
       <Toolbar><button className="btn primary" onClick={() => open({ id: null, name: '', newPin: '', roleId: 'r_cashier', storeIds: [], phone: '' })}><Plus size={16} />ADD EMPLOYEE</button></Toolbar>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Name</th><th>Role</th><th className="hide-sm">Shops</th><th className="num">Sales (30 days)</th></tr></thead>
         <tbody>{db.employees.map((e) => { const since = Date.now() - 30 * 86400000; const v = db.receipts.filter((r) => r.employeeId === e.id && r.date >= since).reduce((a, r) => a + r.subtotal - r.discountTotal, 0); return (
-          <tr key={e.id} className="click" onClick={() => { const { pin: _p, pinHash: _h, ...rest } = e; open({ ...rest, newPin: '', storeIds: e.storeIds || [] }) }}><td>{e.name}</td><td><span className="badge">{roleName(e.roleId)}</span></td><td className="hide-sm muted">{shops(e)}</td><td className="num">{money(v, db.settings)}</td></tr>) })}</tbody></table></div>
+          <tr key={e.id} className="click" {...rowButton(() => { const { pin: _p, pinHash: _h, ...rest } = e; open({ ...rest, newPin: '', storeIds: e.storeIds || [] }) })}><td>{e.name}</td><td><span className="badge">{roleName(e.roleId)}</span></td><td className="hide-sm muted">{shops(e)}</td><td className="num">{money(v, db.settings)}</td></tr>) })}</tbody></table></div>
       {edit && <Modal title={edit.id ? 'Edit employee' : 'Add employee'} onEnter={() => !empWhy && pinOk && save()} onClose={() => setEdit(null)} footer={<>
         {edit.id && edit.id !== user.id && <button className="btn danger" onClick={async () => { if (!(await askConfirm(`Delete ${edit.name}? They can no longer log in. Their past sales stay in the reports.`, { ok: 'Delete' }))) return; setDb((d) => { d.employees = d.employees.filter((x) => x.id !== edit.id); return d }); setEdit(null) }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />

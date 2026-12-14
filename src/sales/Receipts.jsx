@@ -6,7 +6,7 @@ import { loadCfg, nextDeviceNo } from '../core/cloud'
 import { money, downloadFile, toCsv, fmtDT, r2, openExternal, waLink } from '../core/format'
 import { can, storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
-import { toast, Modal, askConfirm } from '../core/ui'
+import { toast, Modal, askConfirm, rowButton } from '../core/ui'
 import { printReceiptDirect } from '../devices/printer'
 import { refundNeedsShift, recordRefund } from '../money/money'
 import { severalOpen, manyTills } from '../core/shifts'
@@ -91,7 +91,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
     <>
       <div className="toolbar">
         {range.ui}
-        <div className="row" style={{ position: 'relative' }}><Search size={16} style={{ position: 'absolute', left: 10, color: 'var(--muted)' }} /><input className="input" style={{ paddingLeft: 32 }} placeholder="Receipt # or item" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="row" style={{ position: 'relative' }}><Search size={16} style={{ position: 'absolute', left: 10, color: 'var(--muted)' }} /><input className="input" aria-label="Search receipts" style={{ paddingLeft: 32 }} placeholder="Receipt # or item" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <div style={{ flex: 1 }} />
         <button className="btn" onClick={exportCsv}><Download size={16} />Export</button>
       </div>
@@ -100,7 +100,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
           <thead><tr><th>Receipt</th><th>Date</th>{storeId === ALL && <th className="hide-sm">Shop</th>}<th className="hide-sm">Employee</th><th className="hide-sm">Customer</th><th>Type</th><th className="num">Total</th></tr></thead>
           <tbody>
             {list.slice(0, 300).map((r) => (
-              <tr key={r.id} className="click" onClick={() => setSel(r.id)}>
+              <tr key={r.id} className="click" {...rowButton(() => setSel(r.id))}>
                 <td className="nowrap">#{r.no}</td><td className="nowrap">{fmtDT(r.date)}</td>{storeId === ALL && <td className="hide-sm"><div className="cell-clip">{storeName(db, r.storeId)}</div></td>}
                 <td className="hide-sm"><div className="cell-clip" title={db.employees.find((e) => e.id === r.employeeId)?.name}>{db.employees.find((e) => e.id === r.employeeId)?.name}</div></td>
                 <td className="hide-sm"><div className="cell-clip">{db.customers.find((c) => c.id === r.customerId)?.name || '—'}</div></td>

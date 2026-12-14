@@ -4,7 +4,7 @@ import { Plus, Upload, Download, Trash2 } from 'lucide-react'
 import { logAudit } from '../core/audit'
 import { money, phoneOk, emailOk, r2, uid, parseCsv, downloadFile, toCsv, fmtDT, phoneMsg } from '../core/format'
 import { useMore } from '../core/more'
-import { toast, Toolbar, SearchBox, Modal, askConfirm, Field } from '../core/ui'
+import { toast, Toolbar, SearchBox, Modal, askConfirm, Field, rowButton } from '../core/ui'
 import { NAME_MAX } from '../core/valid'
 import { findCode, levelsOf } from '../items/catalog'
 import { askReason, bigMoneyOk } from '../staff/ManagerPin'
@@ -54,7 +54,7 @@ export function Customers({ db, setDb, user }) {
     <>
       <Toolbar>
         <button className="btn primary" onClick={() => setEdit({ id: null, name: '', phone: '', email: '', note: '', points: 0, creditLimit: 0 })}><Plus size={16} />ADD CUSTOMER</button>
-        <SearchBox value={q} onChange={setQ} />
+        <SearchBox value={q} onChange={setQ} name="Search customers" />
         <div style={{ flex: 1 }} />
         <input ref={custFile} type="file" accept=".csv" hidden onChange={async (e) => {
           const fl = e.target.files[0]; e.target.value = ''; if (!fl) return
@@ -73,8 +73,8 @@ export function Customers({ db, setDb, user }) {
         <button className="btn" onClick={() => downloadFile('customers.csv', toCsv([['Name', 'Phone', 'Email', 'Points', 'Visits', 'Total spent', 'Note'], ...db.customers.map((c) => [c.name, c.phone, c.email, c.points, c.visits, c.spent, c.note])]))}><Download size={16} />Export</button>
       </Toolbar>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Customer</th><th className="hide-sm">Contacts</th><th className="num">Visits</th><th className="num hide-sm">Last visit</th><th className="num">Total spent</th><th className="num">Points</th></tr></thead>
-        <tbody>{shownCustomers.map((c) => <tr key={c.id} className="click" onClick={() => setEdit(c)}><td>{c.name}</td><td className="hide-sm muted">{[c.phone, c.email].filter(Boolean).join(' · ') || '—'}</td><td className="num">{c.visits}</td><td className="num hide-sm">{c.lastVisit ? fmtDT(c.lastVisit) : '—'}</td><td className="num">{m(c.spent)}</td><td className="num">{c.points}</td></tr>)}
-          {!list.length && <tr><td colSpan={6} className="muted">No customers</td></tr>}</tbody></table>{moreCustomers}</div>
+        <tbody>{shownCustomers.map((c) => <tr key={c.id} className="click" {...rowButton(() => setEdit(c))}><td>{c.name}</td><td className="hide-sm muted">{[c.phone, c.email].filter(Boolean).join(' · ') || '—'}</td><td className="num">{c.visits}</td><td className="num hide-sm">{c.lastVisit ? fmtDT(c.lastVisit) : '—'}</td><td className="num">{m(c.spent)}</td><td className="num">{c.points}</td></tr>)}
+          {!list.length && <tr><td colSpan={6} className="muted">{db.customers.length ? 'No customers match. Clear the search.' : 'No customers yet. Press ADD CUSTOMER to add one.'}</td></tr>}</tbody></table>{moreCustomers}</div>
       {edit && <Modal title={edit.id ? edit.name : 'New customer'} onEnter={() => document.querySelector('.modal-foot .btn.primary:not(:disabled)')?.click()} onClose={() => setEdit(null)} footer={<>
         {edit.id && <button className="btn danger" onClick={async () => { if (await askConfirm('Delete customer?')) { setDb((d) => { d.customers = d.customers.filter((c) => c.id !== edit.id); return d }); setEdit(null) } }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />

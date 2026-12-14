@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Delete, Plus, Download, Trash2 } from 'lucide-react'
 import { uid, fmtDT, fmtDate, fmtTime, toCsv, downloadFile, startOfDay, addDays, isoDay } from '../core/format'
-import { Modal, Field, toast } from '../core/ui'
+import { Modal, Field, toast, rowButton } from '../core/ui'
 import { storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { findByPin } from '../core/pins'
@@ -82,7 +82,7 @@ export function Timecards({ db, setDb }) {
       </div>
       {tab === 'cards' ? (
         <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Date</th><th>Employee</th><th className="hide-sm">Shop</th><th>In</th><th>Out</th><th className="num">Hours</th></tr></thead>
-          <tbody>{list.map((t) => <tr key={t.id} className="click" onClick={() => setEdit(t)}><td>{fmtDate(t.in)}</td><td>{name(t.employeeId)}</td><td className="hide-sm">{storeName(db, t.storeId)}</td><td>{fmtTime(t.in)}</td><td>{t.out ? fmtTime(t.out) : <span className="badge green">working</span>}</td><td className="num">{fmtH(hours(t))}</td></tr>)}
+          <tbody>{list.map((t) => <tr key={t.id} className="click" {...rowButton(() => setEdit(t))}><td>{fmtDate(t.in)}</td><td>{name(t.employeeId)}</td><td className="hide-sm">{storeName(db, t.storeId)}</td><td>{fmtTime(t.in)}</td><td>{t.out ? fmtTime(t.out) : <span className="badge green">working</span>}</td><td className="num">{fmtH(hours(t))}</td></tr>)}
             {!list.length && <tr><td colSpan={6} className="muted">No timecards in this period. Staff clock in from the POS PIN screen (turn on Time clock in Settings).</td></tr>}</tbody></table></div>
       ) : (
         <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Employee</th><th className="num">Shifts</th><th className="num">Total hours</th></tr></thead>

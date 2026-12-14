@@ -51,11 +51,11 @@ export function SalesByItem({ db, user }) {
   const catName = (id) => db.categories.find((c) => c.id === id)?.name || '—'
   // the first 100 rows are drawn; more come as the list is scrolled (totals and Export always cover every row)
   const [shown, more] = useMore(rows, [typed, cat, sort.join(), storeId, range.label].join('|'))
-  const H = ({ k, children, num }) => <th className={num ? 'num' : ''} style={{ cursor: 'pointer' }} onClick={() => setSort([k, sort[0] === k ? -sort[1] : -1])}>{children} {sort[0] === k && <ArrowUpDown size={11} />}</th>
+  const H = ({ k, children, num }) => <th className={num ? 'num' : ''} aria-sort={sort[0] === k ? (sort[1] > 0 ? 'ascending' : 'descending') : undefined}><button className="th-sort" onClick={() => setSort([k, sort[0] === k ? -sort[1] : -1])}>{children} {sort[0] === k && <ArrowUpDown size={11} />}</button></th>
   return (
     <>
       <div className="toolbar">
-        <SearchBox value={q} onChange={setQ} ph="Item name" />
+        <SearchBox value={q} onChange={setQ} ph="Item name" name="Search by item name" />
         {range.ui}
         <select aria-label="Category" className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <div style={{ flex: 1 }} />

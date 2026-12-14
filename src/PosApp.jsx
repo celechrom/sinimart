@@ -9,6 +9,7 @@ import { BUILD_TIME, minBuildOf, noteBuild, isOutdated, versionText } from './co
 import { uid, r2 } from './core/format'
 import { buildReceipt, takeReceiptNo } from './sales/ticket'
 import { ToastHost, PrintHost, ConfirmHost, toast } from './core/ui'
+import { trapTab } from './core/focus'
 import { useSharedDb } from './core/useSharedDb'
 import Login from './core/Login'
 import POS, { loadDraft, saveDraft, emptyTicket } from './sales/POS'
@@ -51,6 +52,15 @@ export default function PosApp() {
   const [user, setUser] = useSessionUser(db, 'pos')
   const [view, setView] = useState('pos')
   const [drawer, setDrawer] = useState(false)
+  const drawerRef = useRef(null)
+  useEffect(() => {
+    if (!drawer) return
+    const back = document.activeElement
+    drawerRef.current?.querySelector('nav button')?.focus({ preventScroll: true })
+    const k = (e) => { if (document.querySelector('.modal-wrap')) return; if (e.key === 'Escape') { e.preventDefault(); setDrawer(false) } else trapTab(e, drawerRef.current) }
+    window.addEventListener('keydown', k)
+    return () => { window.removeEventListener('keydown', k); setTimeout(() => { const a = document.activeElement; if (back?.isConnected && (!a || a === document.body || !a.isConnected)) back.focus({ preventScroll: true }) }, 0) }
+  }, [drawer])
   const [storeId, setStoreIdRaw] = useState(() => loadDeviceStore('pos'))
   const [clock, setClock] = useState(false)
   const [voucher, setVoucher] = useState(false)
@@ -178,10 +188,10 @@ export default function PosApp() {
   if (needShift) return (
     <StoreCtx.Provider value={{ storeId, setStoreId }}>
       <div className="app">
-        <div className="topbar">
-          <div className="title">Open the shift</div>
+        <header className="topbar">
+          <h1 className="title">Open the shift</h1>
           <button className="btn sm" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.6)' }} onClick={() => setUser(null)}><Lock size={16} />Lock</button>
-        </div>
+        </header>
         <main className="bo-main">
           <div className="rv-warn" style={{ maxWidth: 620 }}><Clock size={16} /><span>{`No shift is open on this till at ${storeName(db, storeId)}.`}</span> <span>{can(db, user, 'pos.shift') ? 'Count the cash in the drawer and open the shift to start selling.' : 'Ask a manager or the owner to open the shift.'}</span></div>
           {can(db, user, 'pos.shift') && <Shifts db={db} setDb={setDb} user={user} isManager={isManager} posMode training={training} />}
@@ -220,16 +230,16 @@ export default function PosApp() {
         ? <POS db={db} setDb={setDb} user={user} openDrawer={() => setDrawer(true)} completeSale={completeSale} currentShift={currentShift} goShift={() => setView('shift')} training={training} />
         : <>
           {training && <div className="training-bar"><GraduationCap size={16} />TRAINING MODE</div>}
-          <div className="topbar">
+          <header className="topbar">
             <button className="iconbtn" onClick={() => setDrawer(true)} aria-label="Menu"><Menu size={24} /></button>
-            <div className="title">{title}</div>
-          </div>
+            <h1 className="title">{title}</h1>
+          </header>
           <main className="bo-main">{page ? page[4]() : <div className="empty">Your role can't open this page</div>}</main>
         </>}
       {drawer && (
         <>
           <div className="scrim" onClick={() => setDrawer(false)} />
-          <aside className="drawer">
+          <aside className="drawer" ref={drawerRef} role="dialog" aria-modal="true" aria-label="Menu" tabIndex={-1}>
             <div className="drawer-head">
               <img src={mascot} alt="" />
               <div className="grow clip"><b className="clip">{storeName(db, storeId)}</b><span className="small clip">{user.name} · {roleOf(db, user).name}</span></div>

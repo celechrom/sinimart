@@ -1,7 +1,7 @@
 // AI assistant screens: the AI home page (what's where + setup), Ask AI, Morning report,
 // Item check-up, plus small AI helpers used on other screens (shift cash, new item from photo).
 import { useMemo, useRef, useState } from 'react'
-import { Sparkles, MessageCircle, Sunrise, ListChecks, ScanLine, Wallet, Scale, Package, CalendarClock, Clock, Send, Camera, Trash2, CheckCircle2, AlertTriangle, ExternalLink, Bell, Copy, ShoppingBasket, TrendingUp } from 'lucide-react'
+import { Sparkles, MessageCircle, Sunrise, ListChecks, ScanLine, Wallet, Scale, Package, CalendarClock, Clock, Send, Camera, Trash2, CheckCircle2, AlertTriangle, ExternalLink, Bell, Copy, ShoppingBasket, TrendingUp, MapPin } from 'lucide-react'
 import { money, r2, fmtDT } from '../core/format'
 import { Modal, Field, SwitchRow, toast, askConfirm } from '../core/ui'
 import { storeName, stockOf, addStock } from '../core/model'
@@ -29,7 +29,7 @@ function Status({ cloud }) {
     <div className="row" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
       <button className="btn" disabled={st?.busy || !aiReady(cloud)} onClick={check}><CheckCircle2 size={16} />Check connection</button>
       {!aiReady(cloud) && <span className="small" style={{ color: 'var(--warn)' }}>This device is not signed in to the cloud (Settings → Cloud sync).</span>}
-      {st && !st.busy && <span className="small" style={{ color: st.ok ? 'var(--ok)' : 'var(--danger)' }}>{st.ok ? '✅ ' : '⚠️ '}{st.msg}</span>}
+      {st && !st.busy && <span className="small" style={{ color: st.ok ? 'var(--ok)' : 'var(--danger)' }}>{st.ok ? <CheckCircle2 size={14} aria-hidden="true" /> : <AlertTriangle size={14} aria-hidden="true" />} {st.msg}</span>}
     </div>
   )
 }
@@ -67,7 +67,7 @@ export function AiHome({ db, setDb, cloud, go }) {
         {tiles.map(([k, Ic, t, d, where]) => (
           <button key={k} className="card ai-tile" onClick={() => go(k)}>
             <Ic size={22} color="var(--brand-600)" />
-            <b>{t}</b><span className="small">{d}</span><span className="small muted">📍 {where}</span>
+            <b>{t}</b><span className="small">{d}</span><span className="small muted"><MapPin size={12} aria-hidden="true" /> {where}</span>
           </button>
         ))}
       </div>
@@ -99,7 +99,7 @@ export function AskAi({ cloud }) {
     const question = (text ?? q).trim(); if (!question || busy) return
     const before = msgs, list = [...msgs, { role: 'user', text: question }]
     keep(list); setQ(''); setBusy(true)
-    try { const r = await aiCall(cloud, 'ask', { question, history: before.slice(-8) }); keep([...list, { role: 'assistant', text: r.text }]) } catch (e) { keep([...list, { role: 'assistant', text: '⚠️ ' + e.message, err: true }]) } finally { setBusy(false) }
+    try { const r = await aiCall(cloud, 'ask', { question, history: before.slice(-8) }); keep([...list, { role: 'assistant', text: r.text }]) } catch (e) { keep([...list, { role: 'assistant', text: e.message, err: true }]) } finally { setBusy(false) }
   }
   return (
     <div className="ask" style={{ maxWidth: 820 }}>
@@ -294,7 +294,7 @@ export function ItemCheckup({ db, setDb, cloud, go }) {
       {tab === 'dupes' && <div className="card card-pad">
         <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 10 }}><div className="grow small muted">The AI reads every item name, category by category, and lists ones that look like the same product typed twice. You can merge them right here.</div>
           <button className="btn primary" disabled={!!prog || !aiReady(cloud)} onClick={findDupes}><Sparkles size={16} />Check {items.length} item{items.length === 1 ? '' : 's'}</button></div>
-        {dupes && !dupes.length && !prog && <div className="empty">No duplicates found 🎉</div>}
+        {dupes && !dupes.length && !prog && <div className="empty">No duplicates found</div>}
         {dupes?.map((g) => <DupeGroup key={g.ids.join("|")} g={g} db={db} setDb={setDb} done={() => setDupes((l) => l.filter((x) => x !== g))} />)}
         {dupes?.length > 0 && <div className="small muted" style={{ marginTop: 8 }}>Choose the one to keep, then press Merge: the others' barcodes, stock and expiry dates move into it and the extra items are removed (or hidden if they already have sales).</div>}
       </div>}
@@ -312,7 +312,7 @@ export function ItemCheckup({ db, setDb, cloud, go }) {
         <table className="tbl"><thead><tr><th>Item</th><th className="hide-sm">Category</th><th className="num">Cost</th><th className="num">Price</th><th className="num">Suggested ({target}% margin)</th><th /></tr></thead>
           <tbody>{below.map((i) => <tr key={i.id}><td>{i.name}</td><td className="hide-sm">{catName(i.categoryId)}</td><td className="num">{m(i.cost)}</td><td className="num" style={{ color: 'var(--danger)' }}>{m(i.price)}</td><td className="num">{m(fairPrice(i))}</td>
             <td className="right"><button className="btn sm" onClick={() => { setDb((d) => { const it = d.items.find((x) => x.id === i.id); it.price = fairPrice(i); d.tagQueue = (d.tagQueue || []).filter((t) => t.id !== i.id); d.tagQueue.push({ id: i.id, at: Date.now() }); return d }); toast('Price updated — new shelf tag queued') }}>Use</button></td></tr>)}
-            {!below.length && <tr><td colSpan={6} className="empty">No item sells below its cost 🎉</td></tr>}</tbody></table>
+            {!below.length && <tr><td colSpan={6} className="empty">No item sells below its cost</td></tr>}</tbody></table>
         <div className="small muted" style={{ padding: 10 }}>Often the cost is wrong (e.g. a carton cost on a single item) rather than the price — open the item to check.</div>
       </div>}
 

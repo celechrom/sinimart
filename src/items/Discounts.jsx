@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { money, r2, uid } from '../core/format'
 import { nameCase } from '../core/model'
-import { Toolbar, Modal, askConfirm, Field, SwitchRow } from '../core/ui'
+import { Toolbar, Modal, askConfirm, Field, SwitchRow, rowButton } from '../core/ui'
 import { sameName, NAME_MAX } from '../core/valid'
 import { isVariableDisc } from '../sales/ticket'
 
@@ -18,8 +18,8 @@ export function Discounts({ db, setDb }) {
     <>
       <Toolbar><button className="btn primary" onClick={() => setEdit({ id: null, name: '', type: 'percent', value: '' })}><Plus size={16} />ADD DISCOUNT</button></Toolbar>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Name</th><th className="num">Value</th></tr></thead>
-        <tbody>{db.discounts.map((d) => <tr key={d.id} className="click" onClick={() => setEdit(d)}><td>{d.name}{d.restricted && <span className="badge" style={{ marginLeft: 6 }}>restricted</span>}</td><td className="num">{shown(d)}</td></tr>)}
-          {!db.discounts.length && <tr><td colSpan={2} className="muted">No discounts</td></tr>}</tbody></table></div>
+        <tbody>{db.discounts.map((d) => <tr key={d.id} className="click" {...rowButton(() => setEdit(d))}><td>{d.name}{d.restricted && <span className="badge" style={{ marginLeft: 6 }}>restricted</span>}</td><td className="num">{shown(d)}</td></tr>)}
+          {!db.discounts.length && <tr><td colSpan={2} className="muted">No discounts yet. Press ADD DISCOUNT to make one.</td></tr>}</tbody></table></div>
       {edit && <Modal title={edit.id ? 'Edit discount' : 'Create discount'} onEnter={() => !discWhy && document.querySelector('.modal-foot .btn.primary')?.click()} onClose={() => setEdit(null)} footer={<>
         {edit.id && <button className="btn danger" onClick={async () => { if (!(await askConfirm(`Delete the discount ${edit.name}?`, { ok: 'Delete' }))) return; setDb((d) => { d.discounts = d.discounts.filter((x) => x.id !== edit.id); return d }); setEdit(null) }}><Trash2 size={16} />Delete</button>}
         <div style={{ flex: 1 }} />

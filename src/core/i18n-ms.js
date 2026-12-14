@@ -283,7 +283,7 @@ export const MS = {
   'Give to staff': 'Beri kepada pekerja', Merge: 'Gabung', MERGE: 'GABUNG', Delete: 'Padam', 'Latest change': 'Perubahan terkini', Select: 'Pilih', 'on screen': 'di skrin', Name: 'Nama', Amount: 'Jumlah', Staff: 'Pekerja',
   'Search tickets': 'Cari tiket', 'Search name, comment, customer, staff': 'Cari nama, komen, pelanggan, pekerja', 'Sort tickets': 'Susun tiket', 'Give the tickets to': 'Beri tiket kepada',
   'Name of the merged ticket': 'Nama tiket gabungan', 'All items go onto one ticket; the ticket history of each is kept.': 'Semua barang masuk ke satu tiket; sejarah setiap tiket disimpan.', 'Tickets merged': 'Tiket digabung',
-  'No tickets match': 'Tiada tiket sepadan', 'No open tickets': 'Tiada tiket terbuka', 'This item was saved on the ticket — a manager must remove it': 'Barang ini sudah disimpan dalam tiket — pengurus mesti membuangnya',
+  'No tickets match': 'Tiada tiket sepadan', 'No open tickets. Press SAVE on a sale to keep it here.': 'Tiada tiket terbuka. Tekan SIMPAN pada jualan untuk menyimpannya di sini.', 'This item was saved on the ticket — a manager must remove it': 'Barang ini sudah disimpan dalam tiket — pengurus mesti membuangnya',
   'e.g. pay on Friday, deliver to house': 'cth. bayar hari Jumaat, hantar ke rumah', 'e.g. Counter 1, Mr Lee': 'cth. Kaunter 1, Encik Lee', 'Comment (optional)': 'Komen (pilihan)', 'Predefined tickets': 'Tiket sedia ada',
   'Yes, correct': 'Ya, betul', Less: 'Kurang', More: 'Lagi', Customer: 'Pelanggan', 'Customer:': 'Pelanggan:', 'Item not found:': 'Barang tidak dijumpai:',
   // returns, drawer, manager PIN
@@ -405,6 +405,14 @@ export const MS = {
   'Bring back as a saved ticket': 'Kembalikan sebagai tiket tersimpan', 'Bring back': 'Kembalikan',
   'Nothing kept yet. Tickets saved from now on are kept here.': 'Belum ada salinan. Tiket yang disimpan mulai sekarang akan disimpan di sini.',
   'Saved ticket brought back': 'Tiket tersimpan dikembalikan',
+  'No categories yet. Press ADD CATEGORY to make one.': 'Belum ada kategori. Tekan TAMBAH KATEGORI untuk membuatnya.',
+  'No items match. Clear the search or the filters.': 'Tiada barang sepadan. Kosongkan carian atau penapis.',
+  'No items yet. Press ADD ITEM to add one.': 'Belum ada barang. Tekan TAMBAH BARANG untuk menambahnya.',
+  'No customers match. Clear the search.': 'Tiada pelanggan sepadan. Kosongkan carian.',
+  'No customers yet. Press ADD CUSTOMER to add one.': 'Belum ada pelanggan. Tekan TAMBAH PELANGGAN untuk menambahnya.',
+  'No discounts yet. Press ADD DISCOUNT to make one.': 'Belum ada diskaun. Tekan TAMBAH DISKAUN untuk membuatnya.',
+  'No sales in this period. Pick other dates above.': 'Tiada jualan dalam tempoh ini. Pilih tarikh lain di atas.',
+  'MORE': 'LAGI', 'FEWER': 'KURANG', 'WhatsApp receipt': 'Resit WhatsApp', 'Email receipt': 'Resit e-mel',
 }
 
 const MONTH_MS = { Jan: 'Jan', Feb: 'Feb', Mar: 'Mac', Apr: 'Apr', May: 'Mei', Jun: 'Jun', Jul: 'Jul', Aug: 'Ogo', Sep: 'Sep', Oct: 'Okt', Nov: 'Nov', Dec: 'Dis' }
@@ -442,7 +450,7 @@ export const MS_PATTERNS = [
   [/^Refunded (.+)$/, 'Dibayar balik $1'], [/^(RM.+) received$/, '$1 diterima'],
   [/^Age check: (.+)$/, 'Semakan umur: $1'], [/^Starting cash in drawer \((.+)\)$/, 'Tunai permulaan dalam laci ($1)'],
   [/^SHOW DUITNOW QR(.*)$/, 'TUNJUK QR DUITNOW$1'], [/^Scan to pay (RM.+)$/, 'Imbas untuk bayar $1'],
-  [/^from (RM.+)$/, 'dari $1'], [/^· cash (.+)$/, '· tunai $1'], [/^You saved (.+) today 🎉$/, 'Anda jimat $1 hari ini 🎉'],
+  [/^from (RM.+)$/, 'dari $1'], [/^· cash (.+)$/, '· tunai $1'], [/^You saved (.+) today$/, 'Anda jimat $1 hari ini'],
   [/^(.+) prices$/, 'Harga $1'], [/^(.+) price$/, 'Harga $1'], [/^Redeem points \(1 pt = (.+)\)$/, 'Tebus mata (1 mata = $1)'],
   [/^Limit (.+)$/, 'Had $1'], [/^Show more \((\d+) more\)$/, 'Tunjuk lagi ($1 lagi)'], [/^Shelf: (.+)$/, 'Rak: $1'], [/^Delete shelf (.+)\? Items themselves are not deleted\.$/, 'Padam rak $1? Barang itu sendiri tidak dipadam.'], [/^(\d+) of (\d+)$/, '$1 daripada $2'], [/^Credit limit (.+)$/, 'Had kredit $1'], [/^Opened (.+) by (.+)$/, 'Dibuka $1 oleh $2'], [/^since (.+)$/, 'sejak $1'],
   [/^(\d+) returned · (\d+) new items$/, '$1 dipulangkan · $2 barang baharu'], [/^Prepaid balance is only (.+)$/, 'Baki prabayar hanya $1'],

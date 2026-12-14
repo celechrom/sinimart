@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { ScanLine, Camera, FilePlus2, ArrowLeft, Check, X, Trash2, Plus, Search, AlertTriangle, CircleCheck, Images, Pencil, Sparkles } from 'lucide-react'
 import { autoSkus } from '../core/data'
 import { money, r2, uid, fmtDT } from '../core/format'
-import { Modal, Field, toast, askConfirm } from '../core/ui'
+import { Modal, Field, toast, askConfirm, rowButton } from '../core/ui'
 import { normText } from './ocr/parse'
 import { draftFromRows, makeRow, nameScore, MATCH_OK } from './ocr/match'
 import { aiCall, aiReady, photoForAi } from '../ai/ai'
@@ -165,7 +165,7 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
             {list.map((r) => {
               const tot = r2(r.rows.filter((x) => x.include).reduce((a, x) => a + (x.amount || 0), 0))
               return (
-                <tr key={r.id} className="click" onClick={() => setDraft({ ...structuredClone(r), previews: r.images || [] })}>
+                <tr key={r.id} className="click" {...rowButton(() => setDraft({ ...structuredClone(r), previews: r.images || [] }))}>
                   <td>{fmtDT(r.createdAt)}</td><td>{r.supplier || '—'}</td><td className="hide-sm">{r.invoiceNo || '—'}</td><td className="hide-sm">{r.ai?.dueDate || '—'}</td>
                   <td className="num">{r.rows.filter((x) => x.include).length}</td><td className="num">{m(tot)}</td>
                   <td className="hide-sm">{db.employees.find((e) => e.id === r.createdBy)?.name}</td>
@@ -325,7 +325,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
                   {rows.map((r) => {
                     const it = itemById[r.itemId]
                     return (
-                      <tr key={r.key} className={(r.include ? '' : 'rv-off ') + (hover === r.key ? 'rv-on' : '')} onMouseEnter={() => setHover(r.key)} onClick={() => { setHover(r.key); if (r.page != null) setPage(r.page) }}>
+                      <tr key={r.key} className={(r.include ? '' : 'rv-off ') + (hover === r.key ? 'rv-on' : '')} onMouseEnter={() => setHover(r.key)} {...rowButton(() => { setHover(r.key); if (r.page != null) setPage(r.page) })}>
                         <td><label className="tick"><input aria-label="Include this line" type="checkbox" disabled={readOnly} checked={r.include} onChange={(e) => upd(r.key, { include: e.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--brand)' }} /></label></td>
                         <td className="rv-c-line" style={{ minWidth: 150 }}>
                           {d.source === 'manual' || !r.raw ? <input className="input" disabled={readOnly} placeholder="Description" value={r.desc} onChange={(e) => upd(r.key, { desc: e.target.value })} /> : <b style={{ fontWeight: 600 }}>{r.desc}</b>}
@@ -425,7 +425,7 @@ function ItemPicker({ db, row, isManager, onClose, onPick, onCreate }) {
       <input autoFocus className="input" placeholder="Search items" value={q} onChange={(e) => setQ(e.target.value)} />
       {!q && list.length > 0 && <div className="small muted" style={{ margin: '10px 0 0' }}>Best matches</div>}
       {list.map(({ i, s }) => (
-        <div key={i.id} className="list-item" onClick={() => onPick(i.id)}>
+        <div key={i.id} className="list-item" {...rowButton(() => onPick(i.id))}>
           <div className="grow"><b style={{ fontWeight: 500 }}>{i.name}</b><div className="small muted">{i.sku}{i.barcode ? ' · ' + i.barcode : ''} · in stock {stockOf(i, ALL)} · cost {i.cost?.toFixed(2)}</div></div>
           {!q && <span className={'badge ' + (s >= MATCH_OK ? 'green' : 'amber')}>{Math.round(s * 100)}%</span>}
         </div>

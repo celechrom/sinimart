@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Plus, Trash2, Wand2, Send, PackageCheck, Copy, ArrowLeft, Truck, ArrowRight, Download } from 'lucide-react'
 import { money, r2, uid, fmtDate, fmtDT, isoDay } from '../core/format'
-import { Modal, Field, toast, askConfirm } from '../core/ui'
+import { Modal, Field, toast, askConfirm, rowButton } from '../core/ui'
 import { stockOf, addStock, storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { normText } from './ocr/parse'
@@ -100,7 +100,7 @@ export function PurchaseOrders({ db, setDb, user }) {
       </div>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>PO</th><th>Date</th><th>Supplier</th>{storeId === ALL && <th className="hide-sm">Shop</th>}<th className="hide-sm">Expected</th><th className="num">Received</th><th className="num">Total</th><th>Status</th></tr></thead>
         <tbody>{list.map((p) => { const q = p.lines.reduce((a, l) => a + l.qty, 0), r = p.lines.reduce((a, l) => a + Math.min(l.qty, l.received || 0), 0); return (
-          <tr key={p.id} className="click" onClick={() => setEdit(structuredClone(p))}><td><b style={{ fontWeight: 600 }}>{p.no}</b></td><td>{fmtDate(p.date)}</td><td>{p.supplier || '—'}</td>{storeId === ALL && <td className="hide-sm">{storeName(db, p.storeId)}</td>}<td className="hide-sm">{p.expected ? fmtDate(p.expected) : '—'}</td>
+          <tr key={p.id} className="click" {...rowButton(() => setEdit(structuredClone(p)))}><td><b style={{ fontWeight: 600 }}>{p.no}</b></td><td>{fmtDate(p.date)}</td><td>{p.supplier || '—'}</td>{storeId === ALL && <td className="hide-sm">{storeName(db, p.storeId)}</td>}<td className="hide-sm">{p.expected ? fmtDate(p.expected) : '—'}</td>
             <td className="num">{r2(r)} / {r2(q)}</td><td className="num">{m(poSubtotal(p) + poExtra(p))}</td><td><span className={PO_STATUS[p.status][1]}>{PO_STATUS[p.status][0]}</span></td></tr>) })}
           {!list.length && <tr><td colSpan={8} className="muted">{tab === 'open' ? 'No open purchase orders' : 'None yet'}</td></tr>}</tbody></table></div>
       <div className="muted small">Tip: when the goods arrive, scan the supplier's invoice in Receive stock — it is matched to the open order automatically.</div>
@@ -173,8 +173,8 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
         <div className="card">
           {!locked && <div className="card-pad row" style={{ paddingBottom: 0, flexWrap: 'wrap' }}>
             <div className="grow" style={{ position: 'relative', minWidth: 220 }}>
-              <input className="input" placeholder="Add item — search or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(items, q)?.item || matches[0]; if (ex) add(ex) } }} />
-              {matches.length > 0 && <div className="card" style={{ position: 'absolute', left: 0, right: 0, top: 46, zIndex: 5, padding: '4px 0' }}>{matches.map((i) => <div key={i.id} className="list-item" style={{ padding: '10px 12px' }} onClick={() => add(i)}><span className="grow">{i.name}</span><span className="muted small">stock {stockOf(i, p.storeId)}</span></div>)}</div>}
+              <input className="input" aria-label="Add an item" placeholder="Add item — search or scan barcode" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const ex = findCode(items, q)?.item || matches[0]; if (ex) add(ex) } }} />
+              {matches.length > 0 && <div className="card" style={{ position: 'absolute', left: 0, right: 0, top: 46, zIndex: 5, padding: '4px 0' }}>{matches.map((i) => <div key={i.id} className="list-item" style={{ padding: '10px 12px' }} {...rowButton(() => add(i))}><span className="grow">{i.name}</span><span className="muted small">stock {stockOf(i, p.storeId)}</span></div>)}</div>}
             </div>
             <select aria-label="How much to order" className="input" style={{ width: 'auto' }} value={cover} onChange={(e) => setCover(e.target.value)} title="How much to order">
               <option value="low">Low-stock items</option><option value="7">Enough for 7 days of sales</option><option value="14">Enough for 14 days of sales</option><option value="30">Enough for 30 days of sales</option>
@@ -383,7 +383,7 @@ function TransferEditor({ db, user, t: init, lockFrom, lockTo, onClose, onSend }
         <Field label={req ? 'Deliver to' : 'To shop'}><select className="input" value={t.to} disabled={!!lockTo || answer} onChange={(e) => setT({ ...t, to: e.target.value })}>{db.stores.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
       </div>
       <Field label="Add item (search or scan)"><div className="row"><input aria-label="Add item (search or scan)" className="input grow" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) enter(q) }} /><ScanButton onCode={scanned} /></div>
-        {matches.map((i) => <div key={i.id} className="list-item" onClick={() => add(i)}><span className="grow">{i.name}</span><span className="muted small">{stockOf(i, t.from)} at source</span></div>)}</Field>
+        {matches.map((i) => <div key={i.id} className="list-item" {...rowButton(() => add(i))}><span className="grow">{i.name}</span><span className="muted small">{stockOf(i, t.from)} at source</span></div>)}</Field>
       <table className="tbl"><thead><tr><th>Item</th><th className="num">At source</th><th className="num">At destination</th><th className="num">{req ? 'Ask for' : 'Send'}</th><th /></tr></thead>
         <tbody>{t.lines.map((l, k) => { const it = db.items.find((i) => i.id === l.itemId); const src = stockOf(it, t.from); return (
           <tr key={l.itemId}><td>{it?.name}</td><td className="num">{src}</td><td className="num">{stockOf(it, t.to)}</td>

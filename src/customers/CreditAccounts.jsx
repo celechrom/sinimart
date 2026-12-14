@@ -4,7 +4,7 @@ import { Download, Copy, Send } from 'lucide-react'
 import { logAudit } from '../core/audit'
 import { money, r2, fmtDT, fmtDate, downloadFile, toCsv } from '../core/format'
 import { useStore } from '../core/store'
-import { Toolbar, Modal, toast, askConfirm } from '../core/ui'
+import { Toolbar, Modal, toast, askConfirm, rowButton } from '../core/ui'
 import { balanceOf, addCredit } from './credit'
 import { receiveCreditPayment } from '../money/money'
 import { CreditHistory } from '../sales/TicketLog'
@@ -44,7 +44,7 @@ export function CreditAccounts({ db, setDb, user }) {
       <Toolbar><div className="muted small grow">Set a credit limit on a customer (Customers → edit) to allow "Credit (hutang)" at the POS.</div>
         <button className="btn" onClick={() => downloadFile('credit-balances.csv', toCsv([['Customer', 'Phone', 'Limit', 'Owed', 'Oldest unpaid (days)'], ...rows.map((r) => [r.c.name, r.c.phone, r.c.creditLimit, r.bal, r.days])]))}><Download size={16} />Export</button></Toolbar>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Customer</th><th className="hide-sm">Phone</th><th className="num">Limit</th><th className="num">Owes / prepaid</th><th className="num">Oldest unpaid</th><th className="hide-sm">Last activity</th></tr></thead>
-        <tbody>{rows.map((r) => <tr key={r.c.id} className="click" onClick={() => { setSel(r.c.id); setPay(String(Math.max(0, r.bal))) }}><td>{r.c.name}</td><td className="hide-sm">{r.c.phone || '—'}</td><td className="num">{m(r.c.creditLimit)}</td><td className="num"><b style={{ color: r.bal > 0 ? 'var(--danger)' : r.bal < 0 ? 'var(--ok)' : undefined }}>{m(Math.abs(r.bal))}</b><div className="small muted">{r.bal > 0 ? 'owes' : r.bal < 0 ? 'prepaid' : 'settled'}</div></td><td className="num" style={{ color: r.days > 30 ? 'var(--danger)' : undefined }}>{r.bal > 0 ? `${r.days} days` : '—'}</td><td className="hide-sm small">{r.last ? fmtDT(r.last) : '—'}</td></tr>)}
+        <tbody>{rows.map((r) => <tr key={r.c.id} className="click" {...rowButton(() => { setSel(r.c.id); setPay(String(Math.max(0, r.bal))) })}><td>{r.c.name}</td><td className="hide-sm">{r.c.phone || '—'}</td><td className="num">{m(r.c.creditLimit)}</td><td className="num"><b style={{ color: r.bal > 0 ? 'var(--danger)' : r.bal < 0 ? 'var(--ok)' : undefined }}>{m(Math.abs(r.bal))}</b><div className="small muted">{r.bal > 0 ? 'owes' : r.bal < 0 ? 'prepaid' : 'settled'}</div></td><td className="num" style={{ color: r.days > 30 ? 'var(--danger)' : undefined }}>{r.bal > 0 ? `${r.days} days` : '—'}</td><td className="hide-sm small">{r.last ? fmtDT(r.last) : '—'}</td></tr>)}
           {!rows.length && <tr><td colSpan={6} className="muted">No credit accounts yet</td></tr>}</tbody></table></div>
       {cust && <Modal wide title={`${cust.name} — credit`} onClose={() => setSel(null)}>
         <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}><div className="grow">{(() => { const b = balanceOf(db, cust.id); return <><div className="small muted">{b < 0 ? 'Prepaid balance' : 'Owes'}</div><b style={{ fontSize: 24, color: b < 0 ? 'var(--ok)' : undefined }}>{m(Math.abs(b))}</b></> })()}<div className="small muted">Limit {m(cust.creditLimit)}</div></div>

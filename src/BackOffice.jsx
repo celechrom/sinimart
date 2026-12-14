@@ -1,5 +1,5 @@
 import { History, ScrollText, BarChart3, CalendarRange, ListOrdered, Percent, ReceiptText, Clock, ShieldAlert, Wallet, Scale, FileSpreadsheet, Sparkles, FileText, FileCheck, FileClock, MessageCircle, Sunrise, ListChecks, Package, Layers, Tag, Megaphone, TrendingUp, Tags, Image as ImageIcon, Camera, ScanLine, ClipboardList, Truck, Boxes, CalendarClock, Snail, Factory, Users, BookUser, Gift, UserCog, ShieldCheck, Timer, Settings, Store, MonitorSmartphone, Rocket, Menu, ChevronRight, ChevronDown } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AiHome, AskAi, MorningReport, ItemCheckup } from './ai/AiAssistant'
 import { MonthEnd, HelpBox, AiPromo, PhotoMatch, AiReorder, StatementCheck, ShelfCheck, ExpiryPhoto } from './ai/AiTools'
 import { versionText } from './core/channel'
@@ -52,6 +52,12 @@ const SECTIONS = [
 export const BO_SECTION_KEYS = SECTIONS.flatMap(([, l]) => l.map((x) => x[0]))
 export default function BackOffice({ db, setDb, user, section, setSection, topRight, subBar, cloud }) {
   const [nav, setNav] = useState(false)
+  useEffect(() => {
+    if (!nav) return
+    const k = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-wrap')) { e.preventDefault(); setNav(false); document.querySelector('.bo-top [aria-label="Menu"]')?.focus() } }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [nav])
   const allowed = SECTIONS.map(([g, l]) => [g, l.filter((x) => can(db, user, x[3]))]).filter(([, l]) => l.length)
   const flat = allowed.flatMap(([, l]) => l)
   const cur = flat.find((x) => x[0] === section) || flat[0]
@@ -71,11 +77,11 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
   const sec = cur?.[0], Page = cur?.[4]
   return (
     <>
-      <div className="topbar bo-top">
-        <button className="iconbtn show-sm" onClick={() => setNav(!nav)} aria-label="Menu"><Menu size={24} /></button>
-        <div className="title">{cur?.[1] || 'Back Office'}</div>
+      <header className="topbar bo-top">
+        <button className="iconbtn show-sm" onClick={() => setNav(!nav)} aria-label="Menu" aria-expanded={nav}><Menu size={24} /></button>
+        <h1 className="title">{cur?.[1] || 'Back Office'}</h1>
         {topRight}
-      </div>
+      </header>
       {subBar}
       <div className="bo">
         <nav className={'bo-nav' + (nav ? ' open' : '')}>

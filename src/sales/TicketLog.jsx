@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { History, ReceiptText, ChevronRight, ChevronDown } from 'lucide-react'
 import { money, fmtDT, fmtTime, fmtDate } from '../core/format'
-import { ReceiptPaper } from '../core/ui'
+import { ReceiptPaper, rowButton } from '../core/ui'
 
 export const withLog = (t, user, e) => ({ ...t, log: [...(t.log || []), { at: Date.now(), by: user?.id || null, ...e }] })
 export const withLogs = (t, user, list) => list.reduce((x, e) => withLog(x, user, e), t)
@@ -171,7 +171,7 @@ export function CreditHistory({ db, customerId, limit = 60 }) {
         const r = t.receiptId ? db.receipts.find((x) => x.id === t.receiptId) : null
         const isOpen = open === t.id
         return [
-          <tr key={t.id} className={r ? 'click' : ''} onClick={() => r && setOpen(isOpen ? null : t.id)}>
+          <tr key={t.id} className={r ? 'click' : ''} {...(r ? rowButton(() => setOpen(isOpen ? null : t.id)) : {})} aria-expanded={r ? isOpen : undefined}>
             <td className="small">{fmtDT(t.at)}</td>
             <td className="small">{r && (isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />)} {t.type === 'payment' ? (t.amount < 0 ? 'Reversed' : t.note === 'Top up' ? 'Top up' : 'Payment') + (t.method ? ` (${t.method})` : '') + (t.reversed ? ' — reversed' : '') : t.type === 'adjust' ? 'Adjustment' : t.amount < 0 ? `Refund #${t.receiptNo || ''}` : `Purchase #${t.receiptNo || ''}`}{r && <span className="muted"> · {r.lines.length} item{r.lines.length === 1 ? '' : 's'}</span>}</td>
             <td className="hide-sm small">{name(t.employeeId)}</td>

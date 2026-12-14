@@ -8,7 +8,7 @@ import { useImage, deleteImage, photoToDataUrl, putImage } from '../core/images'
 import { can, stockOf, addStock, ALL, setStock, storeName, nameCase } from '../core/model'
 import { useMore } from '../core/more'
 import { useStore } from '../core/store'
-import { textOn, initials, toast, askConfirm, Toolbar, SearchBox, Modal, Field, SwitchRow, ColorPick } from '../core/ui'
+import { textOn, initials, toast, askConfirm, Toolbar, SearchBox, Modal, Field, SwitchRow, ColorPick, rowButton } from '../core/ui'
 import { ITEM_NAME_MAX, sameName, NAME_MAX } from '../core/valid'
 import { askScan, ScanButton } from '../devices/Scanner'
 import { matchesText, levelsOf, findCode, priceOf, parseCodes, findBarcode, searchItems } from './catalog'
@@ -227,7 +227,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
     const total = vs ? r2(vs.reduce((a, v) => a + st(v), 0)) : sv
     const prices = vs ? vs.map((v) => (storeId === ALL ? v.price : priceOf(v, storeId))).filter((x) => x != null) : null
     return (
-      <tr className={canEdit ? 'click' : ''} onClick={() => { if (!canEdit) return; const p = child ? db.items.find((x) => x.id === i.parentId) : i; setEdit({ ...p, price: p.price ?? '' }) }}>
+      <tr className={canEdit ? 'click' : ''} {...(canEdit ? rowButton(() => { const p = child ? db.items.find((x) => x.id === i.parentId) : i; setEdit({ ...p, price: p.price ?? '' }) }) : {})}>
         <td><div className="row" style={{ gap: 10, paddingLeft: child ? 34 : 0 }}>
           {vs ? <button className="iconbtn" style={{ padding: 2 }} onClick={(e) => { e.stopPropagation(); setOpen({ ...open, [i.id]: !open[i.id] }) }}>{open[i.id] ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button> : !child && <span style={{ width: 20 }} />}
           <ItemThumb db={db} item={i} />
@@ -251,7 +251,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
         {canEdit && <button className="btn primary" onClick={() => setEdit(newItem())}><Plus size={16} />ADD ITEM</button>}
         <select aria-label="Category" className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select aria-label="Stock level" className="input" value={stock} onChange={(e) => setStockF(e.target.value)}><option value="all">All stock</option><option value="low">Low stock</option><option value="out">Out of stock</option></select>
-        <SearchBox value={q} onChange={setQ} ph="Name, SKU, barcode" />
+        <SearchBox value={q} onChange={setQ} ph="Name, SKU, barcode" name="Search items" />
         <div style={{ flex: 1 }} />
         {canBulk && <><input ref={fileRef} type="file" accept=".csv,.txt,.tsv" hidden onChange={(e) => { if (e.target.files[0]) importCsv(e.target.files[0]); e.target.value = '' }} />
           <button className="btn" onClick={() => fileRef.current.click()}><Upload size={16} />Import CSV</button>
@@ -262,7 +262,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
         <table className="tbl">
           <thead><tr><th>Item name</th><th className="hide-sm">Category</th><th className="num">Price</th>{showCost && <th className="num hide-sm">Cost</th>}{showCost && <th className="num hide-sm">Margin</th>}<th className="num">{`Stock · ${storeName(db, storeId)}`}</th></tr></thead>
           <tbody>{shownRows.map((i) => [<ItemRow key={i.id} i={i} />, ...(i.hasVariants && open[i.id] ? kids(i.id).map((v) => <ItemRow key={v.id} i={v} child />) : [])])}
-            {!rows.length && <tr><td colSpan={6} className="muted">No items</td></tr>}</tbody>
+            {!rows.length && <tr><td colSpan={6} className="muted">{db.items.length ? 'No items match. Clear the search or the filters.' : canEdit ? 'No items yet. Press ADD ITEM to add one.' : 'No items yet.'}</td></tr>}</tbody>
         </table>
         {moreRows}
       </div>
@@ -404,9 +404,9 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
           <Field label="Description (optional)"><input className="input" value={f.description || ''} onChange={set('description')} /></Field>
         </div>
         <div className="ie-photo" style={{ width: 120, textAlign: 'center' }}>
-          <div style={{ width: 120, height: 120, borderRadius: 10, border: '1px dashed var(--line)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-2)', cursor: 'pointer' }} onClick={() => photoRef.current.click()}>
-            {img ? <img src={img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <div className="muted small"><ImagePlus size={28} /><br />Add photo</div>}
-          </div>
+          <button type="button" aria-label={img ? 'Change photo' : undefined} style={{ width: 120, height: 120, padding: 0, color: 'inherit', borderRadius: 10, border: '1px dashed var(--line)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-2)', cursor: 'pointer' }} onClick={() => photoRef.current.click()}>
+            {img ? <img src={img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span className="muted small"><ImagePlus size={28} aria-hidden="true" /><br />Add photo</span>}
+          </button>
           <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => { if (e.target.files[0]) pickPhoto(e.target.files[0]); e.target.value = '' }} />
           {img && <button className="btn sm ghost" onClick={() => setF({ ...f, image: null })}><X size={12} />Remove</button>}
         </div>
@@ -441,8 +441,8 @@ export function ItemModal({ db, setDb, item, onClose, onSave, onDelete, showCost
                 <td><button className="iconbtn" aria-label="Remove" onClick={() => setF({ ...f, bundle: f.bundle.filter((_, j) => j !== k) })}><Trash2 size={16} /></button></td></tr>) })}
               {!f.bundle.length && <tr><td colSpan={8} className="muted">Add the items that go inside</td></tr>}</tbody></table>
           <div style={{ position: 'relative', marginTop: 8 }}>
-            <input className="input" placeholder="Add item — search or scan barcode" value={bq} onChange={(e) => setBq(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const hit = findCode(db.items.filter((i) => !i.hasVariants && !i.bundle?.length), bq); if (hit) { setF({ ...f, bundle: [...f.bundle.filter((c) => c.itemId !== hit.item.id), { itemId: hit.item.id, qty: hit.unit?.qty || 1 }] }); setBq('') } } }} />
-            {bq && <div className="card" style={{ position: 'absolute', left: 0, right: 0, top: 46, zIndex: 5, padding: '4px 0' }}>{searchItems(db.items.filter((i) => !i.hasVariants && !i.bundle?.length && i.id !== id), bq, 8).map((i) => <div key={i.id} className="list-item" style={{ padding: '10px 12px' }} onClick={() => { setF({ ...f, bundle: [...f.bundle.filter((c) => c.itemId !== i.id), { itemId: i.id, qty: 1 }] }); setBq('') }}><span className="grow">{i.name}</span><span className="muted small">{money(i.price, db.settings)}</span></div>)}</div>}
+            <input className="input" aria-label="Add an item" placeholder="Add item — search or scan barcode" value={bq} onChange={(e) => setBq(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { const hit = findCode(db.items.filter((i) => !i.hasVariants && !i.bundle?.length), bq); if (hit) { setF({ ...f, bundle: [...f.bundle.filter((c) => c.itemId !== hit.item.id), { itemId: hit.item.id, qty: hit.unit?.qty || 1 }] }); setBq('') } } }} />
+            {bq && <div className="card" style={{ position: 'absolute', left: 0, right: 0, top: 46, zIndex: 5, padding: '4px 0' }}>{searchItems(db.items.filter((i) => !i.hasVariants && !i.bundle?.length && i.id !== id), bq, 8).map((i) => <div key={i.id} className="list-item" style={{ padding: '10px 12px' }} {...rowButton(() => { setF({ ...f, bundle: [...f.bundle.filter((c) => c.itemId !== i.id), { itemId: i.id, qty: 1 }] }); setBq('') })}><span className="grow">{i.name}</span><span className="muted small">{money(i.price, db.settings)}</span></div>)}</div>}
           </div>
           {showCost && <div className="muted small" style={{ marginTop: 6 }}>Cost of the bundle: <b>{money(bundleCost(db, f), db.settings)}</b> · items bought separately: {money(f.bundle.reduce((a, c) => a + (db.items.find((i) => i.id === c.itemId)?.price || 0) * (Number(c.qty) || 0), 0), db.settings)}</div>}
         </Field>}

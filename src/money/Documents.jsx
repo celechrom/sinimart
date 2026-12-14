@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { Plus, Printer, MessageCircle, Pencil, Trash2, X, FileCheck, FileClock, Wallet, Building2, Search } from 'lucide-react'
 import { money, r2, fmtDate, fmtIso, isoDay, addDays, waLink, openExternal } from '../core/format'
-import { Modal, Field, toast, askConfirm, printA4 } from '../core/ui'
+import { Modal, Field, toast, askConfirm, printA4, rowButton } from '../core/ui'
 import { ALL, storeName, viewItems, can } from '../core/model'
 import { unitsOf, fmtQty } from '../items/units'
 import { useStore } from '../core/store'
@@ -72,7 +72,7 @@ function DocumentsPage({ db, setDb, user, kind }) {
           <thead><tr><th>No.</th><th>Date</th><th>For</th>{storeId === ALL && <th className="hide-sm">Shop</th>}<th className="num">Total</th><th>Status</th></tr></thead>
           <tbody>
             {list.map((d) => { const to = docTo(db, d); return (
-              <tr key={d.id} className="click" onClick={() => setViewId(d.id)}>
+              <tr key={d.id} className="click" {...rowButton(() => setViewId(d.id))}>
                 <td><b>{d.no}</b></td><td>{fmtDate(d.date || d.createdAt)}</td><td className="wrap-words">{to.name}{to.company ? <div className="small muted">{to.company}</div> : null}</td>
                 {storeId === ALL && <td className="hide-sm">{storeName(db, d.storeId)}</td>}
                 <td className="num">{m(d.total || 0)}{d.status === 'part' ? <div className="small muted">paid {m(d.paid)}</div> : null}</td>

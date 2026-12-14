@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Plus, Send, Trash2 } from 'lucide-react'
 import { money, r2, fmtDate, uid } from '../core/format'
-import { Toolbar, Modal, askConfirm, toast, Field } from '../core/ui'
+import { Toolbar, Modal, askConfirm, toast, Field, rowButton } from '../core/ui'
 import { normText } from './ocr/parse'
 import { searchItems } from '../items/catalog'
 import { itemsOfSupplier, tagSupplier, untagSupplier, lastBuyFrom, pricesBySupplier } from './supplierItems'
@@ -27,7 +27,7 @@ export function Suppliers({ db, setDb, go }) {
       <Toolbar><button className="btn primary" onClick={() => setEdit({ id: null, name: '', contact: '', phone: '', email: '', address: '', terms: '', note: '' })}><Plus size={16} />ADD SUPPLIER</button></Toolbar>
       <div className="card tbl-wrap"><table className="tbl"><thead><tr><th>Supplier</th><th className="hide-sm">Contact</th><th className="num">Items</th><th className="num hide-sm">Orders</th><th className="num">Purchases</th><th className="hide-sm">Last order</th><th /></tr></thead>
         <tbody>{db.suppliers.map((sp) => { const st = stats(sp); return (
-          <tr key={sp.id} className="click" onClick={() => setEdit({ ...sp })}><td><b style={{ fontWeight: 600 }}>{sp.name}</b>{sp.terms && <div className="small muted">{sp.terms}</div>}</td><td className="hide-sm small">{[sp.contact, sp.phone].filter(Boolean).join(' · ') || '—'}</td>
+          <tr key={sp.id} className="click" onClick={() => setEdit({ ...sp })}><td><button type="button" className="row-open" onClick={(e) => { e.stopPropagation(); setEdit({ ...sp }) }}>{sp.name}</button>{sp.terms && <div className="small muted">{sp.terms}</div>}</td><td className="hide-sm small">{[sp.contact, sp.phone].filter(Boolean).join(' · ') || '—'}</td>
             <td className="num">{st.items}</td><td className="num hide-sm">{st.orders}</td><td className="num">{m(st.spent)}</td><td className="hide-sm small">{st.last ? fmtDate(st.last) : '—'}</td>
             <td className="right" onClick={(e) => e.stopPropagation()}><button className="btn sm" onClick={() => setListFor(sp.id)}>ITEMS</button> {sp.phone && <a className="btn sm" href={wa(sp.phone)} target="_blank" rel="noopener"><Send size={13} />WhatsApp</a>} <button className="btn sm" onClick={() => go?.('purchase')}>New PO</button></td></tr>) })}
           {!db.suppliers.length && <tr><td colSpan={7} className="muted">No suppliers yet — they are also added automatically from scanned invoices and purchase orders.</td></tr>}</tbody></table></div>
@@ -69,7 +69,7 @@ function SupplierItems({ db, setDb, spId, onClose }) {
     <Modal title={`Items from ${sp.name}`} onClose={onClose} footer={<><div style={{ flex: 1 }} /><button className="btn primary" onClick={onClose}>DONE</button></>}>
       <div style={{ position: 'relative', marginBottom: 10 }}>
         <input autoFocus className="input" aria-label="Add an item to this supplier" placeholder="Add an item — search by name, SKU or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
-        {matches.length > 0 && <div className="card" style={{ position: 'absolute', left: 0, right: 0, top: 46, zIndex: 5, padding: '4px 0' }}>{matches.map((i) => <div key={i.id} className="list-item" style={{ padding: '10px 12px' }} onClick={() => add(i)}><span className="grow">{i.name}</span><span className="muted small">{i.sku}</span></div>)}</div>}
+        {matches.length > 0 && <div className="card" style={{ position: 'absolute', left: 0, right: 0, top: 46, zIndex: 5, padding: '4px 0' }}>{matches.map((i) => <div key={i.id} className="list-item" style={{ padding: '10px 12px' }} {...rowButton(() => add(i))}><span className="grow">{i.name}</span><span className="muted small">{i.sku}</span></div>)}</div>}
       </div>
       <div className="tbl-wrap" style={{ maxHeight: 420 }}><table className="tbl"><thead><tr><th>Item</th><th className="num">Last price</th><th className="hide-sm">When</th><th /></tr></thead>
         <tbody>{list.map((it) => {

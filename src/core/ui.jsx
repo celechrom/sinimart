@@ -7,20 +7,37 @@ import { tr, getLang } from './i18n'
 import { clip } from './valid'
 import { Search } from 'lucide-react'
 import { TILE_COLORS } from './format'
+import { trapTab } from './focus'
 
 // Escape closes only the top dialog (one press = one dialog, D10).
 // onEnter: Enter in a text/number field saves the dialog, like the SAVE button.
 const modalStack = []
 export function Modal({ title, onClose, children, footer, wide, headExtra, onEnter }) {
   const me = useRef({})
+  const box = useRef(null)
+  const titleId = useId()
   const [touched, setTouched] = useState(false) // red "what's missing" notes only after the first edit
   const closeRef = useRef(onClose); closeRef.current = onClose
+  // the button that opened the dialog (read before a box inside takes the keyboard with autoFocus)
+  const opener = useRef(undefined)
+  if (opener.current === undefined) opener.current = typeof document !== 'undefined' ? document.activeElement : null
   useEffect(() => {
     const mine = me.current
+    const back = opener.current
     modalStack.push(mine)
-    const k = (e) => { if (e.key === 'Escape' && modalStack[modalStack.length - 1] === mine) { e.stopPropagation(); closeRef.current?.() } }
+    const k = (e) => {
+      if (modalStack[modalStack.length - 1] !== mine) return
+      if (e.key === 'Escape') { e.stopPropagation(); closeRef.current?.() }
+      else trapTab(e, box.current)
+    }
     window.addEventListener('keydown', k)
-    return () => { window.removeEventListener('keydown', k); const i = modalStack.indexOf(mine); if (i >= 0) modalStack.splice(i, 1) }
+    // a box with autoFocus already has the keyboard; otherwise the dialog itself takes it
+    if (box.current && !box.current.contains(document.activeElement)) box.current.focus({ preventScroll: true })
+    return () => {
+      window.removeEventListener('keydown', k); const i = modalStack.indexOf(mine); if (i >= 0) modalStack.splice(i, 1)
+      // back to the button that opened it, if it is still on the page and nothing else took the keyboard
+      setTimeout(() => { const a = document.activeElement; if (back?.isConnected && (!a || a === document.body || !a.isConnected)) back.focus({ preventScroll: true }) }, 0)
+    }
   }, [])
   const enter = (e) => {
     if (!onEnter || e.key !== 'Enter' || e.defaultPrevented || e.nativeEvent.isComposing) return
@@ -30,9 +47,9 @@ export function Modal({ title, onClose, children, footer, wide, headExtra, onEnt
   }
   return (
     <div className="modal-wrap" onKeyDown={enter} onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={'modal' + (wide ? ' wide' : '') + (touched ? '' : ' untouched')} onInput={touched ? undefined : () => setTouched(true)} onChange={touched ? undefined : () => setTouched(true)}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className={'modal' + (wide ? ' wide' : '') + (touched ? '' : ' untouched')} onInput={touched ? undefined : () => setTouched(true)} onChange={touched ? undefined : () => setTouched(true)}>
         <div className="modal-head">
-          <h3>{title}</h3>
+          <h3 id={titleId}>{title}</h3>
           {headExtra}
           <button className="iconbtn" onClick={onClose} aria-label="Close"><X size={20} /></button>
         </div>
@@ -53,7 +70,8 @@ export function textOn(hex) {
 }
 
 // A row that acts as a button (lists of tickets, customers…): reachable with Tab and Enter, announced as a button
-export const rowButton = (fn) => ({ role: 'button', tabIndex: 0, onClick: fn, onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } } })
+// (a key pressed on a button inside the row belongs to that button, not to the row)
+export const rowButton = (fn) => ({ role: 'button', tabIndex: 0, onClick: fn, onKeyDown: (e) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } } })
 
 // The label is linked to the field when there is one input / select / textarea (screen readers, tap on label)
 // error: a message shown under the field (stays until fixed); hint: grey help text
@@ -245,9 +263,10 @@ export function ConfirmHost() {
 }
 
 export const Toolbar = ({ children }) => <div className="toolbar">{children}</div>
-export const SearchBox = ({ value, onChange, ph = 'Search' }) => (
-  <div className="row" style={{ position: 'relative' }}><Search size={16} style={{ position: 'absolute', left: 10, color: 'var(--muted)' }} />
-    <input className="input" style={{ paddingLeft: 32 }} placeholder={ph} value={value} onChange={(e) => onChange(e.target.value)} /></div>
+// name: what a screen reader says for the box (the grey hint disappears as soon as a person types)
+export const SearchBox = ({ value, onChange, ph = 'Search', name = 'Search' }) => (
+  <div className="row" style={{ position: 'relative' }}><Search size={16} style={{ position: 'absolute', left: 10, color: 'var(--muted)' }} aria-hidden="true" />
+    <input className="input" type="search" aria-label={name} style={{ paddingLeft: 32 }} placeholder={ph} value={value} onChange={(e) => onChange(e.target.value)} /></div>
 )
 export const ColorPick = ({ value, onChange, allowNone }) => (
   <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>

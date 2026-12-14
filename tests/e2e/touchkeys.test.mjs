@@ -53,6 +53,7 @@ test('the keyboard always shows where it is', { timeout: 120000 }, async () => {
   await mark('till, the quantity box of a ticket line', page.locator('.qty-ctl input'))
   await page.keyboard.press('Escape')
   await page.locator('.modal-wrap').waitFor({ state: 'detached' })
+  await page.waitForTimeout(50) // the keyboard goes back to the search box after a pop-up closes
   await page.locator('input.search').blur()
   await scanUnknown(page)
   await mark('till, the close button of a message that stays', page.locator('.toast.problem .toast-x'))

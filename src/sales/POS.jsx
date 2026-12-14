@@ -104,6 +104,18 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const shopItems = useMemo(() => viewItems(db, storeId), [db, storeId])
   const discounts = db.discounts.filter((d) => !d.restricted || can(db, user, 'pos.restrictedDiscounts'))
   // every saved ticket of this shop is visible to every staff member (hutang tickets, a colleague's open tables…)
+  // the category chips take at most two rows; when some do not fit, MORE shows them all (a phone has room for few)
+  const catBox = useRef(null)
+  const [allCats, setAllCats] = useState(false)
+  const [catsCut, setCatsCut] = useState(false)
+  useEffect(() => {
+    const el = catBox.current
+    if (!el) return
+    const check = () => setCatsCut(!allCats && el.scrollHeight > el.clientHeight + 1)
+    check()
+    const ro = new ResizeObserver(check); ro.observe(el)
+    return () => ro.disconnect()
+  })
   const myTickets = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
 
   const items = useMemo(() => {
@@ -217,12 +229,13 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       buf.current.t = now
       if (e.key === 'Enter') {
         const code = buf.current.s; buf.current.s = ''
-        // the Enter that ends a scan must not also press the button that has the focus (the tile just tapped would be added again)
-        if (code.length >= 3) { e.preventDefault(); scan(code) }
+        // the Enter that ends a scan must not also press what has the focus (the tile just tapped would be added again, a
+        // ticket line would open). This listener runs first (capture), so it can stop the Enter before anything else sees it.
+        if (code.length >= 3) { e.preventDefault(); e.stopPropagation(); scan(code) }
       } else if (e.key.length === 1) buf.current.s += e.key
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   })
   const scan = (code) => {
     const c = code.trim()
@@ -411,24 +424,28 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
     <>
       {ownerWithoutShift(db, user, currentShift, training) && <button type="button" className="noshift-bar" onClick={goShift}>No shift open — owner sales today are not in a shift's cash count. <u>Open a shift</u></button>}
       {training && <div className="training-bar"><GraduationCap size={16} />TRAINING MODE — sales are not saved, stock doesn't change</div>}
-      <div className="topbar">
+      <header className="topbar">
         <button className="iconbtn" onClick={openDrawer} aria-label="Menu"><Menu size={24} /></button>
         {searching ? (
           <>
-            <input autoFocus={searching === 'type'} className="search" placeholder="Search name, SKU or scan barcode…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onSearchKey} onFocus={() => setSearching('type')} />
+            <input autoFocus={searching === 'type'} className="search" aria-label="Search items" placeholder="Search name, SKU or scan barcode…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onSearchKey} onFocus={() => setSearching('type')} />
             <ScanButton className="iconbtn" title="Scan a barcode with the camera" onCode={(c) => { if (!scan(c)) setQ(c) }} />
             <button className="iconbtn" aria-label="Close search" title="Back to the shelves" onClick={closeSearch}><X size={22} /></button>
           </>
-        ) : <div className="title">Sales</div>}
+        ) : null}
+        <h1 className={searching ? 'sr-only' : 'title'}>Sales</h1>
         <div className="hide-sm" style={{ width: 380 - 120 }} />
-      </div>
-      <div className="pos">
+      </header>
+      <main className="pos">
         <div className="pos-left">
           {searching ? (
             <>
               {!q && (
-                <div className="cattabs">
-                  {browseCats.map((c) => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{c.name}</button>)}
+                <div className="cattabs-row">
+                  <div className={'cattabs' + (allCats ? ' all' : '')} ref={catBox} id="till-cats">
+                    {browseCats.map((c) => <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>{c.name}</button>)}
+                  </div>
+                  {(catsCut || allCats) && <button className="cat-more" aria-expanded={allCats} aria-controls="till-cats" onClick={() => setAllCats(!allCats)}>{allCats ? 'FEWER' : 'MORE'}</button>}
                 </div>
               )}
               <div className={'pos-grid' + (itemLayout === 'list' && (q || cat !== 'discounts') ? ' as-list' : '')}>
@@ -564,13 +581,13 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
                 onPointerMove={(e) => { const d = drag.current; if (!d || d.key !== l.key) return; const dx = e.clientX - d.x; if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.clientY - d.y)) { d.moved = true; setSwipe({ key: l.key, dx: Math.min(0, Math.max(-110, d.base + dx)) }) } }}
                 onPointerUp={() => { const d = drag.current; drag.current = null; if (d?.moved) { dragged.current = true; setSwipe((sw) => (sw && sw.key === l.key && sw.dx < -45 ? { key: l.key, dx: -100 } : null)) } }}
                 onPointerCancel={() => { drag.current = null; setSwipe(null) }}
-                onClick={() => { if (dragged.current) { dragged.current = false; return } if (swipe) { setSwipe(null); return } setModal({ type: 'line', key: l.key }) }}>
+                {...rowButton(() => { if (dragged.current) { dragged.current = false; return } if (swipe) { setSwipe(null); return } setModal({ type: 'line', key: l.key }) })}>
                 <div className="nm">
                   {l.qty < 0 && <span className="badge red" style={{ marginRight: 4 }}>RETURN</span>}<b>{l.name}</b> <span className="x">x {Math.abs(l.qty)}</span>
                   {l.levelName && <div className="x">{l.levelName} price</div>}
                   {showAdder && addedNote(db, l) && <div className="added-by">Added by {addedNote(db, l)}</div>}
                   {l.comment && <div className="x">{l.comment}</div>}
-                  {l.promoDiscount > 0 && <div className="dsc">🏷 {l.promo?.name} -{m(l.promoDiscount)}</div>}
+                  {l.promoDiscount > 0 && <div className="dsc"><Tag size={11} aria-hidden="true" /> {l.promo?.name} -{m(l.promoDiscount)}</div>}
                   {l.lineDiscount - (l.promoDiscount || 0) > 0.004 && <div className="dsc">Discount -{m(l.lineDiscount - (l.promoDiscount || 0))}</div>}
                 </div>
                 <div className="tnum">{m(l.gross)}</div>
@@ -592,7 +609,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
           <div className="tsum total"><span>{calc.total < 0 ? 'To give back' : 'Total'}</span><span className="tnum">{m(Math.abs(calc.total))}</span></div>
           <button className="charge" disabled={!calc.lines.length} onClick={startCharge}>{calc.total < 0 ? 'REFUND DIFFERENCE' : 'CHARGE'}<small>{m(Math.abs(calc.total))}</small></button>
         </aside>
-      </div>
+      </main>
       <button className="btn primary mobile-ticket-btn" style={{ padding: 16, display: mobileTicket ? 'none' : undefined }} onClick={() => setMobileTicket(true)}>
         <ShoppingCart size={20} /> Ticket ({r2(calc.qty)}) · {m(calc.total)}
       </button>
@@ -662,7 +679,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
       {modal?.type === 'history' && <Modal wide title={`Ticket history${ticket.name ? ' — ' + ticket.name : ''}`} onClose={() => setModal(null)}><TicketHistory db={db} log={ticket.log} lines={ticket.lines} /></Modal>}
       {modal?.type === 'level' && (
         <Modal title="Price level for this ticket" onClose={() => setModal(null)}>
-          {[{ id: null, name: 'Normal prices' }, ...levels].map((lv) => <div key={lv.id || 'none'} className="list-item" onClick={() => { applyLevel(lv.id); setModal(null) }}><span className="grow"><b>{lv.name}</b></span>{(ticket.priceLevelId || null) === lv.id && <span className="badge green">in use</span>}</div>)}
+          {[{ id: null, name: 'Normal prices' }, ...levels].map((lv) => <div key={lv.id || 'none'} className="list-item" {...rowButton(() => { applyLevel(lv.id); setModal(null) })}><span className="grow"><b>{lv.name}</b></span>{(ticket.priceLevelId || null) === lv.id && <span className="badge green">in use</span>}</div>)}
           <div className="muted small" style={{ marginTop: 8 }}>Items without a price for the level keep their normal price.</div>
         </Modal>
       )}
@@ -1043,9 +1060,9 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
           <b className="tnum" style={{ flex: 'none' }}>{m(c.total)}</b>
         </div>
       ))}
-      {!rows.length && <div className="empty">{tickets.length ? 'No tickets match' : 'No open tickets'}</div>}
+      {!rows.length && <div className="empty">{tickets.length ? 'No tickets match' : 'No open tickets. Press SAVE on a sale to keep it here.'}</div>}
       {act === 'past' && <Modal wide title="Past tickets" onClose={() => setAct(null)}><TicketArchive db={db} setDb={setDb} user={user} storeId={storeId} onRestored={() => { setAct(null); onClose() }} /></Modal>}
-      {act === 'assign' && <Modal title="Give the tickets to" onClose={() => setAct(null)}>{staff.map((e) => <div key={e.id} className="list-item" onClick={() => assign(e.id)}><span className="grow">{e.name}</span><span className="muted small">{roleOf(db, e).name}</span></div>)}</Modal>}
+      {act === 'assign' && <Modal title="Give the tickets to" onClose={() => setAct(null)}>{staff.map((e) => <div key={e.id} className="list-item" {...rowButton(() => assign(e.id))}><span className="grow">{e.name}</span><span className="muted small">{roleOf(db, e).name}</span></div>)}</Modal>}
       {act === 'merge' && <Modal title={`Merge ${sel.length} tickets`} onClose={() => setAct(null)} footer={<button className="btn primary" onClick={merge}>MERGE</button>}>
         <Field label="Name of the merged ticket"><input autoFocus className="input" maxLength={TICKET_NAME_MAX} value={mergeName} onChange={(e) => setMergeName(e.target.value)} /></Field>
         <div className="muted small">All items go onto one ticket; the ticket history of each is kept.</div>

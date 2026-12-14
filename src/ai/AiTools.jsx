@@ -1,7 +1,7 @@
 // More AI tools: spend meter, AI reorder, promotion ideas, month-end pack, supplier statement check,
 // shelf photo check, expiry dates from photos, and the cashier help box.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Sparkles, Send, Trash2, Copy, Camera, Download, AlertTriangle, CheckCircle2, X, RefreshCw } from 'lucide-react'
+import { Sparkles, Send, Trash2, Copy, Camera, Download, AlertTriangle, CheckCircle2, X, RefreshCw, AlertCircle } from 'lucide-react'
 import { money, r2, uid, downloadFile, toCsv, isoDay } from '../core/format'
 import { toast } from '../core/ui'
 import { ALL, stockOf, roleOf } from '../core/model'
@@ -138,7 +138,7 @@ export function AiReorder({ db, setDb, user, cloud, go }) {
           <div className="tbl-wrap"><table className="tbl"><thead><tr><th /><th>Item</th><th className="num">Order</th><th className="num hide-sm">Stock</th><th className="num hide-sm">Sold 7d / 28d</th><th>Why</th></tr></thead>
             <tbody>{list.map((l) => (
               <tr key={l.k}><td><label className="tick"><input type="checkbox" checked={l.on} onChange={(e) => edit(l.k, { on: e.target.checked })} aria-label="Include" /></label></td>
-                <td>{l.urgent && '❗ '}{l.row.item}</td>
+                <td>{l.urgent && <><AlertCircle size={14} color="var(--danger)" aria-label="Urgent" /> </>}{l.row.item}</td>
                 <td className="num"><input className="input short" style={{ width: 70, padding: '2px 6px' }} inputMode="numeric" value={l.qty} onChange={(e) => edit(l.k, { qty: e.target.value })} aria-label="Quantity" /> {unit(l)}</td>
                 <td className="num hide-sm">{l.row.stock}{l.row.incoming ? ` (+${l.row.incoming})` : ''}</td><td className="num hide-sm">{l.row.sold7} / {l.row.sold28}</td><td className="small">{l.reason}</td></tr>))}</tbody></table></div>
         </div>
@@ -388,7 +388,7 @@ export function HelpBox({ db, user, cloud }) {
     const question = (text ?? q).trim(); if (!question || busy) return
     const before = msgs, list = [...msgs, { role: 'user', text: question }]
     keep(list); setQ(''); setBusy(true)
-    try { const r = await aiCall(cloud, 'help', { question, history: before.slice(-6), role: roleOf(db, user)?.name }); keep([...list, { role: 'assistant', text: r.text }]) } catch (e) { keep([...list, { role: 'assistant', text: '⚠️ ' + e.message, err: true }]) } finally { setBusy(false) }
+    try { const r = await aiCall(cloud, 'help', { question, history: before.slice(-6), role: roleOf(db, user)?.name }); keep([...list, { role: 'assistant', text: r.text }]) } catch (e) { keep([...list, { role: 'assistant', text: e.message, err: true }]) } finally { setBusy(false) }
   }
   return (
     <div className="ask" style={{ maxWidth: 720 }}>

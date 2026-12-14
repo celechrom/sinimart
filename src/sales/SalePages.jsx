@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { discLabel } from './ticket'
 import { matchOrder } from '../core/sorted'
 import { Search, Tag, Layers, Package } from 'lucide-react'
-import { Modal } from '../core/ui'
+import { Modal, rowButton } from '../core/ui'
 import { money } from '../core/format'
 import { readText, writeText } from '../core/device'
 import { matchesText } from '../items/catalog'
@@ -30,7 +30,7 @@ export function TilePicker({ db, items, onPick, onClose }) {
       <div className="seg" style={{ marginBottom: 8 }}>{[['items', 'Items', Package], ['categories', 'Categories', Layers], ['discounts', 'Discounts', Tag]].map(([k, l, Ic]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Ic size={14} /> {l}</button>)}</div>
       <div className="row" style={{ position: 'relative', marginBottom: 6 }}><Search size={16} style={{ position: 'absolute', left: 10, color: 'var(--muted)' }} /><input autoFocus className="input grow" style={{ paddingLeft: 32 }} placeholder="Search or scan" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && list.length) onPick({ kind: list[0].kind, id: list[0].id }) }} /></div>
       <div style={{ maxHeight: 420, overflow: 'auto' }}>
-        {list.map((x) => <div key={x.kind + x.id} className="list-item" onClick={() => onPick({ kind: x.kind, id: x.id })}>{x.color && <span className="dot" style={{ background: x.color, width: 14, height: 14 }} />}<span className="grow">{x.name}</span><span className="muted small">{x.sub}</span></div>)}
+        {list.map((x) => <div key={x.kind + x.id} className="list-item" {...rowButton(() => onPick({ kind: x.kind, id: x.id }))}>{x.color && <span className="dot" style={{ background: x.color, width: 14, height: 14 }} />}<span className="grow">{x.name}</span><span className="muted small">{x.sub}</span></div>)}
         {!list.length && <div className="empty">Nothing found</div>}
       </div>
     </Modal>

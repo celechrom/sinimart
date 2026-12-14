@@ -1,13 +1,13 @@
 // Shifts: open, pay in / out, close with the cash count.
 import { useState } from 'react'
-import { Printer } from 'lucide-react'
+import { Printer, AlertTriangle } from 'lucide-react'
 import { ShiftCashAi } from '../ai/AiAssistant'
 import { notify } from '../core/alerts'
 import { logAudit } from '../core/audit'
 import { money, fmtDT, r2, fmtTime, uid } from '../core/format'
 import { storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
-import { toast, printNode, Field, askConfirm, Modal } from '../core/ui'
+import { toast, printNode, Field, askConfirm, Modal, rowButton } from '../core/ui'
 import { clip, cashOk } from '../core/valid'
 import { printerReady, sendBytes, shiftBytes, printerCfg, openDrawer as kickDrawer } from '../devices/printer'
 import { openShiftOf, openShiftsOf, thisTill, tillName } from '../core/shifts'
@@ -111,14 +111,14 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
       {!one ? (
         <div className="card card-pad" style={{ maxWidth: 620 }}>
           <h4>Open shifts</h4>
-          {openElsewhere.map((x) => <div key={x.id} className="list-item" onClick={() => setView(x)}><span className="grow">{storeName(db, x.storeId)}{x.deviceId ? ' · ' + clip(tillName(db, x.deviceId), 24) : ''}</span><span className="muted small">since {fmtDT(x.openedAt)}</span><b>{m(summarize(x).expected)}</b></div>)}
+          {openElsewhere.map((x) => <div key={x.id} className="list-item" {...rowButton(() => setView(x))}><span className="grow">{storeName(db, x.storeId)}{x.deviceId ? ' · ' + clip(tillName(db, x.deviceId), 24) : ''}</span><span className="muted small">since {fmtDT(x.openedAt)}</span><b>{m(summarize(x).expected)}</b></div>)}
           {!openElsewhere.length && <div className="muted">No shift is open in any shop.</div>}
           <div className="muted small" style={{ marginTop: 10 }}>Choose one shop at the top to open, close or move cash.</div>
         </div>
       ) : !cur && !till ? (
         <div className="card card-pad" style={{ maxWidth: 620 }}>
           <h4>{openHere.length > 1 ? `${openHere.length} tills are open at ${storeName(db, storeId)}` : 'Open shift'}</h4>
-          {openHere.map((x) => <div key={x.id} className="list-item" onClick={() => setPickId(x.id)}><span className="grow">{clip(tillName(db, x.deviceId) || 'Till', 24)}</span><span className="muted small">since {fmtDT(x.openedAt)}</span><b>{m(summarize(x).expected)}</b></div>)}
+          {openHere.map((x) => <div key={x.id} className="list-item" {...rowButton(() => setPickId(x.id))}><span className="grow">{clip(tillName(db, x.deviceId) || 'Till', 24)}</span><span className="muted small">since {fmtDT(x.openedAt)}</span><b>{m(summarize(x).expected)}</b></div>)}
           <div className="muted small" style={{ marginTop: 10 }}>{openHere.length ? 'Choose a till to see its drawer, move cash or close its shift.' : `No shift is open at ${storeName(db, storeId)}. A shift is opened on the till itself — each till has its own cash drawer.`}</div>
         </div>
       ) : !cur ? (
@@ -156,7 +156,7 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
       <div className="card tbl-wrap">
         <table className="tbl"><thead><tr>{!one && <th>Shop</th>}{!till && <th>Till</th>}<th>Opened</th><th>Closed</th><th className="num">Expected</th><th className="num">Actual</th><th className="num">Difference</th></tr></thead>
           <tbody>{[...db.shifts].filter((x) => x.closedAt && (!one || x.storeId === storeId) && (!till || !x.deviceId || x.deviceId === till)).reverse().map((x) => { const e = summarize(x).expected; return (
-            <tr key={x.id} className="click" onClick={() => setView(x)}>{!one && <td>{storeName(db, x.storeId)}</td>}{!till && <td>{x.deviceId ? clip(tillName(db, x.deviceId), 24) : '—'}</td>}<td>{fmtDT(x.openedAt)}</td><td>{fmtDT(x.closedAt)}</td><td className="num">{m(e)}</td><td className="num">{m(x.actualCash)}</td><td className="num" style={{ color: x.actualCash - e < -0.009 ? 'var(--danger)' : x.actualCash - e > 0.009 ? 'var(--warn)' : undefined }}>{signed(m, r2(x.actualCash - e))}</td></tr>) })}
+            <tr key={x.id} className="click" {...rowButton(() => setView(x))}>{!one && <td>{storeName(db, x.storeId)}</td>}{!till && <td>{x.deviceId ? clip(tillName(db, x.deviceId), 24) : '—'}</td>}<td>{fmtDT(x.openedAt)}</td><td>{fmtDT(x.closedAt)}</td><td className="num">{m(e)}</td><td className="num">{m(x.actualCash)}</td><td className="num" style={{ color: x.actualCash - e < -0.009 ? 'var(--danger)' : x.actualCash - e > 0.009 ? 'var(--warn)' : undefined }}>{signed(m, r2(x.actualCash - e))}</td></tr>) })}
             {!db.shifts.some((x) => x.closedAt) && <tr><td colSpan={6} className="muted">No closed shifts yet</td></tr>}</tbody></table>
       </div>
       {mv && (() => {
@@ -215,7 +215,7 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
             const parked = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
             const owners = [...new Set(parked.map((t) => clip(db.employees.find((e) => e.id === t.employeeId)?.name || '?', 20)))]
             if (await askConfirm(<><b>Close the shift?</b><p>Counted {m(actual)}{blind ? '' : <> · expected {m(exp)} · {Math.abs(diff) < 0.005 ? 'no difference' : diff > 0 ? `${m(diff)} over` : `${m(-diff)} short`}</>}. The shift can't be opened again.</p>
-              {parked.length > 0 && <p className="why">⚠️ {parked.length} parked ticket{parked.length === 1 ? '' : 's'} still open ({owners.join(', ')}). They are not paid and not in this shift's cash.</p>}</>, { ok: 'CLOSE SHIFT' })) closeNow(extra)
+              {parked.length > 0 && <p className="why"><AlertTriangle size={14} aria-hidden="true" /> {parked.length} parked ticket{parked.length === 1 ? '' : 's'} still open ({owners.join(', ')}). They are not paid and not in this shift's cash.</p>}</>, { ok: 'CLOSE SHIFT' })) closeNow(extra)
           }}>CLOSE SHIFT & PRINT</button>}>
             {closing.recount && <p className="why">Count the drawer once more, note by note. If it is still off, a manager approves closing the shift.</p>}
             <Field label="Count the cash in the drawer, note by note">

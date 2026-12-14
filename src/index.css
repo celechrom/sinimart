@@ -200,7 +200,8 @@ input, select, textarea { font: inherit; color: var(--text); }
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
 .toolbar .input { width: auto; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0; }
-.kpi { padding: 16px 18px; border-right: 1px solid var(--line); cursor: pointer; border-bottom: 3px solid transparent; }
+.kpi { padding: 16px 18px; border-right: 1px solid var(--line); border-bottom: 3px solid transparent; }
+.kpi[role=button] { cursor: pointer; }
 .kpi:last-child { border-right: 0; }
 .kpi.on { border-bottom-color: var(--brand); }
 .kpi .l { font-size: 12px; color: var(--muted); font-weight: 600; }
@@ -258,8 +259,8 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   .ticket.open { transform: none; }
   .mobile-ticket-btn { display: flex; position: fixed; bottom: 14px; left: 14px; right: 14px; z-index: 20; }
   .pos-grid { padding-bottom: 90px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-  .bo-nav { position: fixed; top: 56px; bottom: 0; left: 0; z-index: 30; transform: translateX(-100%); transition: transform .2s; }
-  .bo-nav.open { transform: none; box-shadow: 4px 0 20px rgba(0,0,0,.2); }
+  .bo-nav { position: fixed; top: 56px; bottom: 0; left: 0; z-index: 30; transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility 0s .2s; }
+  .bo-nav.open { transform: none; visibility: visible; transition: transform .2s; box-shadow: 4px 0 20px rgba(0,0,0,.2); }
   .bo-main { padding: 14px; }
   .grid2 { grid-template-columns: 1fr; }
   .hide-sm { display: none !important; }
@@ -827,3 +828,29 @@ button:disabled, select:disabled, input:disabled, textarea:disabled, [aria-disab
 
 /* the mascot on the sign-in card keeps its place while the picture loads */
 .login-card > img { aspect-ratio: auto 600 / 760; }
+
+/* ---------- Reached from the keyboard (anti-slop check 001, findings 5, 6, 8, 9, 11, 12, 14) ---------- */
+/* a sort heading is a button that looks like the heading it sits in */
+.th-sort { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+/* a row that opens something shows the keyboard mark inside its edges (the table cuts off anything outside) */
+tr[role=button]:focus-visible, .list-item[role=button]:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+/* a pop-up or menu that takes the keyboard itself, with no box to type in, shows no ring round the whole of it */
+.modal:focus, aside.drawer:focus { outline: none; }
+/* page titles are headings (h1) but keep the look of the top bar */
+.topbar h1.title { margin: 0; line-height: inherit; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* a bar of the sales chart that has the keyboard */
+[data-bar]:focus { outline: none; }
+[data-bar]:focus-visible > rect:first-child { stroke: var(--focus); stroke-width: 3px; }
+/* the category chips with MORE beside them when some do not fit */
+.cattabs-row { display: flex; align-items: flex-start; flex: none; }
+.cattabs-row .cattabs { flex: 1; min-width: 0; }
+.cattabs.all { max-height: none; }
+.cat-more { flex: none; margin: 10px 12px 0 0; border: 1px solid var(--brand); background: var(--surface); color: var(--brand-700); padding: 7px 12px; border-radius: 99px; font-size: 13px; font-weight: 700; }
+@media (pointer: coarse) { .cat-more { min-height: 44px; } }
+/* a box with its own small name above it, inside a row of boxes */
+.mini-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mini-field > span { font-size: 12px; color: var(--muted); font-weight: 600; }
+/* the name in a row that also holds other buttons: it opens the record */
+.row-open { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; }
+.row-open:hover { text-decoration: underline; }

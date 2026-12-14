@@ -93,7 +93,7 @@ export function BulkPricing({ db, setDb, user }) {
         <div className="toolbar">
           <select aria-label="Category" className="input" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option>{db.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <select aria-label="Supplier" className="input" value={sup} onChange={(e) => setSup(e.target.value)}><option value="all">All suppliers</option>{db.suppliers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-          <input className="input" placeholder="Name contains…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input" aria-label="Search items by name" placeholder="Name contains…" value={q} onChange={(e) => setQ(e.target.value)} />
           <select aria-label="Which price to change" className="input" value={target} onChange={(e) => setTarget(e.target.value)}><option value="base">Normal price (all shops)</option>{db.stores.map((x) => <option key={x.id} value={x.id}>Shop price: {x.name}</option>)}</select>
         </div>
         <div className="toolbar">
