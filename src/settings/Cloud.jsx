@@ -35,6 +35,7 @@ export function SignedOutBar({ cloud, onSignIn }) {
 function SignInAgain({ cloud, cfg, pending, onDone }) {
   const [email, setEmail] = useState(cfg.email || '')
   const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const go = async (e) => {
@@ -46,19 +47,21 @@ function SignInAgain({ cloud, cfg, pending, onDone }) {
       onDone?.()
     } catch (err) {
       const t = err?.message || String(err)
-      setMsg(/invalid login/i.test(t) ? 'Wrong email or password.' : /email not confirmed/i.test(t) ? 'Confirm your email first (check your inbox), then sign in.' : t)
+      setMsg(/invalid login/i.test(t) ? 'Wrong email or password. Tick Show password to check what you typed.' : /email not confirmed/i.test(t) ? 'Confirm your email first (check your inbox), then sign in.' : t)
     } finally { setBusy(false) }
   }
+  // one field under the other at full width, big enough to read and type on a small till (14 Dec 2026: on a Sunmi V3
+  // the fields were squeezed into narrow columns and the password could not be checked)
+  const typed = { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false }
   return (
-    <form className="rv-warn" style={{ margin: '10px 0' }} onSubmit={go}>
+    <form className="signin-again" onSubmit={go}>
       <b>This device was signed out of the cloud.</b>
-      <div className="small" style={{ margin: '4px 0 10px' }}>{pending ? `${changes(pending)} ${pending === 1 ? 'is' : 'are'} kept on this device and will be sent` : 'Its sales will be saved to the cloud again'} as soon as you sign in. Use the owner's cloud account. Nothing on this device is replaced. Don't press Disconnect.</div>
-      <div className="grid2">
-        <Field label="Email"><input className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-        <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-      </div>
-      {msg && <div className="small" role="alert" style={{ color: 'var(--danger)', fontWeight: 600, marginBottom: 8 }}>{msg}</div>}
-      <button className="btn primary" type="submit" disabled={busy || !email.trim() || password.length < 6}>{busy ? 'Signing in…' : 'SIGN IN AGAIN'}</button>
+      <p className="small">{pending ? `${changes(pending)} ${pending === 1 ? 'is' : 'are'} kept on this device and will be sent when you sign in.` : 'Sign in to save to the cloud again.'} Use the owner's cloud account. Nothing on this device is replaced. Don't press Disconnect.</p>
+      <Field label="Email"><input className="input" type="email" inputMode="email" autoComplete="username" {...typed} value={email} onChange={(e) => { setEmail(e.target.value); setMsg('') }} /></Field>
+      <Field label="Password"><input className="input" type={show ? 'text' : 'password'} autoComplete="current-password" {...typed} value={password} onChange={(e) => { setPassword(e.target.value); setMsg('') }} /></Field>
+      <div className="field"><label className="check"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />Show password</label></div>
+      {msg && <div className="field-err" role="alert">{msg}</div>}
+      <button className="btn primary block" type="submit" disabled={busy || !email.trim() || password.length < 6}>{busy ? 'Signing in…' : 'SIGN IN AGAIN'}</button>
     </form>
   )
 }

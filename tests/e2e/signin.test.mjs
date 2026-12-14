@@ -44,15 +44,28 @@ test('a till signed out of the cloud keeps selling, and the sales that waited go
   assert.match(await bar.innerText(), /signed out\.\s*\d+ changes? kept on it/i)
   assert.deepEqual(await problems(page, 'till signed out of the cloud'), [])
 
-  // the PIN screen, where a till waits, offers Sign in again (no PIN needed: it takes the owner's cloud password)
+  // the PIN screen, where a till waits, offers Sign in again (no PIN needed: it takes the owner's cloud password).
+  // A small till from here on (Sunmi V3: 360 px wide), where the form was once squeezed into narrow columns.
   await button('Menu', { exact: true }).click()
   await page.locator('aside.drawer nav').getByRole('button', { name: /lock/i }).click()
   await page.waitForSelector('.login')
+  await page.setViewportSize({ width: 360, height: 740 })
   await button(/signed out of the cloud: sign in again/i).click()
   const win = page.locator('.modal').last()
   await page.getByText('Sign in to the cloud again').waitFor()
   assert.match(await win.innerText(), /This device was signed out of the cloud\.[\s\S]*\d+ changes? (is|are) kept on this device/)
   assert.deepEqual(await problems(page, 'Sign in to the cloud again'), [])
+  // readable on the small till: the email, the password and the button each take the full width, one under the other
+  const box = async (l) => (await l.boundingBox())
+  const [mail, pass, go] = [await box(win.getByLabel('Email')), await box(win.getByLabel('Password', { exact: true })), await box(win.getByRole('button', { name: 'SIGN IN AGAIN' }))]
+  for (const b of [mail, pass, go]) assert.ok(b.width >= 260, `full width on a 360 px till (${Math.round(b.width)} px)`)
+  assert.ok(pass.y >= mail.y + mail.height && go.y >= pass.y + pass.height, 'one under the other')
+  assert.equal(await win.getByLabel('Email').inputValue(), 'owner@sinimart.test', 'the email is filled in')
+  // the password can be shown to check what was typed
+  await win.getByLabel('Password', { exact: true }).fill('typed-on-a-till')
+  assert.equal(await win.getByLabel('Password', { exact: true }).getAttribute('type'), 'password')
+  await win.getByLabel('Show password').check()
+  assert.equal(await win.getByLabel('Password', { exact: true }).getAttribute('type'), 'text')
 
   // Disconnect says what it would throw away; Cancel keeps everything
   await win.getByRole('button', { name: /disconnect this device/i }).click()
@@ -61,13 +74,13 @@ test('a till signed out of the cloud keeps selling, and the sales that waited go
   await ask.getByRole('button', { name: 'Cancel' }).click()
 
   // a wrong password changes nothing
-  await win.getByLabel('Password').fill('wrong-pass')
+  await win.getByLabel('Password', { exact: true }).fill('wrong-pass')
   await win.getByRole('button', { name: 'SIGN IN AGAIN' }).click()
-  await win.getByText('Wrong email or password.').waitFor()
+  await win.getByText(/Wrong email or password\. Tick Show password/).waitFor()
   assert.deepEqual(await sentReceipts(), first)
 
   // the owner's password: the sale that waited goes up, the window closes and the bar goes away
-  await win.getByLabel('Password').fill('owner-pass-1')
+  await win.getByLabel('Password', { exact: true }).fill('owner-pass-1')
   await win.getByRole('button', { name: 'SIGN IN AGAIN' }).click()
   await page.waitForFunction(() => window.__cloud.sent.filter((r) => r.coll === 'receipts').length >= 2)
   await page.locator('.modal').waitFor({ state: 'detached' })
@@ -80,7 +93,8 @@ test('a till signed out of the cloud keeps selling, and the sales that waited go
   // and nobody was signed out along the way
   assert.deepEqual(await page.evaluate(() => window.__cloud.signOuts), [])
 
-  // a sale made now goes straight up again
+  // a sale made now goes straight up again (back on the big till screen)
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.keyboard.type('1234'); await button('Menu', { exact: true }).waitFor()
   await sale()
   await page.waitForFunction(() => window.__cloud.sent.filter((r) => r.coll === 'receipts').length >= 3)

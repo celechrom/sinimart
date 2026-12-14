@@ -384,6 +384,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* ---------- training mode, returns, cash count, misc ---------- */
 .training-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px; font-weight: 700; font-size: 13px; color: #5a3200; letter-spacing: .02em;
   background: repeating-linear-gradient(135deg, #ffd54f 0 14px, #ffca28 14px 28px); }
+/* Sign in again (Cloud sync): a block, not a flex row like .rv-warn, so the fields sit one under the other at full
+   width and stay readable on a small till */
+.signin-again { display: block; padding: 12px; border-radius: 8px; background: #fff4e0; margin: 10px 0; }
+.signin-again > b { display: block; color: var(--warn); font-size: 15px; }
+.signin-again > p { margin: 4px 0 12px; }
+.signin-again .input { font-size: 16px; min-height: 44px; }
+.signin-again .field-err { font-size: 14px; margin: 0 0 10px; }
+:root.dark .signin-again { background: #3a2a10; }
 /* the device is signed out of the cloud: sales go on and wait on it (white on #b71c1c is 6.6:1) */
 .cloud-out-bar { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 12px; font-weight: 700; font-size: 14px; color: #fff; background: #b71c1c; }
 .cloud-out-bar .btn { min-height: 44px; padding: 4px 14px; background: #fff; color: #b71c1c; border-color: #fff; font-weight: 800; flex-shrink: 0; }
