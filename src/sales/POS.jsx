@@ -22,6 +22,8 @@ import { isBundle, bundleAvail } from '../stock/stockRules'
 import { latestDb, setPaymentOpen } from '../core/live'
 import { withLog, withLogs, TicketHistory, CreditHistory, addedNote } from './TicketLog'
 import { archiveTicket } from './ticketArchive'
+import { paidOf, unionPayments } from './ticketPayments'
+import { PartPayModal } from './PartPayModal'
 import { TicketArchive } from './TicketArchive'
 import { TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
 import { pagesFor, shelfSize, resizeTiles, NEW_SHELF, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS } from './shelf'
@@ -35,7 +37,7 @@ import { isCashPay } from '../money/payKinds'
 import { reverseCreditPayment, receiveCreditPayment, mustOpenShift, ownerWithoutShift } from '../money/money'
 import { openShiftOf } from '../core/shifts'
 
-export const emptyTicket = () => ({ lines: [], discountIds: [], discountVals: {}, customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [] })
+export const emptyTicket = () => ({ lines: [], discountIds: [], discountVals: {}, customerId: null, name: '', openId: null, pointsRedeemedPts: 0, priceLevelId: null, ageOk: false, log: [], payments: [] })
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
 const DRAFT = (storeId) => 'sinimart-draft-' + storeId
 export function loadDraft(storeId) {
@@ -49,7 +51,7 @@ export function loadDraft(storeId) {
 }
 export function saveDraft(storeId, t) { if (!t || (!t.lines.length && !t.customerId && !t.openId)) forget(DRAFT(storeId)); else writeJson(DRAFT(storeId), t) }
 
-export default function POS({ db, setDb, user, openDrawer, completeSale, currentShift, goShift, training }) {
+export default function POS({ db, setDb, user, openDrawer, completeSale, completePartPayment, currentShift, goShift, training }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
@@ -84,6 +86,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const closeSearch = () => { setSearching(false); setQ(''); setCat('all') }
   const [modal, setModal] = useState(null) // {type, ...}
   const [paying, setPaying] = useState(false)
+  const [part, setPart] = useState(null) // an amount being paid on a saved ticket (not the whole balance)
   const [mobileTicket, setMobileTicket] = useState(false)
   const [menu, setMenu] = useState(false)
   const [showAdder, setShowAdderS] = useState(() => readText('sinimart-show-adder') === '1')
@@ -198,6 +201,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   const updateLine = (key, patch, events = []) => setTicket((t) => withLogs({ ...t, lines: t.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }, user, events))
   const blockVoid = (l) => {
     const saved = ticket.openId && db.openTickets.find((t) => t.id === ticket.openId)?.lines.some((x) => x.key === l.key)
+    if (partPaidLock()) return true
     if (saved && !can(db, user, 'pos.voidSaved')) { toast('This item was saved on the ticket — a manager must remove it'); return true }
     return false
   }
@@ -269,22 +273,35 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   }
 
   // Open tickets
-  const saveTicket = (name, comment = ticket.comment || '') => {
+  // the saved-ticket record for what is on the screen (what SAVE keeps); payments already taken are never dropped
+  const ticketRec = (name, comment = ticket.comment || '') => {
     // two parked tickets never share a name: "COUNTER 1" taken → "COUNTER 1 (2)"
     const nm = uniqueName(clip(name || 'Ticket ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), TICKET_NAME_MAX), db.openTickets.filter((t) => t.id !== ticket.openId && (t.storeId || storeId) === storeId).map((t) => t.name))
     const started = ticket.log?.find((e) => e.type === 'create')
-    const rec = { storeId, id: ticket.openId || uid('ot_'), name: nm, comment, lines: ticket.lines, discountIds: ticket.discountIds, discountVals: ticket.discountVals || {}, customerId: ticket.customerId, pointsRedeemedPts: 0, createdAt: started?.at || Date.now(), employeeId: started?.by || user.id, priceLevelId: ticket.priceLevelId || null, ageOk: !!ticket.ageOk, log: withLog(ticket, user, { type: 'save', name: nm }).log, updatedAt: Date.now(), updatedBy: user.id }
+    const payments = unionPayments(db.openTickets.find((t) => t.id === ticket.openId)?.payments, ticket.payments)
+    return { storeId, id: ticket.openId || uid('ot_'), name: nm, comment, lines: ticket.lines, discountIds: ticket.discountIds, discountVals: ticket.discountVals || {}, customerId: ticket.customerId, pointsRedeemedPts: 0, createdAt: started?.at || Date.now(), employeeId: started?.by || user.id, priceLevelId: ticket.priceLevelId || null, ageOk: !!ticket.ageOk, payments, log: withLog(ticket, user, { type: 'save', name: nm }).log, updatedAt: Date.now(), updatedBy: user.id }
+  }
+  // money already paid on a saved ticket: its total can never go below that
+  const paidNow = () => paidOf({ payments: unionPayments(db.openTickets.find((t) => t.id === ticket.openId)?.payments, ticket.payments) })
+  const belowPaid = () => { const paid = paidNow(); if (paid > 0 && calc.total < paid - 0.0001) { toast(`The ticket total ${m(calc.total)} is below the ${m(paid)} already paid on it`); return true } return false }
+  const isOwner = roleOf(db, user).fixed
+  // a part-paid ticket cannot be cleared, deleted or have items removed by anyone but the owner
+  const partPaidLock = () => { const paid = paidNow(); if (paid > 0 && !isOwner) { toast(`${m(paid)} is already paid on this ticket — only the owner can take items off, clear or delete it`); return true } return false }
+  const saveTicket = (name, comment = ticket.comment || '') => {
+    if (belowPaid()) return
+    const rec = ticketRec(name, comment)
     setDb((d) => { const old = d.openTickets.find((t) => t.id === rec.id); if (old) archiveTicket(d, old, 'replaced', { by: user.id, storeId }); d.openTickets = d.openTickets.filter((t) => t.id !== rec.id); d.openTickets.push(rec); archiveTicket(d, rec, 'save', { by: user.id, storeId }); return d })
     setTicket(emptyTicket()); setModal(null); toast('Ticket saved')
   }
   const openTicket = async (t) => {
     if (ticket.lines.length && !ticket.openId) { if (!(await askConfirm('Current ticket will be cleared. Continue?'))) return }
-    setTicket(withLog({ ...emptyTicket(), lines: t.lines, discountIds: t.discountIds || [], discountVals: t.discountVals || {}, customerId: t.customerId, custBy: user.id, name: t.name, comment: t.comment || '', openId: t.id, priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk, log: t.log || [] }, user, { type: 'open', name: t.name })); setModal(null)
+    setTicket(withLog({ ...emptyTicket(), lines: t.lines, discountIds: t.discountIds || [], discountVals: t.discountVals || {}, customerId: t.customerId, custBy: user.id, name: t.name, comment: t.comment || '', openId: t.id, payments: t.payments || [], priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk, log: t.log || [] }, user, { type: 'open', name: t.name })); setModal(null)
   }
 
   useEffect(() => { setPaymentOpen(paying); return () => setPaymentOpen(false) }, [paying])
   const startCharge = async () => {
     if (!ticket.lines.length) return
+    if (belowPaid()) return
     if (mustOpenShift(db, user, currentShift, training)) { toast('Open a shift before taking payments'); goShift(); return }
     let t = ticket
     // returns without a receipt: a reason always, and a manager's PIN above the limit
@@ -323,13 +340,20 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
   }
 
   if (paying) {
-    return <Payment db={db} calc={calc} ticket={ticket} customer={customer} training={training} onBack={() => setPaying(false)}
+    const paid = paidNow()
+    const done = () => { setPaying(false); setPart(null); setTicket(emptyTicket()); setMobileTicket(false) }
+    if (part) {
+      return <Payment db={db} calc={{ ...calc, total: part }} ticket={ticket} customer={customer} training={training} part={{ balanceAfter: r2(calc.total - paid - part) }} onBack={() => { setPaying(false); setPart(null) }}
+        onComplete={(p) => completePartPayment({ rec: ticketRec(ticket.name), payments: p.payments, rounding: p.rounding, change: p.change })}
+        onNewSale={done} />
+    }
+    return <Payment db={db} calc={calc} ticket={ticket} customer={customer} training={training} prior={paid} onBack={() => setPaying(false)}
       onComplete={(p) => {
-        const receipt = completeSale({ ticket, calc, ...p })
+        const receipt = completeSale({ ticket: { ...ticket, payments: unionPayments(db.openTickets.find((t) => t.id === ticket.openId)?.payments, ticket.payments) }, calc, ...p })
         saveDraft(storeId, receipt.training ? null : { ...ticket, paidAs: receipt.id })
         return receipt
       }}
-      onNewSale={() => { setPaying(false); setTicket(emptyTicket()); setMobileTicket(false) }} />
+      onNewSale={done} />
   }
 
   // Shelves (the front page)
@@ -537,7 +561,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
               {menu && (
                 <div className="card" style={{ position: 'absolute', right: 0, top: 42, width: 220, zIndex: 10, padding: '6px 0' }} onMouseLeave={() => setMenu(false)}>
                   {[
-                    ['Clear ticket', async () => { if (ticket.lines.length && !(await askConfirm(`Clear the ticket? ${ticket.lines.length} item${ticket.lines.length > 1 ? 's' : ''}${customer ? ' and the customer' : ''} will be removed.`, { ok: 'Clear ticket' }))) return; if (ticket.lines.length) audit('clear_ticket', `${ticket.lines.length} item${ticket.lines.length === 1 ? '' : 's'} cleared`, r2(ticket.lines.filter((l) => l.qty > 0).reduce((a, l) => a + l.price * l.qty, 0))); if (ticket.lines.length) setDb((d) => { archiveTicket(d, { ...ticket, storeId }, 'clear', { by: user.id, storeId }); return d }); setTicket(emptyTicket()) }, !ticket.lines.length && !ticket.openId],
+                    ['Pay part of ticket', () => { if (mustOpenShift(db, user, currentShift, training)) { toast('Open a shift before taking payments'); goShift(); return } if (!ticket.openId) { toast('Save the ticket first (SAVE), then pay part of it'); return } setModal({ type: 'part' }) }, !ticket.openId || !calc.lines.length || calc.total <= 0 || training],
+                    ['Clear ticket', async () => { if (partPaidLock()) return; if (ticket.lines.length && !(await askConfirm(`Clear the ticket? ${ticket.lines.length} item${ticket.lines.length > 1 ? 's' : ''}${customer ? ' and the customer' : ''} will be removed.`, { ok: 'Clear ticket' }))) return; if (ticket.lines.length) audit('clear_ticket', `${ticket.lines.length} item${ticket.lines.length === 1 ? '' : 's'} cleared`, r2(ticket.lines.filter((l) => l.qty > 0).reduce((a, l) => a + l.price * l.qty, 0))); if (ticket.lines.length) setDb((d) => { archiveTicket(d, { ...ticket, storeId }, 'clear', { by: user.id, storeId }); return d }); setTicket(emptyTicket()) }, !ticket.lines.length && !ticket.openId],
                     ['Open cash drawer (no sale)', async () => { const why = await askReason({ title: 'Open the drawer without a sale', why: 'This is logged and the owner is told.', options: ['Give change', 'Count / check cash', 'Wrong payment fixed'] }); if (!why) return; if (!training) kickDrawer(); toast(training ? 'Training: drawer not opened' : 'Drawer opened'); audit('no_sale', 'Drawer opened without a sale: ' + why); notify(db, 'noSale', `🔓 Drawer opened without a sale at ${db.stores.find((x) => x.id === storeId)?.name} by ${user.name} (${why})`) }, !can(db, user, 'pos.noSale')],
                     ['Ticket history', () => setModal({ type: 'history' }), !ticket.log?.length],
                     [showAdder ? 'Hide who added each item' : 'Show who added each item', () => setShowAdder(!showAdder), !ticket.lines.length],
@@ -546,7 +571,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
                     [returnMode ? 'Cancel return' : 'Return an item (no receipt)', () => setReturnMode(!returnMode), !can(db, user, 'pos.refunds')],
                     ['Edit ticket (name, comment)', () => setModal({ type: 'edit' }), !ticket.lines.length],
                     ['Print bill', () => printBill(db, { ticket, calc, storeId, user }), !ticket.lines.length],
-                    ['Delete open ticket', () => { setDb((d) => { const saved = d.openTickets.find((t) => t.id === ticket.openId), shown = { ...ticket, storeId }; archiveTicket(d, saved || shown, 'delete', { by: user.id, storeId }); if (saved && JSON.stringify(saved.lines) !== JSON.stringify(ticket.lines)) archiveTicket(d, shown, 'delete', { by: user.id, storeId }); d.openTickets = d.openTickets.filter((t) => t.id !== ticket.openId); logAudit(d, { type: 'delete_ticket', storeId, employeeId: user.id, detail: `${ticket.name}: ${ticket.lines.length} item${ticket.lines.length === 1 ? '' : 's'}`, amount: calc.total, ticket: ticket.name }); return d }); setTicket(emptyTicket()); toast('Open ticket deleted') }, !ticket.openId],
+                    ['Delete open ticket', () => { if (partPaidLock()) return; const paidKept = paidNow(); setDb((d) => { const saved = d.openTickets.find((t) => t.id === ticket.openId), shown = { ...ticket, storeId }; archiveTicket(d, saved || shown, 'delete', { by: user.id, storeId }); if (saved && JSON.stringify(saved.lines) !== JSON.stringify(ticket.lines)) archiveTicket(d, shown, 'delete', { by: user.id, storeId }); d.openTickets = d.openTickets.filter((t) => t.id !== ticket.openId); logAudit(d, { type: 'delete_ticket', storeId, employeeId: user.id, detail: `${ticket.name}: ${ticket.lines.length} item${ticket.lines.length === 1 ? '' : 's'}` + (paidKept > 0 ? ` — ${m(paidKept)} already paid on it (pay it back with Pay out)` : ''), amount: calc.total, ticket: ticket.name }); return d }); setTicket(emptyTicket()); toast('Open ticket deleted') }, !ticket.openId],
                     ['Close ticket view', () => setMobileTicket(false), false, 'show-sm'],
                   ].map(([l, fn, dis, cls]) => (
                     <button key={l} disabled={dis} className={'btn ghost block ' + (cls || '')} style={{ justifyContent: 'flex-start', textAlign: 'left', color: dis ? 'var(--muted)' : 'var(--text)', borderRadius: 0 }} onClick={() => { setMenu(false); fn() }}>{l}</button>
@@ -607,7 +632,8 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
             )}
           </div>
           <div className="tsum total"><span>{calc.total < 0 ? 'To give back' : 'Total'}</span><span className="tnum">{m(Math.abs(calc.total))}</span></div>
-          <button className="charge" disabled={!calc.lines.length} onClick={startCharge}>{calc.total < 0 ? 'REFUND DIFFERENCE' : 'CHARGE'}<small>{m(Math.abs(calc.total))}</small></button>
+          {paidNow() > 0 && <><div className="tsum"><span>Paid already</span><span className="tnum">-{m(paidNow())}</span></div><div className="tsum total"><span>Balance</span><span className="tnum">{m(r2(calc.total - paidNow()))}</span></div></>}
+          <button className="charge" disabled={!calc.lines.length} onClick={startCharge}>{calc.total < 0 ? 'REFUND DIFFERENCE' : 'CHARGE'}<small>{m(Math.abs(paidNow() > 0 ? r2(calc.total - paidNow()) : calc.total))}</small></button>
         </aside>
       </main>
       <button className="btn primary mobile-ticket-btn" style={{ padding: 16, display: mobileTicket ? 'none' : undefined }} onClick={() => setMobileTicket(true)}>
@@ -684,6 +710,7 @@ export default function POS({ db, setDb, user, openDrawer, completeSale, current
         </Modal>
       )}
       {modal?.type === 'newpage' && <NamePrompt title="New shelf" label="Shelf name" placeholder="e.g. FAVOURITES, DRINKS, CIGARETTES" onClose={() => setModal(null)} onOk={(n) => { setModal(null); newShelf(n) }} />}
+      {modal?.type === 'part' && <PartPayModal balance={r2(calc.total - paidNow())} m={m} onClose={() => setModal(null)} onPay={(n) => { if (belowPaid()) return; setModal(null); setPart(n); setPaying(true) }} />}
       {modal?.type === 'save' && <SaveTicketModal s={s} initial={ticket.name} initialComment={ticket.comment} onClose={() => setModal(null)} onSave={saveTicket} />}
       {modal?.type === 'open' && <OpenTicketsModal db={db} setDb={setDb} user={user} storeId={storeId} tickets={myTickets} currentId={ticket.openId} onOpen={openTicket} onClose={() => setModal(null)} />}
       {modal?.type === 'edit' && <SaveTicketModal s={s} title="Edit ticket" initial={ticket.name} initialComment={ticket.comment} hidePredefined onClose={() => setModal(null)} onSave={(name, comment) => { setTicket((t) => withLog({ ...t, name, comment }, user, { type: 'edit', name, comment })); setModal(null) }} />}
@@ -1022,7 +1049,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
       const into = mergeName.trim() || keep.name
       archiveTicket(d, keep, 'replaced', { by: user.id, storeId })
       for (const t of rest) archiveTicket(d, t, 'merged', { by: user.id, storeId, into })
-      for (const t of rest) { keep.lines = [...keep.lines, ...t.lines]; keep.log = [...(keep.log || []), ...(t.log || [])]; if (!keep.customerId && t.customerId) keep.customerId = t.customerId; keep.discountIds = [...new Set([...(keep.discountIds || []), ...(t.discountIds || [])])]; keep.discountVals = { ...(t.discountVals || {}), ...(keep.discountVals || {}) }; if (t.comment) keep.comment = [keep.comment, t.comment].filter(Boolean).join(' · ') }
+      for (const t of rest) { keep.lines = [...keep.lines, ...t.lines]; keep.log = [...(keep.log || []), ...(t.log || [])]; keep.payments = unionPayments(keep.payments, t.payments); if (!keep.customerId && t.customerId) keep.customerId = t.customerId; keep.discountIds = [...new Set([...(keep.discountIds || []), ...(t.discountIds || [])])]; keep.discountVals = { ...(t.discountVals || {}), ...(keep.discountVals || {}) }; if (t.comment) keep.comment = [keep.comment, t.comment].filter(Boolean).join(' · ') }
       keep.log = [...keep.log.sort((a, b) => a.at - b.at), ev({ type: 'merge', name: list.map((t) => t.name).join(' + ') })]
       keep.name = mergeName.trim() || keep.name; keep.updatedAt = Date.now(); keep.updatedBy = user.id
       archiveTicket(d, keep, 'merge', { by: user.id, storeId })
@@ -1033,6 +1060,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
     toast('Tickets merged'); setSel(null); setAct(null)
   }
   const del = async () => {
+    if (!roleOf(db, user).fixed && db.openTickets.some((t) => sel.includes(t.id) && paidOf(t) > 0)) { toast('A ticket with part payments can only be deleted by the owner'); return }
     if (!(await askConfirm(`Delete ${sel.length} open ticket${sel.length > 1 ? 's' : ''}? Their items are removed.`))) return
     setDb((d) => { for (const t of d.openTickets.filter((x) => sel.includes(x.id))) archiveTicket(d, t, 'delete', { by: user.id, storeId }); for (const t of d.openTickets.filter((x) => sel.includes(x.id))) logAudit(d, { type: 'delete_ticket', storeId, employeeId: user.id, detail: `${t.name}: ${t.lines.length} item${t.lines.length === 1 ? '' : 's'}`, amount: calcTicket(t, d).total, ticket: t.name }); d.openTickets = d.openTickets.filter((t) => !sel.includes(t.id)); return d })
     setSel(null)
@@ -1057,7 +1085,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
           <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}><b>{t.name}</b>{t.id === currentId && <span className="badge" style={{ marginLeft: 6 }}>on screen</span>}{cust && <span className="badge gray" style={{ marginLeft: 6 }}>{cust.name}</span>}
             {t.comment && <div className="small"><MessageSquare size={11} /> {t.comment}</div>}
             <div className="small muted">{name(t.employeeId)} · {c.qty} item{c.qty === 1 ? '' : 's'} · {new Date(t.updatedAt || t.createdAt).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}{t.updatedBy && t.updatedBy !== t.employeeId ? ` · last change ${name(t.updatedBy)}` : ''}</div></div>
-          <b className="tnum" style={{ flex: 'none' }}>{m(c.total)}</b>
+          <div style={{ flex: 'none', textAlign: 'right' }}><b className="tnum">{m(c.total)}</b>{paidOf(t) > 0 && <div className="small muted tnum">Paid {m(paidOf(t))} · Balance {m(r2(c.total - paidOf(t)))}</div>}</div>
         </div>
       ))}
       {!rows.length && <div className="empty">{tickets.length ? 'No tickets match' : 'No open tickets. Press SAVE on a sale to keep it here.'}</div>}

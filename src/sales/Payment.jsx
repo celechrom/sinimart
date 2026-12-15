@@ -21,14 +21,16 @@ const DONE_MS = 10000
 const ICON = { cash: Banknote, card: CreditCard, qr: QrCode, credit: BookUser, voucher: Gift }
 const iconFor = (s, t) => ICON[payKind(s, t)] || Wallet
 
-export default function Payment({ db, calc, ticket, customer, onBack, onComplete, onNewSale, training }) {
+// prior: money already paid on this saved ticket (part payments), so only the balance is asked for
+// part: set when the cashier pays only an amount of the ticket (calc.total is then that amount); { balanceAfter } is what stays on the ticket
+export default function Payment({ db, calc, ticket, customer, onBack, onComplete, onNewSale, training, prior = 0, part = null }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const [payments, setPayments] = useState([])
   const [split, setSplit] = useState(false)
   const [rounding, setRounding] = useState(0)
   const paid = r2(payments.reduce((a, p) => a + p.amount, 0))
-  const remaining = r2(calc.total + rounding - paid)
+  const remaining = r2(calc.total + rounding - paid - prior)
   const cashDue = roundCash(remaining, s.cashRounding)
   const [cash, setCash] = useState('')
   const [done, setDone] = useState(null)
@@ -55,10 +57,10 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   useEffect(() => { cdsSend({ type: 'pay', total: giveBack ? 0 : remaining, currency: s.currency, qr: giveBack ? null : qrImg || null, qrText }) }, [remaining]) // eslint-disable-line
 
   const finish = (pays, round, change) => {
-    const pointsEarned = customer && !training ? pointsFor(calc.total, s) : 0
+    const pointsEarned = customer && !training && !part ? pointsFor(calc.total, s) : 0
     const receipt = onComplete({ payments: pays, rounding: round, change, pointsEarned })
-    setDone({ change, receipt: receipt || null, total: r2(calc.total + round) })
-    cdsSend({ type: 'done', total: r2(calc.total + round), change, saved: (calc.promos || []).reduce((a, x) => a + x.amount, 0), currency: s.currency })
+    setDone({ change, receipt: receipt || null, total: r2(calc.total + round - prior) })
+    cdsSend({ type: 'done', total: r2(calc.total + round - prior), change, saved: (calc.promos || []).reduce((a, x) => a + x.amount, 0), currency: s.currency })
     const pc = printerCfg()
     if (!training && pc.drawerOnCash && pays.some((p) => isCashPay(s, p.type) && p.amount !== 0)) openDrawer()
     if (pc.autoPrint && receipt) printReceiptDirect(receipt, db)
@@ -143,12 +145,13 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
     const receipt = done.receipt
     return (
       <div className="payscreen">
-        <header className="topbar"><h1 className="title">{training ? 'Training sale complete (not saved)' : done.total < 0 ? (calc.lines.some((l) => l.qty > 0) ? 'Exchange complete' : 'Return complete') : 'Sale complete'}</h1></header>
+        <header className="topbar"><h1 className="title">{training ? 'Training sale complete (not saved)' : part ? 'Payment taken' : done.total < 0 ? (calc.lines.some((l) => l.qty > 0) ? 'Exchange complete' : 'Return complete') : 'Sale complete'}</h1></header>
         <div className="pay-body"><div className="pay-main">
           <div className="done-check"><Check size={48} /></div>
           <div className="grid2" style={{ marginTop: 22, width: '100%', maxWidth: 520, textAlign: 'center' }}>
-            <div><div className="pay-amount tnum">{m(Math.abs(done.total))}</div><div className="muted">{done.total < 0 ? 'Given back' : 'Total paid'}</div></div>
-            {done.total >= 0 && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(done.change)}</div><div className="muted">Change</div></div>}
+            <div><div className="pay-amount tnum">{m(Math.abs(done.total))}</div><div className="muted">{done.total < 0 ? 'Given back' : part ? 'Paid now' : prior > 0 ? 'Paid now (balance)' : 'Total paid'}</div></div>
+            {part && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(part.balanceAfter)}</div><div className="muted">Balance left on the ticket</div></div>}
+            {done.total >= 0 && !part && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(done.change)}</div><div className="muted">Change</div></div>}
           </div>
           <div className="pay-card" onPointerDownCapture={() => { touched.current = true }} onFocusCapture={() => { touched.current = true }}>
             <label htmlFor="rc-phone" className="small muted" style={{ fontWeight: 600 }}>WhatsApp receipt</label>

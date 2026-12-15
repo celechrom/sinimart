@@ -8,6 +8,7 @@ import { UpdateBanner, Outdated } from './core/Update'
 import { BUILD_TIME, minBuildOf, noteBuild, isOutdated, versionText } from './core/channel'
 import { uid, r2 } from './core/format'
 import { buildReceipt, takeReceiptNo } from './sales/ticket'
+import { recordPartPayment } from './sales/ticketPayments'
 import { ToastHost, PrintHost, ConfirmHost, toast } from './core/ui'
 import { trapTab } from './core/focus'
 import { useSharedDb } from './core/useSharedDb'
@@ -139,6 +140,14 @@ export default function PosApp() {
     return receipt
   }, [setDb, user, db, currentShift, storeId, cloud.cfg?.orgId, training])
 
+  // part of a saved ticket paid now: its own receipt, the sale itself is booked when the ticket is paid in full
+  const completePartPayment = useCallback(({ rec, payments, rounding, change }) => {
+    let receipt = null
+    const number = (d) => (cloud.cfg?.orgId ? nextDeviceNo('receipt') : takeReceiptNo(d))
+    setDb((d) => { receipt = recordPartPayment(d, { rec, payments, rounding, change, storeId, user, number, shiftId: currentShift?.id }); return d })
+    return receipt
+  }, [setDb, user, currentShift, storeId, cloud.cfg?.orgId])
+
   // exchange: returned items go into the sales ticket as RETURN lines
   const startExchange = (rec, qtys) => {
     const lines = rec.lines.map((l, idx) => ({ l, idx, q: Number(qtys[idx]) || 0 })).filter((x) => x.q > 0 && x.l.qty > 0).map(({ l, idx, q }) => ({
@@ -227,7 +236,7 @@ export default function PosApp() {
     <div className="app">
       <SignedOutBar cloud={cloud} onSignIn={signInAgain} />
       {view === 'pos'
-        ? <POS db={db} setDb={setDb} user={user} openDrawer={() => setDrawer(true)} completeSale={completeSale} currentShift={currentShift} goShift={() => setView('shift')} training={training} />
+        ? <POS db={db} setDb={setDb} user={user} openDrawer={() => setDrawer(true)} completeSale={completeSale} completePartPayment={completePartPayment} currentShift={currentShift} goShift={() => setView('shift')} training={training} />
         : <>
           {training && <div className="training-bar"><GraduationCap size={16} />TRAINING MODE</div>}
           <header className="topbar">
