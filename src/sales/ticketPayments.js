@@ -36,3 +36,10 @@ export function recordPartPayment(d, { rec, payments, rounding = 0, change = 0, 
   logAudit(d, { type: 'ticket_payment', storeId, employeeId: user.id, detail: `#${receipt.no} on ${rec.name}: ${payments.map((p) => p.type).join(' + ')}, balance ${money(receipt.balanceAfter, d.settings)}`, amount: paid, ticket: rec.name })
   return receipt
 }
+
+// Extra lines under the payments on a receipt, as [label, amount] pairs (printed and WhatsApp/email receipts share them):
+// the final receipt lists what was paid earlier; a part-payment receipt says what is left on the ticket.
+export function paymentNotes(r, t, m) {
+  if (r.type === 'ticket_payment') return r.balanceAfter != null ? [[t('Balance left on the ticket'), m(r.balanceAfter)]] : []
+  return (r.priorPayments || []).map((p) => [`${t('Paid earlier')} #${p.no}`, m(p.amount)])
+}

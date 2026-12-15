@@ -149,7 +149,18 @@ export const MS = {
 
   // Receipts (printed / WhatsApp)
   Subtotal: 'Jumlah kecil', Rounding: 'Pembundaran', 'Prepaid balance': 'Baki prabayar',
-  'Credit balance owed': 'Baki hutang', 
+  'Credit balance owed': 'Baki hutang',
+  'Pay part of ticket': 'Bayar sebahagian tiket',
+  'Payment taken': 'Bayaran diterima',
+  'Part paid': 'Dibayar sebahagian',
+  'Part payment': 'Bayaran sebahagian',
+  'Paid already': 'Sudah dibayar',
+  'Paid now': 'Dibayar sekarang',
+  'PAY PART': 'BAYAR SEBAHAGIAN',
+  'PAYMENT ON TICKET': 'BAYARAN ATAS TIKET',
+  'Paid': 'Dibayar',
+  'Paid earlier': 'Dibayar awal',
+  'Balance left on the ticket': 'Baki pada tiket', 
 
   // Shelves (sales front page)
   Shelves: 'Rak', 'New shelf': 'Rak baharu', 'Edit shelf': 'Ubah rak', 'EDIT SHELF': 'UBAH RAK', 'ADD A SHELF': 'TAMBAH RAK',

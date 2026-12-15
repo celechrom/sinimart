@@ -1,6 +1,7 @@
 // Direct receipt printing (ESC/POS) and cash drawer.
 // Transports: Sini Mart Android app (built-in Sunmi/iMin printers), WebUSB, Web Serial
 // (USB/Bluetooth COM printers on PC), or the normal browser print dialog.
+import { paymentNotes } from '../sales/ticketPayments'
 import mascotUrl from '../assets/mascot.png'
 import { money, fmtDT, r2 } from '../core/format'
 import { printReceipt as browserPrint, toast, printNode } from '../core/ui'
@@ -75,6 +76,7 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   if (s.receiptHeader && !back) e.line(s.receiptHeader)
   e.align('left').hr()
   if (r.type === 'refund') { e.align('center').bold(true).line('*** ' + t('REFUND') + ' ***').bold(false); if (r.refundOfNo) e.line(t('Refund of receipt') + ' #' + r.refundOfNo); e.align('left') }
+  if (r.type === 'ticket_payment') e.align('center').bold(true).line('*** ' + t('PAYMENT ON TICKET') + ' ***').bold(false).align('left')
   if (r.exchange) e.align('center').bold(true).line('*** ' + t('EXCHANGE') + ' ***').bold(false).align('left')
   e.lr(t('Receipt') + ' #' + r.no, fmtDT(r.date))
   const emp = db.employees.find((x) => x.id === r.employeeId)
@@ -85,19 +87,24 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   if (cust && s.receiptShowCustomer !== false) e.line(t('Customer') + ': ' + clip(cust.name, room) + (cust.phone ? ` (${cust.phone})` : ''))
   if (r.priceLevel) e.line(t('Price level') + ': ' + r.priceLevel)
   e.hr()
-  for (const l of r.lines) {
+  const partPay = r.type === 'ticket_payment'
+  for (const l of partPay ? [] : r.lines) {
     e.line((l.qty < 0 ? t('RETURN') + ': ' : '') + l.name)
     e.lr(`  ${l.qty} x ${Number(l.price).toFixed(2)}`, Number(l.gross).toFixed(2))
     if (l.comment && s.receiptShowComments !== false) e.line('  * ' + l.comment)
     if (l.promo) e.lr('  ' + l.promo, '')
     if (Math.abs(l.discountTotal) > 0.004 && l.qty > 0) e.lr('  ' + t('Discount'), '-' + Number(l.discountTotal).toFixed(2))
   }
-  e.hr().lr(t('Subtotal'), m(r.subtotal))
-  if (r.discountTotal) e.lr(t('Discounts'), '-' + m(r.discountTotal))
-  for (const x of r.taxBreak || []) e.lr(`${x.name} ${x.rate}%${x.inclusive ? ' (incl.)' : ''}`, m(x.amount))
-  if (r.rounding) e.lr(t('Rounding'), m(r.rounding))
-  e.bold(true).big(true).lr(t('TOTAL'), m(r.total)).big(false).bold(false).hr()
+  if (partPay) e.hr().bold(true).big(true).lr(t('Paid'), m(r.paid)).big(false).bold(false).hr()
+  else {
+    e.hr().lr(t('Subtotal'), m(r.subtotal))
+    if (r.discountTotal) e.lr(t('Discounts'), '-' + m(r.discountTotal))
+    for (const x of r.taxBreak || []) e.lr(`${x.name} ${x.rate}%${x.inclusive ? ' (incl.)' : ''}`, m(x.amount))
+    if (r.rounding) e.lr(t('Rounding'), m(r.rounding))
+    e.bold(true).big(true).lr(t('TOTAL'), m(r.total)).big(false).bold(false).hr()
+  }
   for (const p of r.payments) e.lr(p.type + (p.voucherCode ? ' ' + p.voucherCode : ''), m(p.tendered > p.amount && r.change > 0 ? p.tendered : p.amount))
+  for (const [k, v] of paymentNotes(r, t, m)) e.lr(k, v)
   if (r.change) e.lr(t('Change'), m(r.change))
   if (r.promos?.length) { const saved = r.promos.reduce((a, x) => a + x.amount, 0); e.align('center').line(`${t('You saved')} ${m(saved)}!`).align('left') }
   if (r.creditBalance != null) e.lr(r.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed'), m(Math.abs(r.creditBalance)))

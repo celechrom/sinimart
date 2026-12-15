@@ -129,3 +129,13 @@ test('the activity feed lists a part payment as a payment on the ticket, not a s
   assert.ok(ev.every((e) => e.what !== 'Sale' && e.what !== 'Exchange'), JSON.stringify(ev))
   assert.ok(activityFeed(d).some((e) => e.what === 'Ticket part-paid' && e.amount === 20))
 })
+
+// ── receipts ──
+test('the extra receipt lines: earlier payments on the final receipt, the balance on a part payment', () => {
+  const t = (k) => k, m = (n) => 'RM ' + n.toFixed(2)
+  const fin = { type: 'sale', priorPayments: [{ no: '00007', amount: 20 }, { no: '00009', amount: 5 }] }
+  assert.deepEqual(tp.paymentNotes(fin, t, m), [['Paid earlier #00007', 'RM 20.00'], ['Paid earlier #00009', 'RM 5.00']])
+  const part = { type: 'ticket_payment', balanceAfter: 80 }
+  assert.deepEqual(tp.paymentNotes(part, t, m), [['Balance left on the ticket', 'RM 80.00']])
+  assert.deepEqual(tp.paymentNotes({ type: 'sale' }, t, m), [])
+})

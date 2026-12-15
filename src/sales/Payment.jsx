@@ -15,6 +15,7 @@ import { pointsFor } from './refunds'
 import { CREDIT, VOUCHER, payKind, isCashPay } from '../money/payKinds'
 import { cashOptions } from '../money/cashQuick'
 import { cashNeedsShift } from '../money/money'
+import { paymentNotes } from './ticketPayments'
 
 // how long the "Sale complete" screen stays before the next sale starts
 const DONE_MS = 10000
@@ -268,14 +269,19 @@ export function receiptText(r, db, plain = false) {
   const L = [b(s.storeName), shop && shop.name !== s.storeName ? shop.name : null, shop?.address || s.address, '', `${t('Receipt')} #${r.no}  ${fmtDT(r.date)}`, `${t('Cashier')}: ${clip(emp?.name || '-', 30)}`].filter((x) => x !== null)
   if (r.training) L.unshift('*** TRAINING — NOT A RECEIPT ***')
   if (r.type === 'refund') L.push('*** ' + t('REFUND') + ' ***' + (r.refundOfNo ? ` (${t('Refund of receipt')} #${r.refundOfNo})` : ''))
+  if (r.type === 'ticket_payment') L.push('*** ' + t('PAYMENT ON TICKET') + ' ***' + (r.ticketName ? ' ' + r.ticketName : ''))
   L.push('')
   for (const l of r.lines) L.push(`${l.qty < 0 ? t('RETURN') + ': ' : ''}${l.name}\n  ${Math.abs(l.qty)} x ${Number(l.price).toFixed(2)} = ${Number(l.gross).toFixed(2)}`)
-  L.push('', `${t('Subtotal')}: ${money(r.subtotal, s)}`)
-  if (r.discountTotal) L.push(`${t('Discounts')}: -${money(r.discountTotal, s)}`)
-  for (const x of r.taxBreak || []) L.push(`${x.name}: ${money(x.amount, s)}`)
-  if (r.rounding) L.push(`${t('Rounding')}: ${money(r.rounding, s)}`)
-  L.push(b(`${t('TOTAL')}: ${money(r.total, s)}`))
+  if (r.type === 'ticket_payment') L.push(b(`${t('Paid')}: ${money(r.paid, s)}`))
+  else {
+    L.push('', `${t('Subtotal')}: ${money(r.subtotal, s)}`)
+    if (r.discountTotal) L.push(`${t('Discounts')}: -${money(r.discountTotal, s)}`)
+    for (const x of r.taxBreak || []) L.push(`${x.name}: ${money(x.amount, s)}`)
+    if (r.rounding) L.push(`${t('Rounding')}: ${money(r.rounding, s)}`)
+    L.push(b(`${t('TOTAL')}: ${money(r.total, s)}`))
+  }
   for (const p of r.payments) L.push(`${p.type}${p.voucherCode ? ' ' + p.voucherCode : ''}: ${money(p.tendered > p.amount && r.change > 0 ? p.tendered : p.amount, s)}`)
+  for (const [k, v] of paymentNotes(r, t, (n) => money(n, s))) L.push(`${k}: ${v}`)
   if (r.change) L.push(`${t('Change')}: ${money(r.change, s)}`)
   if (r.creditBalance != null) L.push(`${r.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed')}: ${money(Math.abs(r.creditBalance), s)}`)
   if (cust) {
