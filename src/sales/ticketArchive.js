@@ -19,9 +19,10 @@ export const WHY = {
   merge: 'Merged ticket',
   clear: 'Cleared',
   paid: 'Paid',
+  part_paid: 'Part paid',
 }
 // these always leave a row (they mark something that happened); the others skip a copy that is already kept
-const EVENTS = new Set(['delete', 'merged', 'clear', 'paid'])
+const EVENTS = new Set(['delete', 'merged', 'clear', 'paid', 'part_paid'])
 
 function totalOf(t, d, storeId) {
   try { const c = calcTicket(t, d, { storeId }); return { total: r2(c.total), n: c.qty } } catch {

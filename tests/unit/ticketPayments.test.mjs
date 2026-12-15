@@ -23,3 +23,73 @@ test('two copies of a ticket never drop a payment already on either', () => {
   assert.deepEqual(u.map((p) => p.receiptId), ['a', 'b'])
   assert.deepEqual(tp.unionPayments(undefined, a).map((p) => p.receiptId), ['a'])
 })
+
+// ── recording ──
+const { demoDb } = await import('../../src/core/demo.js')
+const { stockOf } = await import('../../src/core/model.js')
+const { calcTicket, takeReceiptNo, buildReceipt } = await import('../../src/sales/ticket.js')
+const { recordSale } = await import('../../src/money/money.js')
+
+const ME = { id: 'e_cashier', name: 'Cashier 1' }
+const mk = () => {
+  const d = demoDb(); d.openTickets = []; d.ticketHistory = []; d.auditLog = []; d.receipts = []
+  const it = d.items[0]
+  const rec = { id: 'ot_1', storeId: 'st_1', name: 'CAFE', comment: '', lines: [{ key: 'k1', itemId: it.id, name: it.name, price: 50, qty: 2, discountIds: [], taxIds: [] }], discountIds: [], discountVals: {}, customerId: d.customers[0].id, createdAt: 1, employeeId: 'e_cashier', updatedAt: 2, log: [], payments: [] }
+  d.openTickets.push(rec)
+  return { d, it, rec }
+}
+const number = (d) => takeReceiptNo(d)
+
+test('a part payment is its own receipt, adds to what the ticket has paid, and is not a sale', () => {
+  const { d, it, rec } = mk()
+  const stock0 = stockOf(d.items[0], 'st_1'), visits0 = d.customers[0].visits
+  const r = tp.recordPartPayment(d, { rec, payments: [{ type: 'Cash', amount: 20, tendered: 20 }], rounding: 0, change: 0, storeId: 'st_1', user: ME, number, shiftId: 's1' })
+  assert.equal(r.type, 'ticket_payment')
+  assert.equal(r.total, 20)
+  assert.equal(r.lines.length, 0)
+  assert.equal(r.ticketId, 'ot_1')
+  assert.equal(r.balanceAfter, 80)
+  assert.equal(d.receipts.length, 1)
+  assert.equal(tp.paidOf(d.openTickets[0]), 20)
+  assert.equal(d.openTickets[0].payments[0].receiptId, r.id)
+  assert.equal(stockOf(d.items[0], 'st_1'), stock0)
+  assert.equal(d.customers[0].visits, visits0)
+  assert.ok(d.ticketHistory.some((h) => h.why === 'part_paid'))
+  assert.ok(d.auditLog.some((e) => e.type === 'ticket_payment' && e.amount === 20))
+})
+
+test('cash rounding: RM 20.02 given settles RM 20.00 and the balance stays exact', () => {
+  const { d, rec } = mk()
+  const r = tp.recordPartPayment(d, { rec, payments: [{ type: 'Cash', amount: 20, tendered: 20.02 }], rounding: -0.02, change: 0, storeId: 'st_1', user: ME, number })
+  assert.equal(r.total, 20)
+  assert.equal(tp.paidOf(d.openTickets[0]), 20)
+  assert.equal(tp.ticketBalance(d.openTickets[0], 100), 80)
+})
+
+test('a stale copy of the ticket cannot drop a payment already saved', () => {
+  const { d, rec } = mk()
+  tp.recordPartPayment(d, { rec: { ...rec }, payments: [{ type: 'Cash', amount: 20, tendered: 20 }], rounding: 0, change: 0, storeId: 'st_1', user: ME, number })
+  tp.recordPartPayment(d, { rec: { ...rec }, payments: [{ type: 'Card', amount: 10, tendered: 10 }], rounding: 0, change: 0, storeId: 'st_1', user: ME, number })
+  assert.equal(tp.paidOf(d.openTickets[0]), 30)
+  assert.equal(d.openTickets[0].payments.length, 2)
+})
+
+test('the final payment books the sale once for the full total and lists the earlier payments', () => {
+  const { d, it, rec } = mk()
+  const stock0 = stockOf(d.items[0], 'st_1')
+  tp.recordPartPayment(d, { rec, payments: [{ type: 'Cash', amount: 20, tendered: 20 }], rounding: 0, change: 0, storeId: 'st_1', user: ME, number })
+  const saved = d.openTickets[0]
+  const ticket = { ...saved, openId: saved.id }
+  const calc = calcTicket(ticket, d, { storeId: 'st_1' })
+  assert.equal(calc.total, 100)
+  const lines = calc.lines.map((l) => ({ ...l, cost: 0 }))
+  const payments = [{ type: 'Cash', amount: 80, tendered: 100 }]
+  const receipt = buildReceipt({ no: 0, date: Date.now(), lines, calc, discountIds: [], payments, rounding: 0, change: 20, pointsEarned: 0, pointsRedeemed: 0, storeId: 'st_1' })
+  recordSale(d, { receipt, lines, ticket, payments, ptsUsed: 0, pointsEarned: 0, storeId: 'st_1', user: ME, number })
+  assert.equal(receipt.total, 100)
+  assert.deepEqual(receipt.priorPayments.map((p) => p.amount), [20])
+  assert.equal(payments.reduce((a, p) => a + p.amount, 0) + receipt.priorPayments.reduce((a, p) => a + p.amount, 0), receipt.total)
+  assert.equal(stockOf(d.items[0], 'st_1'), stock0 - 2)
+  assert.equal(d.openTickets.length, 0)
+  assert.equal(d.receipts.filter((r) => r.type === 'sale').length, 1)
+})

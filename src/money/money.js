@@ -81,6 +81,8 @@ export function recordSale(d, { receipt, lines, ticket, payments, ptsUsed, point
   // gift vouchers used
   for (const p of payments) if (p.voucherId) addVoucherTx(d, { voucherId: p.voucherId, amount: -p.amount, receiptId: receipt.id, receiptNo: receipt.no, storeId, employeeId: user.id })
   if (ticket.openId) { archiveTicket(d, { ...ticket, storeId }, 'paid', { by: user.id, storeId, receiptNo: receipt.no, total: receipt.total }); d.openTickets = d.openTickets.filter((t) => t.id !== ticket.openId) }
+  // money the customer paid earlier on this saved ticket (part payments): listed on the receipt, never counted again
+  if ((ticket.payments || []).length) receipt.priorPayments = ticket.payments.map(({ no, at, amount, types }) => ({ no, at, amount, types }))
   d.receipts.push(receipt)
   return touched
 }
