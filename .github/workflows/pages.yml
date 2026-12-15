@@ -80,20 +80,26 @@ jobs:
           git fetch -q --tags --force
           stamp() { date -u +shops-%Y%m%d-%H%M%S; }
           # a shops version must have scrambled PINs: older ones can't read today's staff logins (pins.js moved to src/core in Dec 2026)
-          usable() { git cat-file -e "$1:src/pins.js" 2>/dev/null || git cat-file -e "$1:src/core/pins.js" 2>/dev/null; }
+          # A version can go back on the shops only if it scrambles PINs (staff could not log in on an older one) and can
+          # read change records: since 15 Dec 2026 a device saves only what changed, and a version from before 13 Dec 2026
+          # would read just the whole copy and miss the newest sales on that device.
+          usable() {
+            { git cat-file -e "$1:src/pins.js" 2>/dev/null || git cat-file -e "$1:src/core/pins.js" 2>/dev/null; } &&
+              git grep -q "logRange" "$1" -- src/core/persist.js 2>/dev/null
+          }
           latest=$(git tag -l 'shops-*' | sort | tail -1)
           case "$ACTION" in
             "Roll the shops back to the previous version")
               if [ -n "$VERSION" ]; then
                 git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null || { echo "::error::There is no shops release called $VERSION (see the repo's Tags page)"; exit 1; }
                 target=$(git rev-list -n1 "$VERSION")
-                usable "$target" || { echo "::error::$VERSION is older than the scrambled-PIN version — staff could not log in. Choose a newer one."; exit 1; }
+                usable "$target" || { echo "::error::$VERSION is from before 13 Dec 2026: it cannot read what the tills save now, so their newest sales would not show. Choose a newer one."; exit 1; }
                 name=$(stamp); git tag -a "$name" "$target" -m "Rolled back to $VERSION"; git push -q origin "$name"
                 echo "::notice::The shops go back to $VERSION (as $name)"
               else
                 prev=$(git tag -l 'shops-*' | sort | tail -2 | head -1)
                 if [ -z "$latest" ] || [ "$prev" = "$latest" ]; then echo "::error::There is no earlier shops release to go back to."; exit 1; fi
-                usable "$(git rev-list -n1 "$prev")" || { echo "::error::$prev is older than the scrambled-PIN version — staff could not log in."; exit 1; }
+                usable "$(git rev-list -n1 "$prev")" || { echo "::error::$prev is from before 13 Dec 2026: it cannot read what the tills save now, so their newest sales would not show."; exit 1; }
                 # undo the last update: remove the newest release so the one before it is current again
                 git push -q origin ":refs/tags/$latest"; git tag -d "$latest" >/dev/null
                 echo "::notice::Removed $latest — the shops go back to $prev"

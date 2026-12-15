@@ -2,7 +2,7 @@
 // same place. Sales made at the very same moment in both must all be kept, and the stock must show every one of them.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { builds, launch, device } from './helpers.mjs'
+import { builds, launch, device, storedDb } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser
@@ -10,12 +10,7 @@ before(async () => { server = await serve(builds.demo); browser = await launch()
 after(async () => { await browser?.close(); await server?.close() })
 
 const BARCODE = '9556001000059'   // CHOCOLATE MALT 1KG
-const stored = (page) => page.evaluate(() => new Promise((res) => {
-  const r = indexedDB.open('sinimart-data'); r.onsuccess = () => {
-    const g = r.result.transaction('kv').objectStore('kv').get('db')
-    g.onsuccess = () => { const d = g.result, it = d.items.find((i) => i.barcode === '9556001000059'); res({ sales: d.receipts.filter((x) => x.type === 'sale').length, stock: it.stockBy.st_1 }) }
-  }
-}))
+const stored = async (page) => { const d = await storedDb(page), it = d.items.find((i) => i.barcode === BARCODE); return { sales: d.receipts.filter((x) => x.type === 'sale').length, stock: it.stockBy.st_1 } }
 
 async function signIn(page) {
   const button = (n, o = {}) => page.getByRole('button', { name: n, ...o })

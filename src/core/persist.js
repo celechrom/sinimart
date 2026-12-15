@@ -35,11 +35,12 @@ const tabId = Math.random().toString(36).slice(2)
 // Records that do not follow on from the whole copy (an older version of the app wrote a whole copy and left them)
 // are never used.
 //
-// LOG_SAVES is step 2 of 2. This version can READ change records but still writes whole copies. Once every shop
-// device has opened this version (or a later one), set it to true: from then on a version from before this one must
-// not be put back on the shops, because it would not see the newest changes on a device.
-const LOG_SAVES = false
-export const logSaves = () => LOG_SAVES || (typeof window !== 'undefined' && window.__SM_LOG_SAVES === true)
+// LOG_SAVES: change records are written (step 2, 15 Dec 2026). Every version since 13 Dec 2026 (step 1) can read
+// them. A version from before step 1 must never be put back on the shops: it would read only the whole copy and miss
+// the newest changes on a device. The roll-back workflow refuses such a version (usable() in pages.yml).
+// Tests can force it either way with window.__SM_LOG_SAVES (true / false).
+const LOG_SAVES = true
+export const logSaves = () => { const t = typeof window !== 'undefined' ? window.__SM_LOG_SAVES : undefined; return t === true || t === false ? t : LOG_SAVES }
 // a whole copy is written again after this many change records (and by the first save after the app starts)
 export const LOG_MAX = 1000
 const LOG = 'log'

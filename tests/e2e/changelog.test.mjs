@@ -1,7 +1,6 @@
-// Saving only what changed (the change log, src/core/persist.js). The shops still write whole copies (LOG_SAVES is
-// off); every version from this one on can READ change records. These tests turn the writing on and check that
-// nothing a till saves is lost or doubled: after a restart, with an app that only reads the records, next to
-// records left behind by an older version, and with two tabs selling at the same moment.
+// Saving only what changed (the change log, src/core/persist.js). These tests check that nothing a till saves is
+// lost or doubled: after a restart, with an app that only reads the records (the version before this was switched
+// on), next to records left behind by an older version, and with two tabs selling at the same moment.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { builds, launch, device } from './helpers.mjs'

@@ -19,8 +19,9 @@ export async function device(browser, { width = 1280, height = 800, wide = !!pro
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: calm ? 'reduce' : 'no-preference' })
   await context.addInitScript(axe)
   if (!autoNewSale) await context.addInitScript(() => { window.__keepSaleDone = true })
-  // SM_LOG_SAVES=1 runs every test with saving of only what changed switched on (src/core/persist.js, step 2)
-  if (process.env.SM_LOG_SAVES) await context.addInitScript(() => { window.__SM_LOG_SAVES = true })
+  // Devices save only what changed (src/core/persist.js). SM_LOG_SAVES=0 runs every test with whole copies instead,
+  // the way a version that only READS change records behaves (SM_LOG_SAVES=1 forces it on).
+  if (process.env.SM_LOG_SAVES) await context.addInitScript((on) => { window.__SM_LOG_SAVES = on }, process.env.SM_LOG_SAVES !== '0')
   if (wide) await context.addInitScript((css) => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: css }))), WIDE)
   const page = await context.newPage()
   page.setDefaultTimeout(10000)

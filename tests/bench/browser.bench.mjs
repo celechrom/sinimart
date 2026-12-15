@@ -5,7 +5,7 @@
 //   node tests/bench/browser.bench.mjs 90            after 90 days of sales
 //   node tests/bench/browser.bench.mjs 90 1          the same on a computer (1 = no slow-down; default 4 = tablet)
 //   BENCH_BUILD=/path/to/another/dist node …         measure another build (to compare before and after)
-//   BENCH_LOG=1 node …                               with saving of only what changed switched on (see src/core/persist.js)
+//   BENCH_LOG=0 node …                               with whole copies on every save, as before 15 Dec 2026 (see src/core/persist.js)
 import { launch, builds } from '../e2e/helpers.mjs'
 import { serve } from '../e2e/serve.mjs'
 import { shopData } from './shopdata.mjs'
@@ -23,7 +23,7 @@ await context.addInitScript(() => {
   const put = IDBObjectStore.prototype.put
   IDBObjectStore.prototype.put = function (v, k) { const a = performance.now(); const r = put.call(this, v, k); const ms = performance.now() - a; if (ms > 1) window.__saves.push(ms); return r }
 })
-if (process.env.BENCH_LOG) await context.addInitScript(() => { window.__SM_LOG_SAVES = true })
+if (process.env.BENCH_LOG) await context.addInitScript((on) => { window.__SM_LOG_SAVES = on }, process.env.BENCH_LOG !== '0')
 const page = await context.newPage(); page.setDefaultTimeout(120000)
 await page.route('**/bench-db.json', (r) => r.fulfill({ contentType: 'application/json', body }))
 const button = (n, o = {}) => page.getByRole('button', { name: n, ...o })
@@ -47,7 +47,7 @@ await page.evaluate(async () => {
 })
 const cdp = await context.newCDPSession(page)
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: slow })
-console.log(`\n${process.env.BENCH_LOG ? '[saving only what changed] ' : ''}${big.items.length} items, ${big.receipts.length} receipts, ${big.stockMoves.length} stock moves (${days} days) — ${slow === 1 ? 'computer speed' : 'slowed ' + slow + '× like a shop tablet'}\n`)
+console.log(`\n${process.env.BENCH_LOG === '0' ? '[whole copy on every save] ' : ''}${big.items.length} items, ${big.receipts.length} receipts, ${big.stockMoves.length} stock moves (${days} days) — ${slow === 1 ? 'computer speed' : 'slowed ' + slow + '× like a shop tablet'}\n`)
 
 // 1. starting the app
 const starts = []
