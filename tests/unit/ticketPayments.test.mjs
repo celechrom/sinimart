@@ -45,7 +45,8 @@ test('a part payment is its own receipt, adds to what the ticket has paid, and i
   const stock0 = stockOf(d.items[0], 'st_1'), visits0 = d.customers[0].visits
   const r = tp.recordPartPayment(d, { rec, payments: [{ type: 'Cash', amount: 20, tendered: 20 }], rounding: 0, change: 0, storeId: 'st_1', user: ME, number, shiftId: 's1' })
   assert.equal(r.type, 'ticket_payment')
-  assert.equal(r.total, 20)
+  assert.equal(r.total, 0, 'not a sale: every sales sum stays as it was')
+  assert.equal(r.paid, 20)
   assert.equal(r.lines.length, 0)
   assert.equal(r.ticketId, 'ot_1')
   assert.equal(r.balanceAfter, 80)
@@ -61,7 +62,7 @@ test('a part payment is its own receipt, adds to what the ticket has paid, and i
 test('cash rounding: RM 20.02 given settles RM 20.00 and the balance stays exact', () => {
   const { d, rec } = mk()
   const r = tp.recordPartPayment(d, { rec, payments: [{ type: 'Cash', amount: 20, tendered: 20.02 }], rounding: -0.02, change: 0, storeId: 'st_1', user: ME, number })
-  assert.equal(r.total, 20)
+  assert.equal(r.paid, 20)
   assert.equal(tp.paidOf(d.openTickets[0]), 20)
   assert.equal(tp.ticketBalance(d.openTickets[0], 100), 80)
 })
@@ -92,4 +93,39 @@ test('the final payment books the sale once for the full total and lists the ear
   assert.equal(stockOf(d.items[0], 'st_1'), stock0 - 2)
   assert.equal(d.openTickets.length, 0)
   assert.equal(d.receipts.filter((r) => r.type === 'sale').length, 1)
+})
+
+// ── reports: a part payment is money in, never a sale ──
+const { kpis } = await import('../../src/reports/kpis.js')
+const { summarizeShift } = await import('../../src/money/shiftSummary.js')
+const { dailySalesRows } = await import('../../src/reports/accounting.js')
+const { activityFeed } = await import('../../src/reports/activityFeed.js')
+
+test('reports count the part payment as takings, not as a sale', () => {
+  const { d, it, rec } = mk()
+  const calc = calcTicket({ lines: rec.lines, discountIds: [] }, d, { storeId: 'st_1' })
+  const lines = calc.lines.map((l) => ({ ...l, cost: 0 }))
+  const sale = buildReceipt({ no: 1, date: Date.now(), lines, calc, discountIds: [], payments: [{ type: 'Cash', amount: 100, tendered: 100 }], rounding: 0, change: 0, pointsEarned: 0, pointsRedeemed: 0, storeId: 'st_1', shiftId: 's1' })
+  const part = tp.recordPartPayment(d, { rec, payments: [{ type: 'Cash', amount: 20, tendered: 20 }], rounding: 0, change: 0, storeId: 'st_1', user: ME, number, shiftId: 's1' })
+  assert.deepEqual(kpis([sale, part]), kpis([sale]))
+  d.receipts = [sale, part]
+  const sh = summarizeShift(d, { id: 's1', startCash: 0, moves: [] })
+  assert.equal(sh.count, 1)
+  assert.equal(sh.net, 100)
+  assert.equal(sh.cashSales, 120, 'the cash taken on the ticket is in the drawer')
+  assert.equal(sh.byPay.Cash, 120)
+  const rows = dailySalesRows(d, [sale, part], ['Cash'])
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].receipts, 1)
+  assert.equal(rows[0].total, 100)
+  assert.equal(rows[0].pay.Cash, 120)
+})
+
+test('the activity feed lists a part payment as a payment on the ticket, not a sale', () => {
+  const { d, rec } = mk()
+  const r = tp.recordPartPayment(d, { rec, payments: [{ type: 'Cash', amount: 20, tendered: 20 }], rounding: 0, change: 0, storeId: 'st_1', user: ME, number })
+  const ev = activityFeed(d).filter((e) => e.detail.includes('#' + r.no))
+  assert.ok(ev.length >= 1)
+  assert.ok(ev.every((e) => e.what !== 'Sale' && e.what !== 'Exchange'), JSON.stringify(ev))
+  assert.ok(activityFeed(d).some((e) => e.what === 'Ticket part-paid' && e.amount === 20))
 })

@@ -104,8 +104,8 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
                 <td className="nowrap">#{r.no}</td><td className="nowrap">{fmtDT(r.date)}</td>{storeId === ALL && <td className="hide-sm"><div className="cell-clip">{storeName(db, r.storeId)}</div></td>}
                 <td className="hide-sm"><div className="cell-clip" title={db.employees.find((e) => e.id === r.employeeId)?.name}>{db.employees.find((e) => e.id === r.employeeId)?.name}</div></td>
                 <td className="hide-sm"><div className="cell-clip">{db.customers.find((c) => c.id === r.customerId)?.name || '—'}</div></td>
-                <td>{r.type === 'refund' ? <span className="badge red">Refund</span> : r.total < 0 ? <span className="badge red">{r.lines.some((l) => l.qty > 0) ? 'Exchange' : 'Return'}</span> : r.refunded ? <span className="badge gray">Refunded</span> : (r.refundedAmount > 0 || r.lines.some((l) => l.refundedQty > 0)) ? <span className="badge amber">Part refunded</span> : r.exchange ? <span className="badge green">Exchange</span> : <span className="badge green">Sale</span>}</td>
-                <td className="num">{m(r.total)}</td>
+                <td>{r.type === 'ticket_payment' ? <span className="badge amber">Part payment</span> : r.type === 'refund' ? <span className="badge red">Refund</span> : r.total < 0 ? <span className="badge red">{r.lines.some((l) => l.qty > 0) ? 'Exchange' : 'Return'}</span> : r.refunded ? <span className="badge gray">Refunded</span> : (r.refundedAmount > 0 || r.lines.some((l) => l.refundedQty > 0)) ? <span className="badge amber">Part refunded</span> : r.exchange ? <span className="badge green">Exchange</span> : <span className="badge green">Sale</span>}</td>
+                <td className="num">{m(r.type === 'ticket_payment' ? r.paid : r.total)}</td>
               </tr>
             ))}
             {!list.length && <tr><td colSpan={6} className="muted">No receipts in this period</td></tr>}

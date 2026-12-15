@@ -6,7 +6,7 @@ import { storeName } from '../core/model'
 export const GROUPS = { sales: 'Sales', voids: 'Voids, refunds & overrides', cash: 'Cash & shifts', items: 'Items & prices', stock: 'Stock', tickets: 'Saved tickets', people: 'Staff, customers & sign-in', settings: 'Settings & shops' }
 const AREA_GROUP = { Item: 'items', Category: 'items', Discount: 'items', Tax: 'items', Promotion: 'items', 'Shelf page': 'items', Customer: 'people', Supplier: 'stock', Employee: 'people', Role: 'people', 'Sign-in': 'people', Shop: 'settings', Device: 'settings', Settings: 'settings', 'Purchase order': 'stock', Transfer: 'stock', 'Stock received': 'stock', Expense: 'cash', Document: 'sales' }
 const FIELD = { name: 'name', price: 'price', cost: 'cost', priceBy: 'price at', roleId: 'role', categoryId: 'category', supplierId: 'supplier', supplierIds: 'other suppliers', creditLimit: 'credit limit', barcode: 'barcode', storeId: 'shop', trackStock: 'track stock', posPerms: 'POS permission', boPerms: 'Back Office permission' }
-const TICKET = { save: 'Ticket saved', replaced: 'Earlier ticket copy', merged: 'Ticket merged', paid: 'Ticket paid' }
+const TICKET = { save: 'Ticket saved', replaced: 'Earlier ticket copy', merged: 'Ticket merged', paid: 'Ticket paid', part_paid: 'Ticket part-paid' }
 // stock moves that are already told by a sale, a transfer or a received delivery
 const TOLD = new Set(['Sale', 'Refund', 'Return', 'Exchange', 'Transfer in', 'Transfer out', 'Receive items'])
 const COST_FIELD = /(^|\.)cost/i
@@ -34,10 +34,10 @@ export function activityFeed(db, { since = 0, canCost = true, auditNames = {} } 
     else add(e.at, AREA_GROUP[e.area] || 'settings', `${e.area} ${e.action}`, e.n ? `${e.n} records: ${e.name}…` : [e.coll === 'settings' ? '' : e.name, changes.map((c) => changeText(db, c)).join('; ')].filter(Boolean).join(' — '), e.storeId, e.employeeId)
   }
   for (const e of db.auditLog || []) {
-    const group = ['payout', 'float_differs', 'shift_off', 'no_sale', 'no_shift_sale', 'topup', 'topup_reverse'].includes(e.type) ? 'cash' : ['transfer_short', 'transfer_extra', 'below_zero'].includes(e.type) ? 'stock' : 'voids'
+    const group = ['payout', 'float_differs', 'shift_off', 'no_sale', 'no_shift_sale', 'topup', 'topup_reverse', 'ticket_payment'].includes(e.type) ? 'cash' : ['transfer_short', 'transfer_extra', 'below_zero'].includes(e.type) ? 'stock' : 'voids'
     add(e.at, group, auditNames[e.type] || e.type, [e.detail, e.ticket].filter(Boolean).join(' · '), e.storeId, e.employeeId, e.amount ? Math.abs(e.amount) : null)
   }
-  for (const r of db.receipts || []) if (r.type !== 'refund') add(r.date, 'sales', r.total < 0 ? 'Exchange' : 'Sale', `#${r.no} · ${(r.lines || []).map((l) => `${l.qty} × ${l.name}`).join(', ')} · ${(r.payments || []).map((p) => p.type).join(', ')}`, r.storeId, r.employeeId, r.total)
+  for (const r of db.receipts || []) if (r.type !== 'refund' && r.type !== 'ticket_payment') add(r.date, 'sales', r.total < 0 ? 'Exchange' : 'Sale', `#${r.no} · ${(r.lines || []).map((l) => `${l.qty} × ${l.name}`).join(', ')} · ${(r.payments || []).map((p) => p.type).join(', ')}`, r.storeId, r.employeeId, r.total)
   for (const s of db.shifts || []) {
     add(s.openedAt, 'cash', 'Shift opened', `Starting cash ${m(s.startCash || 0)}`, s.storeId, s.openedBy)
     if (s.closedAt) add(s.closedAt, 'cash', 'Shift closed', `Counted ${m(s.actualCash || 0)}`, s.storeId, s.closedBy)

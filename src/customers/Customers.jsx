@@ -94,7 +94,7 @@ export function Customers({ db, setDb, user }) {
         <Field label="Note"><textarea className="input" rows={2} value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} /></Field>
         {edit.id && <>
           <h4>Recent purchases</h4>
-          {db.receipts.filter((r) => r.customerId === edit.id).slice(-8).reverse().map((r) => <div key={r.id} className="row small" style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}><span className="grow">#{r.no} · {fmtDT(r.date)}</span><b>{m(r.total)}</b></div>)}
+          {db.receipts.filter((r) => r.customerId === edit.id).slice(-8).reverse().map((r) => <div key={r.id} className="row small" style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}><span className="grow">#{r.no} · {fmtDT(r.date)}</span><b>{m(r.type === 'ticket_payment' ? r.paid : r.total)}</b></div>)}
         </>}
       </Modal>}
     </>

@@ -21,16 +21,18 @@ export function unionPayments(a, b) {
 // payment on the ticket. No stock, points, customer visits or hutang change: that all happens when the ticket is paid in full.
 export function recordPartPayment(d, { rec, payments, rounding = 0, change = 0, storeId, user, number, shiftId = null }) {
   const old = d.openTickets.find((t) => t.id === rec.id)
-  const calc = { subtotal: 0, discountTotal: 0, promos: [], taxIncluded: 0, taxAdded: 0, taxBreak: [], total: r2(payments.reduce((a, p) => a + p.amount, 0)) }
-  const receipt = buildReceipt({ no: 0, date: Date.now(), lines: [], calc, discountIds: [], payments, rounding: 0, change, pointsEarned: 0, pointsRedeemed: 0, ticketName: rec.name, shiftId, storeId, customerId: rec.customerId || null, employeeId: user.id, type: 'ticket_payment', extra: { ticketId: rec.id } })
+  const paid = r2(payments.reduce((a, p) => a + p.amount, 0))
+  // total 0 and no lines: every sum of sales (net, total, cost, items) stays as it was; the money is in `payments` and `paid`
+  const calc = { subtotal: 0, discountTotal: 0, promos: [], taxIncluded: 0, taxAdded: 0, taxBreak: [], total: 0 }
+  const receipt = buildReceipt({ no: 0, date: Date.now(), lines: [], calc, discountIds: [], payments, rounding: 0, change, pointsEarned: 0, pointsRedeemed: 0, ticketName: rec.name, shiftId, storeId, customerId: rec.customerId || null, employeeId: user.id, type: 'ticket_payment', extra: { ticketId: rec.id, paid } })
   receipt.no = number(d)
-  const entry = { receiptId: receipt.id, no: receipt.no, at: receipt.date, amount: receipt.total, types: [...new Set(payments.map((p) => p.type))] }
+  const entry = { receiptId: receipt.id, no: receipt.no, at: receipt.date, amount: paid, types: [...new Set(payments.map((p) => p.type))] }
   const saved = { ...rec, payments: unionPayments(unionPayments(old?.payments, rec.payments), [entry]), updatedAt: Date.now(), updatedBy: user.id }
   receipt.balanceAfter = r2(calcTicket(saved, d, { storeId }).total - paidOf(saved))
   d.openTickets = d.openTickets.filter((t) => t.id !== rec.id)
   d.openTickets.push(saved)
   d.receipts.push(receipt)
-  archiveTicket(d, saved, 'part_paid', { by: user.id, storeId, receiptNo: receipt.no, total: receipt.total })
-  logAudit(d, { type: 'ticket_payment', storeId, employeeId: user.id, detail: `#${receipt.no} on ${rec.name}: ${payments.map((p) => p.type).join(' + ')}, balance ${money(receipt.balanceAfter, d.settings)}`, amount: receipt.total, ticket: rec.name })
+  archiveTicket(d, saved, 'part_paid', { by: user.id, storeId, receiptNo: receipt.no, total: paid })
+  logAudit(d, { type: 'ticket_payment', storeId, employeeId: user.id, detail: `#${receipt.no} on ${rec.name}: ${payments.map((p) => p.type).join(' + ')}, balance ${money(receipt.balanceAfter, d.settings)}`, amount: paid, ticket: rec.name })
   return receipt
 }
