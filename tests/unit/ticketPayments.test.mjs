@@ -139,3 +139,56 @@ test('the extra receipt lines: earlier payments on the final receipt, the balanc
   assert.deepEqual(tp.paymentNotes(part, t, m), [['Balance left on the ticket', 'RM 80.00']])
   assert.deepEqual(tp.paymentNotes({ type: 'sale' }, t, m), [])
 })
+
+// ── fixes from the whole-branch review ──
+const { voucherBalance } = await import('../../src/money/vouchers.js')
+const { restoreTicket } = await import('../../src/sales/ticketArchive.js')
+const { applyRow } = await import('../../src/core/cloud.js')
+const { refundableLeft } = await import('../../src/sales/refunds.js')
+
+test('a part payment by gift voucher uses up the voucher', () => {
+  const { d, rec } = mk()
+  d.vouchers = [{ id: 'gv1', code: 'GV12345678', value: 50, issuedAt: 1, expiry: null, paid: true }]; d.voucherTx = []
+  tp.recordPartPayment(d, { rec, payments: [{ type: 'GIFT VOUCHER', amount: 20, tendered: 20, voucherId: 'gv1', voucherCode: 'GV12345678' }], rounding: 0, change: 0, storeId: 'st_1', user: ME, number })
+  assert.equal(voucherBalance(d, d.vouchers[0]), 30)
+})
+
+test('Past tickets keeps what was paid, shows the ticket total, and Bring back keeps the payments', () => {
+  const { d, rec } = mk()
+  const r = tp.recordPartPayment(d, { rec, payments: [{ type: 'Cash', amount: 20, tendered: 20 }], rounding: 0, change: 0, storeId: 'st_1', user: ME, number })
+  const h = d.ticketHistory.find((x) => x.why === 'part_paid')
+  assert.equal(h.total, 100, 'the ticket is shown at its own total, not at what was paid')
+  assert.equal(h.payments.length, 1)
+  assert.equal(h.payments[0].receiptId, r.id)
+  const back = restoreTicket(d, d.ticketHistory.find((x) => x.why === 'part_paid'), ME)
+  assert.equal(tp.paidOf(back), 20)
+})
+
+test('the final receipt lists a payment that landed on the saved ticket after the screen was opened', () => {
+  const { d, rec } = mk()
+  tp.recordPartPayment(d, { rec, payments: [{ type: 'Cash', amount: 20, tendered: 20 }], rounding: 0, change: 0, storeId: 'st_1', user: ME, number })
+  const stale = { ...d.openTickets[0], openId: 'ot_1', payments: [d.openTickets[0].payments[0]] }
+  // another till takes RM 10 more before this till finishes the sale
+  d.openTickets[0].payments.push({ receiptId: 'r_late', no: '00099', at: Date.now(), amount: 10, types: ['Card'] })
+  const calc = calcTicket(stale, d, { storeId: 'st_1' })
+  const lines = calc.lines.map((l) => ({ ...l, cost: 0 }))
+  const payments = [{ type: 'Cash', amount: 80, tendered: 80 }]
+  const receipt = buildReceipt({ no: 0, date: Date.now(), lines, calc, discountIds: [], payments, rounding: 0, change: 0, pointsEarned: 0, pointsRedeemed: 0, storeId: 'st_1' })
+  recordSale(d, { receipt, lines, ticket: stale, payments, ptsUsed: 0, pointsEarned: 0, storeId: 'st_1', user: ME, number })
+  assert.deepEqual(receipt.priorPayments.map((p) => p.amount), [20, 10])
+  assert.ok(d.auditLog.some((e) => e.type === 'ticket_overpaid' && e.amount === 10), 'the owner is told the customer paid RM 10 more than was asked')
+})
+
+test('a saved ticket arriving from the cloud never loses a payment the device already has', () => {
+  const { d } = mk()
+  d.openTickets[0].payments = [{ receiptId: 'a', at: 1, amount: 20 }]
+  applyRow(d, { coll: 'openTickets', id: 'ot_1', deleted: false, data: { ...d.openTickets[0], payments: [], updatedAt: 99 } })
+  assert.equal(tp.paidOf(d.openTickets[0]), 20)
+  assert.equal(d.openTickets[0].updatedAt, 99)
+})
+
+test('a final receipt can only be refunded up to what it collected itself', () => {
+  const { d } = mk()
+  const r = { id: 'r1', type: 'sale', total: 100, payments: [{ type: 'Cash', amount: 80 }], priorPayments: [{ no: '1', amount: 20 }] }
+  assert.equal(refundableLeft(d, r), 80)
+})

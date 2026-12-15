@@ -12,6 +12,7 @@ import { addVoucherTx, newVoucherCode } from './vouchers'
 import { stockForLine } from '../stock/stockRules'
 import { pointsForRefund, applyRefundPoints, addRefunded } from '../sales/refunds'
 import { CREDIT, isCashPay } from './payKinds'
+import { unionPayments, paidOf } from '../sales/ticketPayments'
 
 // Shifts and the cash drawer
 // cashiers and managers use the till only while a shift is open in their shop (Settings); the owner always can
@@ -40,6 +41,7 @@ export function payInOut(d, { shiftId, kind, amount, note, user, approvedBy }) {
 // a sale or an exchange at the till: stock, returned items, points, hutang, vouchers used, the receipt.
 // number(d) gives the receipt number. Returns the items whose stock changed (for low-stock alerts).
 export function recordSale(d, { receipt, lines, ticket, payments, ptsUsed, pointsEarned, storeId, user, number }) {
+  const freshPaid = ticket.openId ? d.openTickets.find((t) => t.id === ticket.openId)?.payments : undefined
   // receipt number taken from the freshest copy (back office may have issued refunds)
   receipt.no = number(d)
   const touched = []
@@ -82,7 +84,11 @@ export function recordSale(d, { receipt, lines, ticket, payments, ptsUsed, point
   for (const p of payments) if (p.voucherId) addVoucherTx(d, { voucherId: p.voucherId, amount: -p.amount, receiptId: receipt.id, receiptNo: receipt.no, storeId, employeeId: user.id })
   if (ticket.openId) { archiveTicket(d, { ...ticket, storeId }, 'paid', { by: user.id, storeId, receiptNo: receipt.no, total: receipt.total }); d.openTickets = d.openTickets.filter((t) => t.id !== ticket.openId) }
   // money the customer paid earlier on this saved ticket (part payments): listed on the receipt, never counted again
-  if ((ticket.payments || []).length) receipt.priorPayments = ticket.payments.map(({ no, at, amount, types }) => ({ no, at, amount, types }))
+  // (a payment another till put on the saved ticket after this sale was started is listed too, and the owner is told it was not asked for)
+  const earlier = unionPayments(ticket.payments, freshPaid)
+  if (earlier.length) receipt.priorPayments = earlier.map(({ no, at, amount, types }) => ({ no, at, amount, types }))
+  const extra = r2(paidOf({ payments: earlier }) - paidOf(ticket))
+  if (extra > 0.004) logAudit(d, { type: 'ticket_overpaid', storeId, employeeId: user.id, detail: `#${receipt.no} on ${ticket.name}: ${money(extra, d.settings)} was paid on the ticket from another till while this sale was open`, amount: extra, ticket: ticket.name })
   d.receipts.push(receipt)
   return touched
 }

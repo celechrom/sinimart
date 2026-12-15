@@ -1,3 +1,4 @@
+import { paymentNotes } from '../sales/paymentNotes'
 import { useEffect, useRef, useState, useId, Children, isValidElement, cloneElement } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
@@ -142,6 +143,7 @@ export function ReceiptPaper({ receipt, db }) {
       {refund && <div className="c" style={{ fontWeight: 700 }}>*** {t('REFUND')} ***</div>}
       {refund && receipt.refundOfNo && <div className="c">{t('Refund of receipt')} #{receipt.refundOfNo}</div>}
       {receipt.exchange && <div className="c" style={{ fontWeight: 700 }}>*** {t('EXCHANGE')} ***</div>}
+      {receipt.type === 'ticket_payment' && <div className="c" style={{ fontWeight: 700 }}>*** {t('PAYMENT ON TICKET')} ***</div>}
       <div className="r"><span>{t('Receipt')} #{receipt.no}</span><span>{fmtDT(receipt.date)}</span></div>
       <div>{t('Cashier')}: {clip(emp?.name || '-', 24)}</div>
       {receipt.ticketName && <div>{t('Ticket')}: {clip(receipt.ticketName, 24)}</div>}
@@ -158,15 +160,17 @@ export function ReceiptPaper({ receipt, db }) {
         </div>
       ))}
       <hr />
+      {receipt.type === 'ticket_payment' ? <div className="r" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}><span>{t('Paid')}</span><span>{m(receipt.paid)}</span></div> : <>
       <div className="r"><span>{t('Subtotal')}</span><span>{m(receipt.subtotal)}</span></div>
       {receipt.discountTotal > 0 && <div className="r"><span>{t('Discounts')}</span><span>-{m(receipt.discountTotal)}</span></div>}
       {(receipt.taxBreak || []).map((x) => (
         <div className="r" key={x.id}><span>{x.name} {x.rate}%{x.inclusive ? ' (incl.)' : ''}</span><span>{m(x.amount)}</span></div>
       ))}
       {!!receipt.rounding && <div className="r"><span>{t('Rounding')}</span><span>{m(receipt.rounding)}</span></div>}
-      <div className="r" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}><span>{t('TOTAL')}</span><span>{m(receipt.total)}</span></div>
+      <div className="r" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}><span>{t('TOTAL')}</span><span>{m(receipt.total)}</span></div></>}
       <hr />
       {receipt.payments.map((p, i) => <div className="r" key={i}><span>{p.type}{p.voucherCode ? ' ' + p.voucherCode : ''}</span><span>{m(p.tendered > p.amount && receipt.change > 0 ? p.tendered : p.amount)}</span></div>)}
+      {paymentNotes(receipt, t, m).map(([k, v], i) => <div className="r" key={'pn' + i}><span>{k}</span><span>{v}</span></div>)}
       {receipt.change > 0 && <div className="r"><span>{t('Change')}</span><span>{m(receipt.change)}</span></div>}
       {receipt.creditBalance != null && <div className="r"><span>{receipt.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed')}</span><span>{m(Math.abs(receipt.creditBalance))}</span></div>}
       {cust && (receipt.pointsReversed > 0 || receipt.pointsRestored > 0) && (

@@ -44,7 +44,7 @@ export function activityFeed(db, { since = 0, canCost = true, auditNames = {} } 
     for (const v of s.moves || []) if (v.kind === 'in') add(v.at, 'cash', 'Cash paid in', v.note, s.storeId, v.by, v.amount)
   }
   for (const x of db.stockMoves || []) if (!TOLD.has(x.reason)) add(x.date, 'stock', 'Stock: ' + x.reason, `${itemName(x.itemId)}${x.qty ? ` ${x.qty > 0 ? '+' : ''}${x.qty}` : ''}${x.note ? ' · ' + x.note : ''}`, x.storeId, x.by)
-  for (const t of db.ticketHistory || []) if (TICKET[t.why]) add(t.at, 'tickets', TICKET[t.why], `${t.name || 'Ticket'} · ${t.n} item${t.n === 1 ? '' : 's'}`, t.storeId, t.by, t.total)
+  for (const t of db.ticketHistory || []) if (TICKET[t.why]) add(t.at, 'tickets', TICKET[t.why], `${t.name || 'Ticket'} · ${t.n} item${t.n === 1 ? '' : 's'}`, t.storeId, t.by, t.why === 'part_paid' ? (t.payments || []).slice(-1)[0]?.amount ?? t.total : t.total)
   for (const t of db.timecards || []) {
     add(t.in, 'people', 'Clocked in', '', t.storeId, t.employeeId)
     if (t.out) add(t.out, 'people', 'Clocked out', '', t.storeId, t.employeeId)

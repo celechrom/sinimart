@@ -52,7 +52,7 @@ export function archiveTicket(d, t, why, opts = {}) {
     createdAt: t.createdAt || log[0]?.at || null, savedAt, comment: t.comment || '',
     customerId: t.customerId || null, discountIds: copy(t.discountIds || []), discountVals: copy(t.discountVals || {}),
     priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk,
-    lines: copy(t.lines), n, total: opts.total != null ? r2(opts.total) : total,
+    lines: copy(t.lines), payments: copy(t.payments || []), n, total: opts.total != null ? r2(opts.total) : total,
     logLen: log.length, changes: log.slice(from),
   }
   if (opts.receiptNo) rec.receiptNo = opts.receiptNo
@@ -94,6 +94,7 @@ export function restoreTicket(d, h, user, storeId) {
   const rec = {
     storeId: sid, id: uid('ot_'), name, comment: h.comment || '', lines: copy(h.lines), discountIds: copy(h.discountIds || []), discountVals: copy(h.discountVals || {}),
     customerId: h.customerId || null, pointsRedeemedPts: 0, createdAt: now, employeeId: user.id, priceLevelId: h.priceLevelId || null, ageOk: !!h.ageOk,
+    payments: copy(h.payments || []),
     log: [{ at: now, by: user.id, type: 'restore', name: h.name || '', from: h.at }], updatedAt: now, updatedBy: user.id, restoredFrom: h.id,
   }
   d.openTickets.push(rec)

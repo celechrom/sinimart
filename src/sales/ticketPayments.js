@@ -5,6 +5,7 @@ import { r2, money } from '../core/format'
 import { calcTicket, buildReceipt } from './ticket'
 import { archiveTicket } from './ticketArchive'
 import { logAudit } from '../core/audit'
+import { addVoucherTx } from '../money/vouchers'
 
 export const isTicketPayment = (r) => r?.type === 'ticket_payment'
 export const paidOf = (t) => r2(((t && t.payments) || []).reduce((a, p) => a + (Number(p.amount) || 0), 0))
@@ -32,14 +33,10 @@ export function recordPartPayment(d, { rec, payments, rounding = 0, change = 0, 
   d.openTickets = d.openTickets.filter((t) => t.id !== rec.id)
   d.openTickets.push(saved)
   d.receipts.push(receipt)
-  archiveTicket(d, saved, 'part_paid', { by: user.id, storeId, receiptNo: receipt.no, total: paid })
+  for (const p of payments) if (p.voucherId) addVoucherTx(d, { voucherId: p.voucherId, amount: -p.amount, receiptId: receipt.id, receiptNo: receipt.no, storeId, employeeId: user.id })
+  archiveTicket(d, saved, 'part_paid', { by: user.id, storeId, receiptNo: receipt.no })
   logAudit(d, { type: 'ticket_payment', storeId, employeeId: user.id, detail: `#${receipt.no} on ${rec.name}: ${payments.map((p) => p.type).join(' + ')}, balance ${money(receipt.balanceAfter, d.settings)}`, amount: paid, ticket: rec.name })
   return receipt
 }
 
-// Extra lines under the payments on a receipt, as [label, amount] pairs (printed and WhatsApp/email receipts share them):
-// the final receipt lists what was paid earlier; a part-payment receipt says what is left on the ticket.
-export function paymentNotes(r, t, m) {
-  if (r.type === 'ticket_payment') return r.balanceAfter != null ? [[t('Balance left on the ticket'), m(r.balanceAfter)]] : []
-  return (r.priorPayments || []).map((p) => [`${t('Paid earlier')} #${p.no}`, m(p.amount)])
-}
+export { paymentNotes } from './paymentNotes'

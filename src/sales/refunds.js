@@ -13,7 +13,9 @@ export function refundedSoFar(db, orig) {
   if (orig.refundedAmount != null) return r2(orig.refundedAmount)
   return r2(-db.receipts.filter((r) => r.refundOf === orig.id).reduce((a, r) => a + r.total, 0))
 }
-export const refundableLeft = (db, orig) => Math.max(0, r2(orig.total - refundedSoFar(db, orig)))
+// money paid earlier on the saved ticket (part payments) was taken on those receipts, so this receipt can only give back what it collected itself
+const priorPaid = (orig) => r2((orig.priorPayments || []).reduce((a, p) => a + (Number(p.amount) || 0), 0))
+export const refundableLeft = (db, orig) => Math.max(0, r2(orig.total - priorPaid(orig) - refundedSoFar(db, orig)))
 
 // each payment method of the sale, with what it paid and what is left to give back on it
 export function methodsLeft(db, orig) {

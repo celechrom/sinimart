@@ -15,7 +15,7 @@ import { pointsFor } from './refunds'
 import { CREDIT, VOUCHER, payKind, isCashPay } from '../money/payKinds'
 import { cashOptions } from '../money/cashQuick'
 import { cashNeedsShift } from '../money/money'
-import { paymentNotes } from './ticketPayments'
+import { paymentNotes } from './paymentNotes'
 
 // how long the "Sale complete" screen stays before the next sale starts
 const DONE_MS = 10000
@@ -74,7 +74,7 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
   // the credit (hutang) tile is always on the pay screen while credit is allowed, so nobody has to guess where it went:
   // without a customer, a limit or room left it has a dashed edge and says why when tapped
   const creditOn = s.creditEnabled !== false
-  const payTypes = [...s.paymentTypes.filter((t) => !RESERVED_PAY.test(t)), ...(creditOn ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]
+  const payTypes = [...s.paymentTypes.filter((t) => !RESERVED_PAY.test(t)), ...(creditOn && !part ? [CREDIT] : []), ...(hasVouchers ? [VOUCHER] : [])]
   // the credit button says how much can still go on the account (prepaid money first)
   const label = (t) => (t === CREDIT ? (bal < 0 && !(customer?.creditLimit > 0) ? `PREPAID (${m(-bal)})` : bal < 0 ? `PREPAID ${m(-bal)} + CREDIT` : creditRoom > 0 ? `CREDIT (HUTANG) · ${m(creditRoom)} left` : !customer ? 'CREDIT (HUTANG)' : customer.creditLimit > 0 ? 'CREDIT (HUTANG) · limit reached' : 'CREDIT (HUTANG) · no limit set') : t === VOUCHER ? 'GIFT VOUCHER' : t.toUpperCase())
 
@@ -151,8 +151,8 @@ export default function Payment({ db, calc, ticket, customer, onBack, onComplete
           <div className="done-check"><Check size={48} /></div>
           <div className="grid2" style={{ marginTop: 22, width: '100%', maxWidth: 520, textAlign: 'center' }}>
             <div><div className="pay-amount tnum">{m(Math.abs(done.total))}</div><div className="muted">{done.total < 0 ? 'Given back' : part ? 'Paid now' : prior > 0 ? 'Paid now (balance)' : 'Total paid'}</div></div>
-            {part && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(part.balanceAfter)}</div><div className="muted">Balance left on the ticket</div></div>}
-            {done.total >= 0 && !part && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(done.change)}</div><div className="muted">Change</div></div>}
+            {part && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(receipt?.balanceAfter ?? part.balanceAfter)}</div><div className="muted">Balance left on the ticket</div></div>}
+            {done.total >= 0 && <div><div className="pay-amount tnum" style={{ color: 'var(--brand-600)' }}>{m(done.change)}</div><div className="muted">Change</div></div>}
           </div>
           <div className="pay-card" onPointerDownCapture={() => { touched.current = true }} onFocusCapture={() => { touched.current = true }}>
             <label htmlFor="rc-phone" className="small muted" style={{ fontWeight: 600 }}>WhatsApp receipt</label>

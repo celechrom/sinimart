@@ -1,7 +1,7 @@
 // Direct receipt printing (ESC/POS) and cash drawer.
 // Transports: Sini Mart Android app (built-in Sunmi/iMin printers), WebUSB, Web Serial
 // (USB/Bluetooth COM printers on PC), or the normal browser print dialog.
-import { paymentNotes } from '../sales/ticketPayments'
+import { paymentNotes } from '../sales/paymentNotes'
 import mascotUrl from '../assets/mascot.png'
 import { money, fmtDT, r2 } from '../core/format'
 import { printReceipt as browserPrint, toast, printNode } from '../core/ui'

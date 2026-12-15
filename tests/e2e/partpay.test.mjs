@@ -42,9 +42,14 @@ test('part of a saved ticket is paid now, the balance later; the lock and the li
   await amount.fill(String(total + 5)); assert.match(await dialog().getByRole('alert').innerText(), /At most/)
   assert.equal(await dialog().getByRole('button', { name: 'PAY PART' }).isDisabled(), true)
   await amount.fill('1'); await dialog().getByRole('button', { name: 'PAY PART' }).click()
+  assert.equal(await page.getByRole('button', { name: /CREDIT/ }).count(), 0, 'no credit tile on a part payment')
+  await page.locator('#pay-cash').fill('5')   // the customer hands over RM 5 for RM 1
   await button(/^PAY CASH/).click()
   await page.getByText('Payment taken').waitFor()
-  assert.match(await page.locator('.pay-body').innerText(), /Balance left on the ticket/)
+  const doneText = await page.locator('.pay-body').innerText()
+  assert.match(doneText, /Balance left on the ticket/)
+  assert.match(doneText, new RegExp('RM ' + (total - 1).toFixed(2).replace('.', '\\.')), 'the balance shown is what is left, not paid twice')
+  assert.match(doneText, /RM 4\.00/, 'the change for the RM 5 is shown')
   await button(/new sale/i).click()
 
   // the ticket shows what was paid and what is left
@@ -62,9 +67,19 @@ test('part of a saved ticket is paid now, the balance later; the lock and the li
   assert.match(await page.locator('.toast').last().innerText(), /already paid/)
   assert.ok(await page.locator('.tline').count() >= 2, 'the items are still on the ticket')
 
-  // the final payment asks only for the balance
-  await button(/^CHARGE/).click()
-  assert.equal(money(await page.locator('.pay-amount').first().innerText()), total - 1)
+  // items added to the ticket raise the balance
+  await scan(CODES.sugar)
+  const more = money(await page.locator('.tsum.total').last().innerText())
+  assert.ok(more > total - 1, 'the balance went up with the new item')
+  await page.locator('.ticket-actions').getByRole('button', { name: 'SAVE', exact: true }).click()
+  await openTickets()
+  await dialog().locator('.list-item').filter({ hasText: 'CAFE' }).first().click()
+
+  // paying the whole balance with PAY PART is the final payment: it asks for the balance and books the sale
+  await ticketMenu('Pay part of ticket')
+  await dialog().locator('input[type=number]').fill(more.toFixed(2))
+  await dialog().getByRole('button', { name: 'PAY PART' }).click()
+  assert.equal(money(await page.locator('.pay-amount').first().innerText()), more)
   await button(/^PAY CASH/).click()
   await page.getByText('Sale complete').waitFor()
   await button(/new sale/i).click()

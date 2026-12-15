@@ -4,6 +4,7 @@
 // time. Stock is never synced as a number — it is the sum of the stock history
 // (stockMoves), totalled by the database, so shops selling at the same time can't
 // overwrite each other.
+import { unionPayments } from '../sales/ticketPayments'
 import { createClient } from '@supabase/supabase-js'
 import { isDraft, original } from 'immer'
 import { addStock, ALL } from './model'
@@ -165,6 +166,8 @@ export function applyRow(d, row, at) {
   // so nothing is saved or drawn again
   if (i >= 0 && sameDoc(plain(arr[i]), plain(data))) return
   if (coll === 'stockMoves' && i < 0) { const it = at ? d.items[at.of(d, 'items').get(data.itemId) ?? -1] : d.items.find((x) => x.id === data.itemId); if (it) addStock(it, data.storeId, data.qty) }
+  // part payments on a saved ticket only ever add up: a copy from another till that has not seen one must not drop it
+  if (coll === 'openTickets' && i >= 0 && (arr[i].payments?.length || data.payments?.length)) data = { ...data, payments: unionPayments(arr[i].payments, data.payments) }
   if (i >= 0) arr[i] = data; else { arr.push(data); where?.set(id, arr.length - 1) }
 }
 
