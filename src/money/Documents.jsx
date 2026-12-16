@@ -10,7 +10,11 @@ import { askReason } from '../staff/ManagerPin'
 import { searchItems, findCode } from '../items/catalog'
 import { isCashPay } from './payKinds'
 import { severalOpen, manyTills } from '../core/shifts'
+import { shareDocPdf } from './docPdf'
 import { KINDS, STATUS, docSettings, docTotals, docProblems, docTo, docText, saveDoc, issueInvoice, payInvoice, payBill, billFromQuote, billCashBlocked, cancelDoc, creditAfter } from './documents'
+
+// an iPhone / iPad (also as a Home Screen app) cannot print a page the way a computer does: its Print button shares a PDF file
+const phoneApp = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
 export const Quotations = (p) => <DocumentsPage {...p} kind="quote" />
 export const Invoices = (p) => <DocumentsPage {...p} kind="invoice" />
@@ -209,7 +213,7 @@ function DocView({ db, setDb, user, doc, onClose, onEdit, onOpen }) {
   }
   return (
     <Modal wide title={`${k.name} ${doc.no}`} onClose={onClose} footer={<>
-      <button className="btn" onClick={() => printA4(<DocPaper db={db} doc={doc} />, [doc.no, to.name].filter(Boolean).join(' '))}><Printer size={16} />Print / PDF</button>
+      <button className="btn" onClick={() => { const name = [doc.no, to.name].filter(Boolean).join(' '); if (phoneApp()) shareDocPdf(db, doc, name); else printA4(<DocPaper db={db} doc={doc} />, name) }}><Printer size={16} />Print / PDF</button>
       <button className="btn" onClick={send}><MessageCircle size={16} />WhatsApp</button>
       <div style={{ flex: 1 }} />
       {doc.kind !== 'invoice' && ['open', 'unpaid'].includes(doc.status) && <button className="btn ghost danger" onClick={cancel}><Trash2 size={16} />Cancel {k.name.toLowerCase()}</button>}
