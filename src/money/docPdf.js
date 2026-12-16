@@ -38,6 +38,7 @@ export function docPdfBytes(db, doc) {
   // head
   const top = y
   block(wrap(ds.company, 16, 300, true), 16, { bold: true }, 19)
+  block([`Trade mark: ${ds.trade}`], 9, {}, 12)
   const reg = [ds.ssm && `Reg. no. ${ds.ssm}`, ds.sst && `SST no. ${ds.sst}`].filter(Boolean).join('  |  ')
   if (reg) block([reg], 9, {}, 12)
   block(wrap([shop.name, shop.address, shop.phone && 'Tel: ' + shop.phone].filter(Boolean).join('\n'), 9, 300), 9, {}, 12)

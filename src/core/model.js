@@ -4,6 +4,10 @@ import { priceOf } from '../items/catalog'
 import { payKind } from '../money/payKinds'
 import { fitShelves } from '../sales/shelf'
 // Shops
+// the registered business (Sini Mart is only its trade mark); used when Settings holds none
+export const LEGAL_NAME = 'Zia MJ Enterprise', LEGAL_SSM = '202503078116 (PG0568765-D)'
+export const legalName = (s) => String(s?.companyName || '').trim() || LEGAL_NAME
+export const legalSsm = (s) => String(s?.ssmNo || '').trim() || LEGAL_SSM
 export const DEFAULT_STORES = [
   { id: 'st_1', name: 'Sini Mart Riana Green', address: '', phone: '' },
   { id: 'st_2', name: 'Sini Mart Seri Riana', address: '', phone: '' },
@@ -187,8 +191,8 @@ export function migrateMulti(db) {
     if (st.cashNeedsShift === undefined) st.cashNeedsShift = true
     if (st.discountPinPct === undefined) st.discountPinPct = 20
     // the registered business shown on every receipt (the owner can change it in Settings)
-    if (st.companyName === undefined) st.companyName = 'Zia MJ Enterprise'
-    if (st.ssmNo === undefined) st.ssmNo = '202503078116 (PG0568765-D)'
+    if (!st.companyName) st.companyName = LEGAL_NAME
+    if (!st.ssmNo) st.ssmNo = LEGAL_SSM
     // receipts follow each till's screen language unless the owner picked one (an old default forced English)
     if (!st.receiptLangV2) { if (st.receiptLang === 'en') st.receiptLang = ''; st.receiptLangV2 = true }
   }

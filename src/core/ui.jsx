@@ -2,6 +2,7 @@ import { paymentNotes } from '../sales/paymentNotes'
 import { useEffect, useRef, useState, useId, Children, isValidElement, cloneElement } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { legalName, legalSsm } from './model'
 import { money, fmtDT } from './format'
 import mascot from '../assets/mascot.png'
 import { tr, getLang } from './i18n'
@@ -132,12 +133,12 @@ export function ReceiptPaper({ receipt, db }) {
     <div className="receipt-paper" data-notr="">
       {receipt.training && <div className="c" style={{ fontWeight: 700, fontSize: 14 }}>*** TRAINING — NOT A RECEIPT ***</div>}
       <div className="c"><img src={mascot} alt="" /></div>
-      <div className="c" style={{ fontWeight: 700, fontSize: 15 }}>{s.storeName}</div>
+      <div className="c" style={{ fontWeight: 700, fontSize: 15 }}>{legalName(s)}</div>
+      <div className="c">SSM: {legalSsm(s)}</div>
+      <div className="c" style={{ fontWeight: 700 }}>{s.storeName}</div>
       {shop && shop.name !== s.storeName && <div className="c" style={{ fontWeight: 700 }}>{shop.name}</div>}
       {(shop?.address || s.address) && <div className="c" style={{ whiteSpace: 'pre-line' }}>{shop?.address || s.address}</div>}
       {(shop?.phone || s.phone) && <div className="c">Tel: {shop?.phone || s.phone}</div>}
-      {s.companyName && <div className="c" style={{ fontWeight: 700 }}>{s.companyName}</div>}
-      {s.ssmNo && <div className="c">SSM: {s.ssmNo}</div>}
       {s.receiptHeader && !refund && !(receipt.total < 0) && <div className="c" style={{ marginTop: 6 }}>{s.receiptHeader}</div>}
       <hr />
       {refund && <div className="c" style={{ fontWeight: 700 }}>*** {t('REFUND')} ***</div>}

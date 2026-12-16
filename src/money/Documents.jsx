@@ -134,6 +134,7 @@ export function DocPaper({ db, doc }) {
       <div className="doc-head">
         <div>
           <div className="doc-company">{ds.company}</div>
+          <div className="small">Trade mark: <b>{ds.trade}</b></div>
           {(ds.ssm || ds.sst) && <div className="small">{[ds.ssm && `Reg. no. ${ds.ssm}`, ds.sst && `SST no. ${ds.sst}`].filter(Boolean).join(' · ')}</div>}
           <div className="small">{shop.name}{shop.address ? <><br />{shop.address}</> : null}{shop.phone ? <><br />Tel: {shop.phone}</> : null}</div>
         </div>

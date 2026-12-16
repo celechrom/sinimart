@@ -11,7 +11,7 @@ import { CREDIT, isCashPay } from './payKinds'
 import { nextDeviceNo, loadCfg } from '../core/cloud'
 import { logAudit } from '../core/audit'
 import { balanceOf } from '../customers/credit'
-import { storeName } from '../core/model'
+import { storeName, legalName, legalSsm } from '../core/model'
 
 export const KINDS = {
   quote: { name: 'Quotation', plural: 'Quotations', prefix: 'Q' },
@@ -23,7 +23,7 @@ export const STATUS = {
 }
 
 // the business details printed on every document (Back Office → the documents page → Business details)
-export const docSettings = (db) => ({ company: db.settings.storeName || 'Sini Mart', ssm: '', sst: '', bankName: '', bankHolder: '', bankAcc: '', terms: 30, validDays: 14, footer: '', ...(db.settings.docs || {}) })
+export const docSettings = (db) => ({ company: legalName(db.settings), ssm: legalSsm(db.settings), trade: db.settings.storeName || 'Sini Mart', sst: '', bankName: '', bankHolder: '', bankAcc: '', terms: 30, validDays: 14, footer: '', ...(db.settings.docs || {}) })
 
 // Q-00001, INV-00001, BILL-00001; with cloud sync each device numbers its own (Q-<device>-00001) so two never clash
 export function nextDocNo(d, kind) {
@@ -163,7 +163,7 @@ export function creditAfter(db, customerId, amount) {
 export function docText(db, doc) {
   const s = docSettings(db), m = (n) => money(n, db.settings), t = docTotals(db, doc), to = docTo(db, doc)
   const k = KINDS[doc.kind]
-  const L = [`*${s.company} — ${k.name} ${doc.no || ''}*`.replace(/ \*$/, '*'), `Date: ${fmtDate(doc.date || Date.now())}${doc.kind === 'quote' && doc.validUntil ? ' · valid until ' + fmtIso(doc.validUntil) : ''}${doc.kind === 'invoice' && doc.dueDate ? ' · due ' + fmtIso(doc.dueDate) : ''}`, `To: ${[to.name, to.company].filter(Boolean).join(', ')}`, '']
+  const L = [`*${s.company}${s.ssm ? ' (' + s.ssm + ')' : ''}*`, `Trade mark: ${s.trade}`, `*${k.name} ${doc.no || ''}*`.replace(/ \*$/, '*'), `Date: ${fmtDate(doc.date || Date.now())}${doc.kind === 'quote' && doc.validUntil ? ' · valid until ' + fmtIso(doc.validUntil) : ''}${doc.kind === 'invoice' && doc.dueDate ? ' · due ' + fmtIso(doc.dueDate) : ''}`, `To: ${[to.name, to.company].filter(Boolean).join(', ')}`, '']
   for (const l of t.lines) L.push(`${l.qty} × ${l.name} @ ${m(l.price)} = ${m(l.gross)}`)
   L.push('')
   if (t.discountTotal) L.push(`Discount: -${m(t.discountTotal)}`)

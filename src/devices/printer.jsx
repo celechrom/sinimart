@@ -1,6 +1,7 @@
 // Direct receipt printing (ESC/POS) and cash drawer.
 // Transports: Sini Mart Android app (built-in Sunmi/iMin printers), WebUSB, Web Serial
 // (USB/Bluetooth COM printers on PC), or the normal browser print dialog.
+import { legalName, legalSsm } from '../core/model'
 import { paymentNotes } from '../sales/paymentNotes'
 import mascotUrl from '../assets/mascot.png'
 import { money, fmtDT, r2 } from '../core/format'
@@ -65,13 +66,12 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   if (r.training) e.align('center').bold(true).line('*** TRAINING ***').line('NOT A RECEIPT').bold(false)
   e.align('center')
   if (MASCOT) e.image(MASCOT.bits, MASCOT.wBytes, MASCOT.h)
-  e.bold(true).big(true).line(s.storeName).big(false)
+  e.bold(true).big(true).line(legalName(s)).big(false)
+  e.bold(false).line('SSM: ' + legalSsm(s)).bold(true).line(s.storeName)
   if (shop && shop.name !== s.storeName) e.line(shop.name)
   e.bold(false)
   for (const l of String(shop?.address || s.address || '').split('\n').filter(Boolean)) e.line(l)
   if (shop?.phone || s.phone) e.line('Tel: ' + (shop?.phone || s.phone))
-  if (s.companyName) e.bold(true).line(s.companyName).bold(false)
-  if (s.ssmNo) e.line('SSM: ' + s.ssmNo)
   const back = r.type === 'refund' || r.total < 0
   if (s.receiptHeader && !back) e.line(s.receiptHeader)
   e.align('left').hr()
