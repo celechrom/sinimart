@@ -66,7 +66,7 @@ export function matchRow(row, db, supplierName = '') {
   const key = normText(row.desc)
   const aliases = db.ocrAliases || {}
   const exact = aliases[normText(supplierName) + '|' + key] || aliases['*|' + key]
-  if (exact && items.some((i) => i.id === exact.itemId)) return { itemId: exact.itemId, score: 0.97, how: 'learned', packSize: exact.packSize, candidates: [{ itemId: exact.itemId, score: 0.97 }] }
+  if (exact && items.some((i) => i.id === exact.itemId)) return { itemId: exact.itemId, score: 0.97, how: 'learned', packSize: exact.packSize, byPieces: !!exact.byPieces, candidates: [{ itemId: exact.itemId, score: 0.97 }] }
   // fuzzy against item names and previously learned supplier wordings
   const scores = new Map()
   for (const it of items) scores.set(it.id, Math.max(nameScore(row.desc, it.name), row.alt ? nameScore(row.alt, it.name) : 0))
@@ -110,8 +110,9 @@ export function draftFromRows(header, rows, db) {
   const out = rows.map((r, i) => {
     const m = matchRow(r, db, supplier)
     const item = db.items.find((x) => x.id === m.itemId)
-    const { packSize, priceOk } = inferPack(r, item, m.packSize)
-    return makeRow({ ...r, key: 'r' + i + '_' + Date.now().toString(36), itemId: m.itemId, score: m.score, how: m.how, candidates: m.candidates, packSize, readPack: r.packSize || 1, priceOk, include: true })
+    const byPieces = !!m.byPieces
+    const { packSize, priceOk } = byPieces ? { packSize: 1, priceOk: null } : inferPack(r, item, m.packSize)
+    return makeRow({ ...r, byPieces, pieces: '', key: 'r' + i + '_' + Date.now().toString(36), itemId: m.itemId, score: m.score, how: m.how, candidates: m.candidates, packSize, readPack: r.packSize || 1, priceOk, include: true })
   })
   // two lines can't both be the same item by name alone — the weaker one is left for a person to choose
   const best = new Map()
@@ -127,11 +128,14 @@ export function makeRow(r) {
   const qty = Number(r.qty) || 0
   const unitPrice = r.unitPrice == null || r.unitPrice === '' ? null : Number(r.unitPrice)
   const amount = r.amount == null || r.amount === '' ? (unitPrice != null ? Math.round(qty * unitPrice * 100) / 100 : null) : Number(r.amount)
+  // weighed on the invoice but counted in pieces (pisang): the person types how many pieces arrived
+  const byPieces = !!r.byPieces, pieces = byPieces && Number(r.pieces) > 0 ? Number(r.pieces) : 0
   const flags = []
   if (!r.itemId) flags.push('unmatched')
   else if (r.score < MATCH_OK && !r.confirmed) flags.push('check')
   if (r.mathOk === false) flags.push('math')
   if (r.repaired) flags.push('repaired')
   if (r.priceOk === false) flags.push('price')
+  if (byPieces) return { ...r, qty, packSize: 1, unitPrice, amount, stockQty: pieces, unitCost: pieces > 0 && amount != null ? Math.round((amount / pieces) * 10000) / 10000 : null, flags }
   return { ...r, qty, packSize: pack, unitPrice, amount, stockQty: Math.round(qty * pack * 1000) / 1000, unitCost: unitPrice != null ? Math.round((unitPrice / pack) * 10000) / 10000 : null, flags }
 }

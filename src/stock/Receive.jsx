@@ -54,8 +54,8 @@ export function applyReceiving(d, rec, user, updateCost) {
     }
     // learn: this supplier's wording / code / barcode → this item (next scan matches automatically)
     if (row.desc) {
-      d.ocrAliases[normText(sup) + '|' + normText(row.desc)] = { itemId: it.id, packSize: row.packSize }
-      d.ocrAliases['*|' + normText(row.desc)] = { itemId: it.id, packSize: row.packSize }
+      d.ocrAliases[normText(sup) + '|' + normText(row.desc)] = { itemId: it.id, packSize: row.byPieces ? 1 : row.packSize, ...(row.byPieces ? { byPieces: true } : {}) }
+      d.ocrAliases['*|' + normText(row.desc)] = { itemId: it.id, packSize: row.byPieces ? 1 : row.packSize, ...(row.byPieces ? { byPieces: true } : {}) }
     }
     if (row.code) { it.supplierCodes = [...new Set([...(it.supplierCodes || []), row.code])] }
     // learn the barcode: first one becomes the main barcode, others are kept as extra barcodes
@@ -340,7 +340,9 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
                           <div className="rv-flags">{r.include && r.flags.filter((f) => f !== 'unmatched').map((f) => <span key={f} className={'badge ' + (FLAG[f][1] === 'red' ? 'red' : 'amber')}>{FLAG[f][0]}</span>)}</div>
                         </td>
                         <td className="num" data-l="Qty"><input aria-label="Quantity" className="input rv-n" disabled={readOnly} type="number" step="any" value={r.qty} onChange={(e) => upd(r.key, { qty: e.target.value, mathOk: null, repaired: false })} /></td>
-                        <td className="num" data-l="Units/pack"><input aria-label="Units per pack" className="input rv-n" disabled={readOnly} type="number" min="1" step="1" value={r.packSize} onChange={(e) => upd(r.key, { packSize: e.target.value })} /></td>
+                        <td className="num" data-l={r.byPieces ? 'Pieces' : 'Units/pack'}>{r.byPieces
+                          ? <><input aria-label="Pieces received" className="input rv-n" disabled={readOnly} type="number" min="1" step="1" placeholder="pcs" value={r.pieces} onChange={(e) => upd(r.key, { pieces: e.target.value })} />{!readOnly && <div><button type="button" className="linkbtn small" onClick={(e) => { e.stopPropagation(); upd(r.key, { byPieces: false, pieces: '' }) }}>count by weight</button></div>}</>
+                          : <><input aria-label="Units per pack" className="input rv-n" disabled={readOnly} type="number" min="1" step="1" value={r.packSize} onChange={(e) => upd(r.key, { packSize: e.target.value })} />{!readOnly && /^(kg|g)$/i.test(r.uom || '') && <div><button type="button" className="linkbtn small" onClick={(e) => { e.stopPropagation(); upd(r.key, { byPieces: true, packSize: 1, pieces: '' }) }}>count pieces</button></div>}</>}</td>
                         <td className="num" data-l="Unit cost"><input className="input rv-n" aria-label="Unit cost" disabled={readOnly} type="number" step="0.01" value={r.unitPrice ?? ''} onChange={(e) => upd(r.key, { unitPrice: e.target.value === '' ? null : e.target.value, amount: null, mathOk: null, repaired: false })} /></td>
                         <td className="num" data-l="Line total">{r.amount != null ? m(r.amount) : '—'}</td>
                         <td className="num" data-l="Stock +"><b style={{ color: r.stockQty > 0 ? undefined : 'var(--danger)' }}>{r.stockQty > 0 ? '+' + r.stockQty : '—'}</b>{itemById[r.itemId]?.price > 0 && r.unitCost > itemById[r.itemId].price && <div className="small" style={{ color: 'var(--danger)' }}>cost above selling price {m(itemById[r.itemId].price)}</div>}{r.unitCost != null && <div className="small muted">@ {Number(r.unitCost).toFixed(2)}{it?.cost ? <> (now {it.cost.toFixed(2)})</> : null}</div>}
