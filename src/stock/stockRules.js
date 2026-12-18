@@ -2,6 +2,15 @@
 import { r2, uid } from '../core/format'
 import { stockOf, addStock } from '../core/model'
 
+// An item that arrives in stock (invoice, purchase order, transfer) is for sale again: it comes back on the
+// sales screen if it had been hidden as non-moving. A variant brings its parent back too.
+export function showForSale(d, it) {
+  if (!it) return
+  for (const x of [it, it.parentId ? d.items.find((i) => i.id === it.parentId) : null]) {
+    if (x && (x.available === false || x.autoHidden)) { x.available = true; delete x.autoHidden }
+  }
+}
+
 // Bundles / hampers: selling one takes each component out of stock
 export const isBundle = (item) => !!item?.bundle?.length
 export function bundleAvail(db, item, storeId) {

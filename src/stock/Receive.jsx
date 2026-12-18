@@ -10,6 +10,7 @@ import { ItemModal } from '../items/Items'
 import { addStock, stockOf, storeName, nameCase, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { receiveOnPO } from './Purchasing'
+import { showForSale } from './stockRules'
 import { recordPrice, costAlert } from '../items/priceHistory'
 import { recordPurchase } from './supplierItems'
 import { addBatch } from './expiry'
@@ -39,6 +40,7 @@ export function applyReceiving(d, rec, user, updateCost) {
   }
   for (const row of rows) {
     const it = d.items.find((i) => i.id === row.itemId); if (!it) continue
+    showForSale(d, it)
     if (row.expiry) addBatch(d, { itemId: it.id, storeId: rec.storeId, expiry: row.expiry, qty: row.stockQty, source: [sup, rec.invoiceNo].filter(Boolean).join(' ') })
     if (!onPO.includes(row)) {
       if (updateCost && row.unitCost > 0) {

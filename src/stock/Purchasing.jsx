@@ -12,7 +12,7 @@ import { recordPrice, costAlert } from '../items/priceHistory'
 import { recordPurchase, supplierByName, itemsOfSupplier, lastBuyFrom } from './supplierItems'
 import { unitsOf, fmtQty } from '../items/units'
 import { addBatch } from './expiry'
-import { lowLevel } from './stockRules'
+import { lowLevel, showForSale } from './stockRules'
 import { soldQty } from './salesSpeed'
 import { bigMoneyOk } from '../staff/ManagerPin'
 import { searchItems } from '../items/catalog'
@@ -46,7 +46,7 @@ export function receiveOnPO(d, poId, recv, user, note = '', expiries = {}) {
     if (it.cost !== oldCost) recordPrice(d, { itemId, field: 'cost', old: oldCost, value: it.cost, by: user.id, source: po.no })
     if (landed > 0) { costAlert(d, it, it.lastCost ?? oldCost, landed); it.lastCost = landed }
     if (line) recordPurchase(d, { itemId, supplier: po.supplier, unitCost: unit, qty, source: [po.no, note].filter(Boolean).join(' · '), by: user.id, storeId: po.storeId })
-    addStock(it, po.storeId, qty)
+    addStock(it, po.storeId, qty); showForSale(d, it)
     if (!it.trackStock) it.trackStock = true
     if (expiries[itemId]) addBatch(d, { itemId, storeId: po.storeId, expiry: expiries[itemId], qty, source: po.no })
     if (line) line.received = r2((line.received || 0) + qty / uq)
@@ -327,7 +327,7 @@ export function Transfers({ db, setDb, user, posMode }) {
       {extra.slice(0, 5).map((x) => <p key={x.name}>{x.name}: {x.arrived} arrived, {x.sent} sent</p>)}<p>{storeName(db, t.from)}'s stock goes down by the extra {overAll}, because they sent more than was recorded. Save as received?</p></>, { ok: 'YES, RECEIVED MORE' }))) return
     setDb((d) => {
       const x = d.transfers.find((y) => y.id === t.id), now = Date.now()
-      for (const l of x.lines) { const n = Math.max(0, r2(Number(q[l.itemId]) || 0)); if (!n) continue; const it = d.items.find((i) => i.id === l.itemId); addStock(it, x.to, n); l.received = n
+      for (const l of x.lines) { const n = Math.max(0, r2(Number(q[l.itemId]) || 0)); if (!n) continue; const it = d.items.find((i) => i.id === l.itemId); addStock(it, x.to, n); showForSale(d, it); l.received = n
         d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: x.to, qty: n, reason: 'Transfer in', note: `${x.no} ← ${storeName(d, x.from)}`, by: user.id })
         const over = r2(n - l.qty); if (over > 0) { addStock(it, x.from, -over); l.extra = over
           d.stockMoves.push({ id: uid('m_'), date: now, itemId: l.itemId, storeId: x.from, qty: -over, reason: 'Transfer extra', note: `${x.no} → ${storeName(d, x.to)}: ${n} arrived, ${l.qty} recorded as sent`, by: user.id }) }
