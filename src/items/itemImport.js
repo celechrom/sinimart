@@ -253,7 +253,7 @@ export function runItemImport(d, rows, target, packs = {}, opts = {}) {
     if (rec.desc !== undefined) patch.description = rec.desc
     if (rec.barcodes !== undefined) patch.barcodes = parseCodes(rec.barcodes)
     const isNew = !it, before = it ? snap(it) : null
-    if (!it) { it = { id: id && !byId.has(id) ? id : uid('i_'), taxIds: [], color: null, stockBy: {}, priceBy: {}, ...patch }; d.items.push(it); byId.set(it.id, it); added++ } else { Object.assign(it, patch); updated++ }
+    if (!it) { it = { id: id && !byId.has(id) ? id : uid('i_'), addedAt: Date.now(), taxIds: [], color: null, stockBy: {}, priceBy: {}, ...patch }; d.items.push(it); byId.set(it.id, it); added++ } else { Object.assign(it, patch); updated++ }
     touched.add(it.id)
     if (it.barcode && !byBc.has(it.barcode)) byBc.set(it.barcode, it)
     if (it.sku && !bySku.has(it.sku)) bySku.set(it.sku, it)
@@ -279,7 +279,7 @@ export function runItemImport(d, rows, target, packs = {}, opts = {}) {
       units: recs.filter((x) => x !== one).map((x) => ({ id: `${handle}~${slug(x.vals.join('-'))}`, name: packName(parseOption(x.vals[0])), qty: f(x), price: x.price == null ? '' : r2(x.price), cost: x.cost != null ? r2(x.cost) : '', barcode: x.bc || '',
         ...(Object.keys(x.shopPrice).some((s) => x.shopPrice[s] !== x.price) ? { priceBy: Object.fromEntries(Object.entries(x.shopPrice).filter(([, v]) => v !== x.price)) } : {}) })) }
     const isNew = !it, before = it ? snap(it) : null
-    if (!it) { it = { id: byId.has(handle) ? uid('i_') : handle, taxIds: [], color: null, stockBy: {}, priceBy: {}, ...patch }; d.items.push(it); byId.set(it.id, it); added++ } else { Object.assign(it, patch); updated++ }
+    if (!it) { it = { id: byId.has(handle) ? uid('i_') : handle, addedAt: Date.now(), taxIds: [], color: null, stockBy: {}, priceBy: {}, ...patch }; d.items.push(it); byId.set(it.id, it); added++ } else { Object.assign(it, patch); updated++ }
     touched.add(it.id)
     merged++
     // stock: each option's stock × pieces in it, added up per shop (negative stock included)

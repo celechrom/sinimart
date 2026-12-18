@@ -11,6 +11,26 @@ export function showForSale(d, it) {
   }
 }
 
+// Non-moving items hide themselves: no sale and nothing received in the last 30 days → off the sales screen
+// (still found by scanning, and in Back Office). A variant group counts as one product. Items added in the last
+// 30 days (addedAt) and bundles are left alone. `autoHidden` marks the ones hidden here, so they can be told apart.
+const ACTIVE = /^(Sale|Refund|Exchange|Receive items|Purchase order|Transfer in)/
+export function hideNonMoving(d, now = Date.now(), days = 30) {
+  const since = now - days * 86400000
+  const root = new Map(d.items.map((i) => [i.id, i.parentId || i.id]))
+  const live = new Set()
+  for (const m of d.stockMoves || []) if (m.date >= since && ACTIVE.test(m.reason || '')) live.add(root.get(m.itemId) || m.itemId)
+  let n = 0
+  for (const i of d.items) {
+    const r = i.parentId || i.id
+    if (i.available === false || live.has(r) || i.bundle?.length || (i.addedAt && i.addedAt >= since)) continue
+    if (i.hasVariants && d.items.some((v) => v.parentId === i.id && (live.has(v.id) || (v.addedAt && v.addedAt >= since)))) continue
+    i.available = false; i.autoHidden = isoDate(now); n++
+  }
+  return n
+}
+const isoDate = (t) => new Date(t).toISOString().slice(0, 10)
+
 // Bundles / hampers: selling one takes each component out of stock
 export const isBundle = (item) => !!item?.bundle?.length
 export function bundleAvail(db, item, storeId) {

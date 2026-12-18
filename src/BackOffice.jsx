@@ -5,6 +5,7 @@ import { MonthEnd, HelpBox, AiPromo, PhotoMatch, AiReorder, StatementCheck, Shel
 import { versionText } from './core/channel'
 import { readJson, writeJson } from './core/device'
 import { can } from './core/model'
+import { hideNonMoving } from './stock/stockRules'
 import { RequireStore, useStore } from './core/store'
 import { TicketArchive } from './sales/TicketArchive'
 import { CreditAccounts } from './customers/CreditAccounts'
@@ -52,6 +53,14 @@ const SECTIONS = [
 export const BO_SECTION_KEYS = SECTIONS.flatMap(([, l]) => l.map((x) => x[0]))
 export default function BackOffice({ db, setDb, user, section, setSection, topRight, subBar, cloud }) {
   const [nav, setNav] = useState(false)
+  // once a day, a minute after Back Office opens (the other shops' sales have arrived by then): hide non-moving items
+  useEffect(() => {
+    if (!db?.items?.length || !db.stockMoves?.length) return
+    const today = new Date().toISOString().slice(0, 10)
+    if (db.settings?.nonMovingSweep === today) return
+    const t = setTimeout(() => setDb((d) => { if (d.settings.nonMovingSweep === today) return d; d.settings.nonMovingSweep = today; hideNonMoving(d); return d }), 60000)
+    return () => clearTimeout(t)
+  }, [!!db?.items?.length]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!nav) return
     const k = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-wrap')) { e.preventDefault(); setNav(false); document.querySelector('.bo-top [aria-label="Menu"]')?.focus() } }

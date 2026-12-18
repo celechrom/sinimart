@@ -216,7 +216,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
   }
   const newItemFor = (row) => {
     const unitCost = row.unitCost ? r2(row.unitCost) : ''
-    return { id: null, name: nameCase(db, row.itemName ? row.itemName : titleCase(row.desc)), categoryId: null, description: '', price: row.unitCost ? Math.ceil(row.unitCost * 1.25 * 10) / 10 : '', cost: unitCost, sku: row.code || '', barcode: row.barcode || '', trackStock: true, stockBy: {}, priceBy: {}, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, image: null }
+    return { id: null, name: nameCase(db, row.itemName ? row.itemName : titleCase(row.desc)), categoryId: null, description: '', price: row.unitCost ? Math.ceil(row.unitCost * 1.25 * 10) / 10 : '', cost: unitCost, sku: row.code || '', barcode: row.barcode || '', trackStock: true, stockBy: {}, priceBy: {}, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, addedAt: Date.now(), image: null }
   }
   const createUnmatched = async () => {
     const todo = inc.filter((r) => !r.itemId && (r.itemName || r.desc))

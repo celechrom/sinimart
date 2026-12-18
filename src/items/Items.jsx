@@ -161,7 +161,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
     if (!canEdit) return toast(`Barcode ${c} is not in the system`)
     if (await askConfirm(`Barcode ${c} is not in the system yet. Add it as a new item now?`)) setEdit({ ...newItem(), barcode: c })
   }
-  const newItem = () => ({ id: null, name: '', categoryId: db.categories[0]?.id || null, description: '', price: '', cost: '', sku: '', barcode: '', trackStock: true, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, stockBy: {}, priceBy: {}, image: null })
+  const newItem = () => ({ id: null, name: '', categoryId: db.categories[0]?.id || null, description: '', price: '', cost: '', sku: '', barcode: '', trackStock: true, lowStock: 5, soldBy: 'each', taxIds: [], color: null, available: true, addedAt: Date.now(), stockBy: {}, priceBy: {}, image: null })
 
   const save = (it, variants) => {
     let fixedLines = 0, fixedPct = null
