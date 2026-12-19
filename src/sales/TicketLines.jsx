@@ -3,7 +3,7 @@ import { useRef } from 'react'
 import { ShoppingCart, Tag, Trash2 } from 'lucide-react'
 import { money } from '../core/format'
 import { rowButton } from '../core/ui'
-import { addedNote } from './TicketLog'
+import { addedNote } from './ticketEvents'
 
 // lines: the ticket's lines with their totals worked out (calcTicket).
 // swipe / setSwipe: which line is slid open and how far ({ key, dx } or null); the screen keeps it, so a line

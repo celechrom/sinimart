@@ -1,7 +1,7 @@
 // The customer pop-up of the selling screen: put a customer on the ticket or add a new one,
 // their points, hutang and prepaid balance.
 import { useState } from 'react'
-import { withLog, CreditHistory } from './TicketLog'
+import { CreditHistory } from './TicketLog'
 import { r2, rightNow, money, phoneOk, emailOk, uid, phoneMsg } from '../core/format'
 import { openShiftOf } from '../core/shifts'
 import { askConfirm, toast, Modal, Field, rowButton, initials } from '../core/ui'
@@ -11,6 +11,7 @@ import { reverseCreditPayment, receiveCreditPayment } from '../money/money'
 import { balanceOf } from '../customers/credit'
 import { History, Undo2, Plus } from 'lucide-react'
 import { cashOk, NAME_MAX } from '../core/valid'
+import { withLog } from './ticketEvents'
 
 export function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, applyLevel, billNoPoints = 0 }) {
   const [hist, setHist] = useState(false)

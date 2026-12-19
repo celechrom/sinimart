@@ -56,7 +56,6 @@ import { levelsOf } from './items/catalog'
 import { lineCost } from './stock/stockRules'
 import { latestDb, paymentOpen } from './core/live'
 import { PriceCheck } from './sales/PosExtras'
-import { withLog, withLogs } from './sales/TicketLog'
 import { refundableLeft, returnCredit } from './sales/refunds'
 import { SellVoucher } from './money/Vouchers'
 import { Modal } from './core/ui'
@@ -69,6 +68,7 @@ import { useDeviceHeartbeat, deviceShop, wasRemoved } from './settings/thisDevic
 import { RemovedScreen } from './settings/RemovedScreen'
 import { userStores, storeName } from './core/shops'
 import { can, posBackOffice, roleOf, lockMinutes } from './core/perms'
+import { withLog, withLogs } from './sales/ticketEvents'
 
 const TRAIN = 'sinimart-training'
 

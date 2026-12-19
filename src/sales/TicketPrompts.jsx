@@ -1,4 +1,4 @@
-// Small pop-ups of the selling screen: the price or weight of an item, the camera scanner,
+// Small pop-ups of the selling screen: the pack or size of an item, its price or weight, the camera scanner,
 // the value of a discount typed at the till, a name, saving a ticket.
 import { useState } from 'react'
 import { MAX_PRICE, money, BIG_AMOUNT, r2 } from '../core/format'
@@ -266,6 +266,49 @@ export function SaveTicketModal({
           </div>
         </>
       )}
+    </Modal>
+  )
+}
+
+// An item sold by the piece and in packs: which one? units = the piece and every pack that has a price
+export function UnitPicker({ item, units, s, onClose, onPick }) {
+  const m = (n) => money(n, s)
+  return (
+    <Modal title={item.name} onClose={onClose}>
+      <div className="var-grid">
+        {units.map((u) => (
+          <button key={u.id} className="var-btn" onClick={() => onPick(u)}>
+            <b>
+              {u.name}
+              {u.qty !== 1 ? ` = ${u.qty} ${item.unitName || 'PCS'}` : ''}
+            </b>
+            <span>{u.price == null || u.price === '' ? 'Variable' : m(Number(u.price))}</span>
+            {u.qty > 1 && item.price ? (
+              <span className="small muted">
+                {m(Number(u.price) / u.qty)} each · save{' '}
+                {Math.max(0, Math.round((1 - Number(u.price) / (item.price * u.qty)) * 100))}%
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+    </Modal>
+  )
+}
+// An item with sizes: which one? sizes = its sizes as this shop sees them
+export function SizePicker({ item, sizes, s, onClose, onPick }) {
+  const m = (n) => money(n, s)
+  return (
+    <Modal title={item.name} onClose={onClose}>
+      <div className="var-grid">
+        {sizes.map((v) => (
+          <button key={v.id} className="var-btn" onClick={() => onPick(v)}>
+            <b>{v.variantName}</b>
+            <span>{v.price == null ? 'Variable' : m(v.price)}</span>
+            {v.trackStock && <span className={'small ' + (v.stock <= 0 ? 'neg' : 'muted')}>{v.stock} in stock</span>}
+          </button>
+        ))}
+      </div>
     </Modal>
   )
 }

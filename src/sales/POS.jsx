@@ -39,7 +39,7 @@ import { notify } from '../core/alerts'
 import { levelsOf, levelPrice } from '../items/catalog'
 import { isBundle, bundleAvail } from '../stock/stockRules'
 import { setPaymentOpen } from '../core/live'
-import { withLog, withLogs, TicketHistory } from './TicketLog'
+import { TicketHistory } from './TicketLog'
 import { archiveTicket } from './ticketArchive'
 import { paidOf, unionPayments } from './ticketPayments'
 import { PartPayModal } from './PartPayModal'
@@ -48,21 +48,32 @@ import { pagesFor, shelfSize, resizeTiles, shelfFill, NEW_SHELF, MIN_COLS, MAX_C
 import { printBill } from '../devices/printer'
 import { ScanButton } from '../devices/Scanner'
 import { askReason, askManagerPin, isManagerUser } from '../staff/ManagerPin'
-import { uniqueName, clip, TICKET_NAME_MAX } from '../core/valid'
 import { readText, writeText } from '../core/device'
 import { searchItems } from '../items/catalog'
 import { mustOpenShift, ownerWithoutShift } from '../money/money'
 import { loadDraft, emptyTicket, saveDraft } from './ticketDraft'
 import { useWedgeScanner } from './useWedgeScanner'
 import { chargeChecks } from './chargeChecks'
-import { PriceModal, WeightModal, ScanModal, DiscValueModal, NamePrompt, SaveTicketModal } from './TicketPrompts'
+import {
+  PriceModal,
+  WeightModal,
+  ScanModal,
+  DiscValueModal,
+  NamePrompt,
+  SaveTicketModal,
+  UnitPicker,
+  SizePicker,
+} from './TicketPrompts'
 import { LineModal } from './LineModal'
 import { CustomerModal } from './CustomerModal'
 import { OpenTicketsModal } from './OpenTicketsModal'
 import { ItemTile, ItemRow } from './ItemTile'
 import { TicketLines } from './TicketLines'
 import { ShelfSettings } from './ShelfSettings'
+import { CategoryChips } from './CategoryChips'
+import { ticketRecord } from './ticketRecord'
 import { can, roleOf } from '../core/perms'
+import { withLog, withLogs } from './ticketEvents'
 
 export default function POS({
   db,
@@ -191,20 +202,9 @@ export default function POS({
   // did not change is the same object in the next list
   const shopItems = viewItems(db, storeId)
   const discounts = db.discounts.filter((d) => !d.restricted || can(db, user, 'pos.restrictedDiscounts'))
-  // every saved ticket of this shop is visible to every staff member (hutang tickets, a colleague's open tables…)
-  // the category chips take at most two rows; when some do not fit, MORE shows them all (a phone has room for few)
-  const catBox = useRef(null)
+  // the category chips of the search show all of themselves after MORE (CategoryChips)
   const [allCats, setAllCats] = useState(false)
-  const [catsCut, setCatsCut] = useState(false)
-  useEffect(() => {
-    const el = catBox.current
-    if (!el) return
-    const check = () => setCatsCut(!allCats && el.scrollHeight > el.clientHeight + 1)
-    check()
-    const ro = new ResizeObserver(check)
-    ro.observe(el)
-    return () => ro.disconnect()
-  })
+  // every saved ticket of this shop is visible to every staff member (hutang tickets, a colleague's open tables…)
   const myTickets = db.openTickets.filter((t) => (t.storeId || storeId) === storeId)
 
   const items = useMemo(() => {
@@ -505,38 +505,8 @@ export default function POS({
   }
 
   // Open tickets
-  // the saved-ticket record for what is on the screen (what SAVE keeps); payments already taken are never dropped
-  const ticketRec = (name, comment = ticket.comment || '') => {
-    // two parked tickets never share a name: "COUNTER 1" taken → "COUNTER 1 (2)"
-    const nm = uniqueName(
-      clip(
-        name || 'Ticket ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-        TICKET_NAME_MAX,
-      ),
-      db.openTickets.filter((t) => t.id !== ticket.openId && (t.storeId || storeId) === storeId).map((t) => t.name),
-    )
-    const started = ticket.log?.find((e) => e.type === 'create')
-    const payments = unionPayments(db.openTickets.find((t) => t.id === ticket.openId)?.payments, ticket.payments)
-    return {
-      storeId,
-      id: ticket.openId || uid('ot_'),
-      name: nm,
-      comment,
-      lines: ticket.lines,
-      discountIds: ticket.discountIds,
-      discountVals: ticket.discountVals || {},
-      customerId: ticket.customerId,
-      pointsRedeemedPts: 0,
-      createdAt: started?.at || Date.now(),
-      employeeId: started?.by || user.id,
-      priceLevelId: ticket.priceLevelId || null,
-      ageOk: !!ticket.ageOk,
-      payments,
-      log: withLog(ticket, user, { type: 'save', name: nm }).log,
-      updatedAt: Date.now(),
-      updatedBy: user.id,
-    }
-  }
+  // the saved-ticket record for what is on the screen (what SAVE keeps)
+  const ticketRec = (name, comment) => ticketRecord({ ticket, db, user, storeId }, name, comment)
   // money already paid on a saved ticket: its total can never go below that
   const paidNow = () =>
     paidOf({ payments: unionPayments(db.openTickets.find((t) => t.id === ticket.openId)?.payments, ticket.payments) })
@@ -963,27 +933,7 @@ export default function POS({
         <div className="pos-left">
           {searching ? (
             <>
-              {!q && (
-                <div className="cattabs-row">
-                  <div className={'cattabs' + (allCats ? ' all' : '')} ref={catBox} id="till-cats">
-                    {browseCats.map((c) => (
-                      <button key={c.id} className={cat === c.id ? 'on' : ''} onClick={() => setCat(c.id)}>
-                        {c.name}
-                      </button>
-                    ))}
-                  </div>
-                  {(catsCut || allCats) && (
-                    <button
-                      className="cat-more"
-                      aria-expanded={allCats}
-                      aria-controls="till-cats"
-                      onClick={() => setAllCats(!allCats)}
-                    >
-                      {allCats ? 'FEWER' : 'MORE'}
-                    </button>
-                  )}
-                </div>
-              )}
+              {!q && <CategoryChips cats={browseCats} cat={cat} onPick={setCat} all={allCats} setAll={setAllCats} />}
               <div className={'pos-grid' + (itemLayout === 'list' && (q || cat !== 'discounts') ? ' as-list' : '')}>
                 {cat === 'discounts' && !q ? (
                   !discounts.length ? (
@@ -1607,57 +1557,31 @@ export default function POS({
       </button>
 
       {modal?.type === 'unit' && (
-        <Modal title={modal.item.name} onClose={() => setModal(null)}>
-          <div className="var-grid">
-            {sellUnits(modal.item).map((u) => (
-              <button
-                key={u.id}
-                className="var-btn"
-                onClick={() => {
-                  setModal(null)
-                  if (u.id === 'base') {
-                    if (modal.item.price == null) setModal({ type: 'price', item: modal.item })
-                    else addLine(modal.item)
-                  } else addLine(modal.item, 1, Number(u.price), u)
-                }}
-              >
-                <b>
-                  {u.name}
-                  {u.qty !== 1 ? ` = ${u.qty} ${modal.item.unitName || 'PCS'}` : ''}
-                </b>
-                <span>{u.price == null || u.price === '' ? 'Variable' : m(Number(u.price))}</span>
-                {u.qty > 1 && modal.item.price ? (
-                  <span className="small muted">
-                    {m(Number(u.price) / u.qty)} each · save{' '}
-                    {Math.max(0, Math.round((1 - Number(u.price) / (modal.item.price * u.qty)) * 100))}%
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </div>
-        </Modal>
+        <UnitPicker
+          item={modal.item}
+          units={sellUnits(modal.item)}
+          s={s}
+          onClose={() => setModal(null)}
+          onPick={(u) => {
+            setModal(null)
+            if (u.id === 'base') {
+              if (modal.item.price == null) setModal({ type: 'price', item: modal.item })
+              else addLine(modal.item)
+            } else addLine(modal.item, 1, Number(u.price), u)
+          }}
+        />
       )}
       {modal?.type === 'variant' && (
-        <Modal title={modal.item.name} onClose={() => setModal(null)}>
-          <div className="var-grid">
-            {kidsOf(modal.item.id).map((v) => (
-              <button
-                key={v.id}
-                className="var-btn"
-                onClick={() => {
-                  setModal(null)
-                  tapItem(v)
-                }}
-              >
-                <b>{v.variantName}</b>
-                <span>{v.price == null ? 'Variable' : m(v.price)}</span>
-                {v.trackStock && (
-                  <span className={'small ' + (v.stock <= 0 ? 'neg' : 'muted')}>{v.stock} in stock</span>
-                )}
-              </button>
-            ))}
-          </div>
-        </Modal>
+        <SizePicker
+          item={modal.item}
+          sizes={kidsOf(modal.item.id)}
+          s={s}
+          onClose={() => setModal(null)}
+          onPick={(v) => {
+            setModal(null)
+            tapItem(v)
+          }}
+        />
       )}
       {modal?.type === 'price' && (
         <PriceModal
