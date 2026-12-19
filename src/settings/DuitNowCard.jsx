@@ -4,8 +4,8 @@ import jsQR from 'jsqr'
 import { useState } from 'react'
 import { describeQr, qrAmountOn, qrDataUrl, withAmount } from '../money/duitnow'
 import { toast, SwitchRow, Modal } from '../core/ui'
-import { storeName } from '../core/model'
 import { QrCode, CheckCircle2, Upload } from 'lucide-react'
+import { storeName } from '../core/shops'
 
 // DuitNow QR with the amount filled in
 async function decodeQrFile(file) {

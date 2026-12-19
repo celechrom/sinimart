@@ -1,13 +1,6 @@
-import { paymentNotes } from '../sales/paymentNotes'
 import { useEffect, useRef, useState, useId, Children, isValidElement, cloneElement } from 'react'
 import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
-import { legalName, legalSsm } from './model'
-import { money, fmtDT } from './format'
-import mascot from '../assets/mascot.png'
-import { tr, getLang } from './i18n'
-import { clip } from './valid'
-import { Search } from 'lucide-react'
+import { X, Search } from 'lucide-react'
 import { TILE_COLORS } from './format'
 import { trapTab } from './focus'
 
@@ -204,264 +197,22 @@ export function ToastHost() {
   )
 }
 
-export function ReceiptPaper({ receipt, db }) {
-  const s = db.settings
-  const t = (k) => tr(k, s.receiptLang || getLang())
-  const emp = db.employees.find((e) => e.id === receipt.employeeId)
-  const cust = db.customers.find((c) => c.id === receipt.customerId)
-  const shop = db.stores?.find((x) => x.id === receipt.storeId)
-  const m = (n) => money(n, s)
-  const refund = receipt.type === 'refund'
-  return (
-    <div className="receipt-paper" data-notr="">
-      {receipt.training && (
-        <div className="c" style={{ fontWeight: 700, fontSize: 14 }}>
-          *** TRAINING — NOT A RECEIPT ***
-        </div>
-      )}
-      <div className="c">
-        <img src={mascot} alt="" />
-      </div>
-      <div className="c" style={{ fontWeight: 700, fontSize: 15 }}>
-        {legalName(s)}
-      </div>
-      <div className="c">SSM: {legalSsm(s)}</div>
-      <div className="c" style={{ fontWeight: 700 }}>
-        {s.storeName}
-      </div>
-      {shop && shop.name !== s.storeName && (
-        <div className="c" style={{ fontWeight: 700 }}>
-          {shop.name}
-        </div>
-      )}
-      {(shop?.address || s.address) && (
-        <div className="c" style={{ whiteSpace: 'pre-line' }}>
-          {shop?.address || s.address}
-        </div>
-      )}
-      {(shop?.phone || s.phone) && <div className="c">Tel: {shop?.phone || s.phone}</div>}
-      {s.receiptHeader && !refund && !(receipt.total < 0) && (
-        <div className="c" style={{ marginTop: 6 }}>
-          {s.receiptHeader}
-        </div>
-      )}
-      <hr />
-      {refund && (
-        <div className="c" style={{ fontWeight: 700 }}>
-          *** {t('REFUND')} ***
-        </div>
-      )}
-      {refund && receipt.refundOfNo && (
-        <div className="c">
-          {t('Refund of receipt')} #{receipt.refundOfNo}
-        </div>
-      )}
-      {receipt.exchange && (
-        <div className="c" style={{ fontWeight: 700 }}>
-          *** {t('EXCHANGE')} ***
-        </div>
-      )}
-      {receipt.type === 'ticket_payment' && (
-        <div className="c" style={{ fontWeight: 700 }}>
-          *** {t('PAYMENT ON TICKET')} ***
-        </div>
-      )}
-      <div className="r">
-        <span>
-          {t('Receipt')} #{receipt.no}
-        </span>
-        <span>{fmtDT(receipt.date)}</span>
-      </div>
-      <div>
-        {t('Cashier')}: {clip(emp?.name || '-', 24)}
-      </div>
-      {receipt.ticketName && (
-        <div>
-          {t('Ticket')}: {clip(receipt.ticketName, 24)}
-        </div>
-      )}
-      {cust && s.receiptShowCustomer !== false && (
-        <div>
-          {t('Customer')}: {clip(cust.name, 24)}
-          {cust.phone ? ` (${cust.phone})` : ''}
-        </div>
-      )}
-      {receipt.priceLevel && (
-        <div>
-          {t('Price level')}: {receipt.priceLevel}
-        </div>
-      )}
-      <hr />
-      {receipt.lines.map((l, i) => (
-        <div key={i} style={{ marginBottom: 4 }}>
-          <div>
-            {l.qty < 0 ? t('RETURN') + ': ' : ''}
-            {l.name}
-          </div>
-          <div className="r">
-            <span>
-              &nbsp;&nbsp;{l.qty} x {Number(l.price).toFixed(2)}
-            </span>
-            <span>{Number(l.gross).toFixed(2)}</span>
-          </div>
-          {l.comment && s.receiptShowComments !== false && <div>&nbsp;&nbsp;* {l.comment}</div>}
-          {l.promo && <div>&nbsp;&nbsp;{l.promo}</div>}
-          {l.discountTotal > 0.004 && (
-            <div className="r">
-              <span>&nbsp;&nbsp;{t('Discount')}</span>
-              <span>-{l.discountTotal.toFixed(2)}</span>
-            </div>
-          )}
-        </div>
-      ))}
-      <hr />
-      {receipt.type === 'ticket_payment' ? (
-        <div className="r" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>
-          <span>{t('Paid')}</span>
-          <span>{m(receipt.paid)}</span>
-        </div>
-      ) : (
-        <>
-          <div className="r">
-            <span>{t('Subtotal')}</span>
-            <span>{m(receipt.subtotal)}</span>
-          </div>
-          {receipt.discountTotal > 0 && (
-            <div className="r">
-              <span>{t('Discounts')}</span>
-              <span>-{m(receipt.discountTotal)}</span>
-            </div>
-          )}
-          {(receipt.taxBreak || []).map((x) => (
-            <div className="r" key={x.id}>
-              <span>
-                {x.name} {x.rate}%{x.inclusive ? ' (incl.)' : ''}
-              </span>
-              <span>{m(x.amount)}</span>
-            </div>
-          ))}
-          {!!receipt.rounding && (
-            <div className="r">
-              <span>{t('Rounding')}</span>
-              <span>{m(receipt.rounding)}</span>
-            </div>
-          )}
-          <div className="r" style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>
-            <span>{t('TOTAL')}</span>
-            <span>{m(receipt.total)}</span>
-          </div>
-        </>
-      )}
-      <hr />
-      {receipt.payments.map((p, i) => (
-        <div className="r" key={i}>
-          <span>
-            {p.type}
-            {p.voucherCode ? ' ' + p.voucherCode : ''}
-          </span>
-          <span>{m(p.tendered > p.amount && receipt.change > 0 ? p.tendered : p.amount)}</span>
-        </div>
-      ))}
-      {paymentNotes(receipt, t, m).map(([k, v], i) => (
-        <div className="r" key={'pn' + i}>
-          <span>{k}</span>
-          <span>{v}</span>
-        </div>
-      ))}
-      {receipt.change > 0 && (
-        <div className="r">
-          <span>{t('Change')}</span>
-          <span>{m(receipt.change)}</span>
-        </div>
-      )}
-      {receipt.creditBalance != null && (
-        <div className="r">
-          <span>{receipt.creditBalance < 0 ? t('Prepaid balance') : t('Credit balance owed')}</span>
-          <span>{m(Math.abs(receipt.creditBalance))}</span>
-        </div>
-      )}
-      {cust && (receipt.pointsReversed > 0 || receipt.pointsRestored > 0) && (
-        <>
-          <hr />
-          {receipt.pointsReversed > 0 && (
-            <div className="r">
-              <span>{t('Points taken back')}</span>
-              <span>-{receipt.pointsReversed}</span>
-            </div>
-          )}
-          {receipt.pointsRestored > 0 && (
-            <div className="r">
-              <span>{t('Points returned')}</span>
-              <span>+{receipt.pointsRestored}</span>
-            </div>
-          )}
-          <div className="r">
-            <span>{t('Points balance')}</span>
-            <span>{cust.points}</span>
-          </div>
-        </>
-      )}
-      {cust && (receipt.pointsEarned > 0 || receipt.pointsRedeemed > 0) && (
-        <>
-          <hr />
-          {receipt.pointsRedeemed > 0 && (
-            <div className="r">
-              <span>{t('Points redeemed')}</span>
-              <span>{receipt.pointsRedeemed}</span>
-            </div>
-          )}
-          {receipt.pointsEarned > 0 && (
-            <div className="r">
-              <span>{t('Points earned')}</span>
-              <span>{receipt.pointsEarned}</span>
-            </div>
-          )}
-          <div className="r">
-            <span>{t('Points balance')}</span>
-            <span>{cust.points}</span>
-          </div>
-        </>
-      )}
-      {s.receiptFooter && !refund && !(receipt.total < 0) && (
-        <>
-          <hr />
-          <div className="c">{s.receiptFooter}</div>
-        </>
-      )}
-    </div>
-  )
-}
-
-export function printReceipt(receipt, db) {
-  let host = document.getElementById('print-root')
-  if (!host) {
-    host = document.createElement('div')
+// the place on the page that gets printed (made the first time something prints)
+function toPrinter(what) {
+  if (!document.getElementById('print-root')) {
+    const host = document.createElement('div')
     host.id = 'print-root'
     document.body.appendChild(host)
   }
-  PrintBus.set?.({ receipt, db, print: true })
+  PrintBus.set?.({ ...what, print: true })
 }
+// print something that draws its own paper (a receipt)
+export const printPaper = (node) => toPrinter({ node, bare: true })
 // print any slip (shift report, voucher) on the receipt-sized page
-export function printNode(node) {
-  let host = document.getElementById('print-root')
-  if (!host) {
-    host = document.createElement('div')
-    host.id = 'print-root'
-    document.body.appendChild(host)
-  }
-  PrintBus.set?.({ node, print: true })
-}
+export const printNode = (node) => toPrinter({ node })
 // print a full A4 page (quotations, invoices, bills); the print dialog can also save it as a PDF
 // title: the name the computer offers for the PDF
-export function printA4(node, title) {
-  let host = document.getElementById('print-root')
-  if (!host) {
-    host = document.createElement('div')
-    host.id = 'print-root'
-    document.body.appendChild(host)
-  }
-  PrintBus.set?.({ node, print: true, a4: true, title })
-}
+export const printA4 = (node, title) => toPrinter({ node, a4: true, title })
 // print once the slip is on the page with its pictures (shop logo, QR) and letters loaded
 export async function printWhenDrawn(root) {
   const waiting = [...(root?.querySelectorAll('img') || [])].filter((i) => !i.complete)
@@ -514,10 +265,10 @@ export function PrintHost() {
   return createPortal(
     data.a4 ? (
       <div className="a4-paper">{data.node}</div>
-    ) : data.node ? (
-      <div className="receipt-paper">{data.node}</div>
+    ) : data.bare ? (
+      data.node
     ) : (
-      <ReceiptPaper receipt={data.receipt} db={data.db} />
+      <div className="receipt-paper">{data.node}</div>
     ),
     host,
   )

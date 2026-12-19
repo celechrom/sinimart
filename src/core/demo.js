@@ -1,8 +1,9 @@
 // Practice data (made-up items, customers, staff PINs 1234/2222/1111 and 45 days of sales).
 // Only included in test builds (`npm run build:demo`); the real app starts empty.
-import { migrateMulti } from './model'
 import { uid, r2, roundCash, startOfDay, addDays } from './format'
+// (the practice shop comes with a few real-looking sales)
 import { calcTicket, buildReceipt } from '../sales/ticket'
+import { migrateMulti } from './data'
 
 function rng(seed) {
   let s = seed

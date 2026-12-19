@@ -1,7 +1,7 @@
 // One timeline of everything that happened: the activity log (changes) together with the records the
 // app already keeps (sales, shifts, voids, stock, tickets, clock in/out).
 import { money } from '../core/format'
-import { storeName } from '../core/model'
+import { storeName } from '../core/shops'
 
 export const GROUPS = {
   sales: 'Sales',

@@ -42,3 +42,8 @@ export function cashOk(v, step = 0.05) {
 
 // names the app already uses for its own buttons — not allowed as a payment type in Settings
 export const RESERVED_PAY = /^(gift\s*)?vouchers?$|^(credit|prepaid)(\s*\(?hutang\)?)?$|hutang/i
+
+// Names typed for items, categories and discounts are kept in capital letters
+export const upper = (t) => (t == null ? t : String(t).toUpperCase())
+
+export const nameCase = (db, t) => (db.settings?.upperNames === false ? t : upper(t))

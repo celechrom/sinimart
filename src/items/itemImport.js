@@ -11,8 +11,9 @@
 //   sizes; the owner still sees and can change every answer. "Pack note" is shown beside the item.
 import { autoSkus } from '../core/data'
 import { r2, uid, TILE_COLORS } from '../core/format'
-import { nameCase, stockOf, setStock } from '../core/model'
 import { parseCodes, levelsOf } from './catalog'
+import { stockOf, setStock } from '../stock/levels'
+import { nameCase } from '../core/valid'
 
 const SYN = {
   handle: ['handle'],

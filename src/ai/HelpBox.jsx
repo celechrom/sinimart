@@ -2,8 +2,8 @@
 import { useState, useRef } from 'react'
 import { readJson, writeJson } from '../core/device'
 import { aiCall, aiReady } from './ai'
-import { roleOf } from '../core/model'
 import { AlertTriangle, Send, Trash2 } from 'lucide-react'
+import { roleOf } from '../core/perms'
 
 // Help box (cashiers and managers)
 const HELPQ = 'sinimart-help'

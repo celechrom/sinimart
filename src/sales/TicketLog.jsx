@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { History, ReceiptText, ChevronRight, ChevronDown } from 'lucide-react'
 import { money, fmtDT, fmtTime, fmtDate } from '../core/format'
-import { ReceiptPaper, rowButton } from '../core/ui'
+import { rowButton } from '../core/ui'
+import { ReceiptPaper } from './ReceiptPaper'
 
 export const withLog = (t, user, e) => ({
   ...t,

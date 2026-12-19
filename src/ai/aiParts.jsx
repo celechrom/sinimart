@@ -1,11 +1,11 @@
 // Small parts the AI screens share: the not-set-up and choose-a-shop notes, errors, picking photos,
 // picking the item a piece of text means.
 import { toast } from '../core/ui'
-import { ALL } from '../core/model'
 import { AlertTriangle, Camera, X } from 'lucide-react'
 import { aiReady, photoForAi } from './ai'
 import { useState, useRef, useMemo } from 'react'
 import { nameScore } from '../stock/ocr/match'
+import { ALL } from '../core/shops'
 
 export const copy = (text) => {
   navigator.clipboard?.writeText(text)

@@ -6,7 +6,7 @@ import { savedNames, forget } from '../core/device'
 import { skey } from '../core/channel'
 import { CheckCircle2, AlertTriangle, Rocket } from 'lucide-react'
 import { fmtDT } from '../core/format'
-import { nameCase } from '../core/model'
+import { nameCase } from '../core/valid'
 
 // Go live
 const HISTORY = [

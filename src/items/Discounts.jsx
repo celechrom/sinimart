@@ -2,9 +2,8 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { money, r2, uid } from '../core/format'
-import { nameCase } from '../core/model'
 import { Toolbar, Modal, askConfirm, Field, SwitchRow, rowButton } from '../core/ui'
-import { sameName, NAME_MAX } from '../core/valid'
+import { sameName, NAME_MAX, nameCase } from '../core/valid'
 import { isVariableDisc } from '../sales/ticket'
 
 export function Discounts({ db, setDb }) {

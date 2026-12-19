@@ -5,10 +5,11 @@ import { uid, r2 } from '../core/format'
 import { receiveOnPO } from './poRules'
 import { showForSale } from './stockRules'
 import { addBatch } from './batches'
-import { stockOf, ALL, addStock } from '../core/model'
 import { recordPrice, costAlert } from '../items/priceHistory'
 import { recordPurchase } from './supplierItems'
 import { findBarcode } from '../items/catalog'
+import { ALL } from '../core/shops'
+import { stockOf, addStock } from './levels'
 
 export const STATUS = {
   pending: ['Waiting for approval', 'badge'],

@@ -4,7 +4,8 @@ import { matchesText } from '../items/catalog'
 import { nameScore, MATCH_OK } from './ocr/match'
 import { Modal, rowButton } from '../core/ui'
 import { Plus } from 'lucide-react'
-import { stockOf, ALL } from '../core/model'
+import { ALL } from '../core/shops'
+import { stockOf } from './levels'
 
 export function ItemPicker({ db, row, isManager, onClose, onPick, onCreate }) {
   const [q, setQ] = useState('')

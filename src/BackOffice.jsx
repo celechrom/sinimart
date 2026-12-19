@@ -50,7 +50,6 @@ import {
 import { useEffect, useState } from 'react'
 import { versionText } from './core/channel'
 import { readJson, writeJson } from './core/device'
-import { can } from './core/model'
 import { hideNonMoving } from './stock/stockRules'
 import { RequireStore, useStore } from './core/store'
 import { PastTickets } from './sales/PastTickets'
@@ -97,6 +96,7 @@ import { MorningReport } from './ai/MorningReport'
 import { ItemCheckup } from './ai/ItemCheckup'
 import { GoLive } from './settings/GoLive'
 import { DevicesPage } from './settings/DevicesPage'
+import { can } from './core/perms'
 
 // [key, label, icon, permission, page] — the menu and the pages come from this one list
 const TicketsPage = (p) => <PastTickets db={p.db} setDb={p.setDb} user={p.user} storeId={useStore().storeId} />

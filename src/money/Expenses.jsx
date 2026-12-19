@@ -3,7 +3,6 @@ import { useState, useRef, useMemo } from 'react'
 import { Camera, Plus, Download, Trash2, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react'
 import { photoForAi, aiCall, aiReady } from '../ai/ai'
 import { money, r2, uid, downloadFile, fmtDate, rightNow } from '../core/format'
-import { ALL, storeName } from '../core/model'
 import { useStore } from '../core/store'
 import { toast, askConfirm, Modal, Field, rowButton } from '../core/ui'
 import { monthRange, expensesIn, expenseCats, expensesCsv, profitLoss, plCsv } from './expenseSums'
@@ -11,6 +10,7 @@ import { saveExpense } from './money'
 import { openShiftOf, severalOpen, manyTills } from '../core/shifts'
 import { useDaily } from '../reports/Insights'
 import { bigLimit, bigMoneyOk } from '../staff/ManagerPin'
+import { ALL, storeName } from '../core/shops'
 
 const monthNow = () => {
   const d = new Date()

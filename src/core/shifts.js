@@ -1,7 +1,8 @@
 // Which shift a screen works with. A shift belongs to the till (device) that opened it, like a cash drawer:
 // whoever signs in on that till works in its shift, and another till in the same shop has a shift of its own.
 // Back Office is not a till: it sees the shop's open shift when there is just one, and asks which when there are several.
-import { ALL } from './model'
+
+import { ALL } from './shops'
 
 let tillId = null
 // the POS app says which device it is when it starts; Back Office never does

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 const { fitShelves, shelfSize, MAX_COLS, MAX_ROWS, NEW_SHELF } = await import('../../src/sales/shelf.js')
-const { migrateMulti } = await import('../../src/core/model.js')
+const { migrateMulti } = await import('../../src/core/data.js')
 
 const item = (id) => ({ kind: 'item', id })
 

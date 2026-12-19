@@ -1,6 +1,6 @@
 // Stock for one sold or returned line, bundles (hampers) and the low-stock level.
 import { r2, uid } from '../core/format'
-import { stockOf, addStock } from '../core/model'
+import { stockOf, addStock } from './levels'
 
 // An item that arrives in stock (invoice, purchase order, transfer) is for sale again: it comes back on the
 // sales screen if it had been hidden as non-moving. A variant brings its parent back too.

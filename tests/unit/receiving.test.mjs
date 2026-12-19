@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} }
 const { seedDb } = await import('../../src/core/data.js')
 const { applyReceiving } = await import('../../src/stock/receiving.js')
-const { stockOf } = await import('../../src/core/model.js')
+const { stockOf } = await import('../../src/stock/levels.js')
 
 const user = { id: 'e_owner', name: 'Owner' }
 function shop() {

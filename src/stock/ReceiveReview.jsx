@@ -2,7 +2,6 @@
 import { money, r2, uid, fmtDT } from '../core/format'
 import { useState, useMemo } from 'react'
 import { makeRow, MATCH_OK } from './ocr/match'
-import { nameCase, storeName } from '../core/model'
 import { askConfirm, toast, Field, rowButton } from '../core/ui'
 import { autoSkus } from '../core/data'
 import { findDuplicate, applyReceiving, STATUS } from './receiving'
@@ -10,6 +9,8 @@ import { ArrowLeft, Sparkles, AlertTriangle, Search, Trash2, Plus, CircleCheck, 
 import { normText } from './ocr/parse'
 import { ItemPicker } from './ItemPicker'
 import { ItemModal } from '../items/ItemModal'
+import { storeName } from '../core/shops'
+import { nameCase } from '../core/valid'
 
 const FLAG = {
   unmatched: ['Pick item', 'red'],

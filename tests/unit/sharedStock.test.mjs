@@ -2,7 +2,8 @@
 import './resolve.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-const { stockOf, addStock, setStock, ALL } = await import('../../src/core/model.js')
+const { stockOf, addStock, setStock } = await import('../../src/stock/levels.js')
+const { ALL } = await import('../../src/core/shops.js')
 
 const item = () => ({ id: 'i1', sharedStock: true, stockBy: { st_1: 10, st_2: 4, st_3: 0 } })
 

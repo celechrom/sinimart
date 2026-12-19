@@ -1,6 +1,6 @@
 // Settings → POS options.
 import { Field } from '../core/ui'
-import { lockMinutes } from '../core/model'
+import { lockMinutes } from '../core/perms'
 
 // POS options
 export function PosOptionsCard({ db, setDb }) {

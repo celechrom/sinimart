@@ -1,11 +1,11 @@
 // The pop-up for one line of the ticket: quantity, price, discounts, a note, remove.
 import { useState } from 'react'
-import { can } from '../core/model'
 import { MAX_QTY, BIG_QTY, isVariableDisc, discLabel } from './ticket'
 import { MAX_PRICE, money, BIG_AMOUNT, r2 } from '../core/format'
 import { askConfirm, Modal, Field } from '../core/ui'
 import { discValueWhy } from './TicketPrompts'
 import { Trash2, Minus, Plus, Undo2 } from 'lucide-react'
+import { can } from '../core/perms'
 
 export function LineModal({ line, db, user, onClose, onSave, onRemove }) {
   const neg = line.qty < 0

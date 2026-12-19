@@ -1,6 +1,8 @@
 // Finding items and what they sell for. Every scan, search box and shop price goes through here,
 // so an extra barcode or a carton barcode works the same way everywhere.
 import { matchOrder } from '../core/sorted'
+import { ALL } from '../core/shops'
+import { stockOf } from '../stock/levels'
 
 // the item's own barcodes: the main one and extra ones (same product, another supplier or packaging)
 export const codesOf = (item) => [item?.barcode, ...(item?.barcodes || [])].filter(Boolean)
@@ -71,3 +73,19 @@ export const parseCodes = (text) => [
 ]
 // Price levels (e.g. WHOLESALE): customers or a ticket can use their own price list
 export const levelsOf = (db) => db.settings.priceLevels || []
+
+// Items as one shop sees them: stock + price resolved for that shop.
+// Read-only view for display/selling; write stock through addStock().
+export function viewItems(db, storeId) {
+  // packs (e.g. BUNGKUS, PKT) can have their own price per shop too
+  const unitsFor = (i) =>
+    storeId === ALL || !i.units?.some((u) => u.priceBy?.[storeId] != null)
+      ? i.units
+      : i.units.map((u) => (u.priceBy?.[storeId] != null ? { ...u, price: u.priceBy[storeId] } : u))
+  return db.items.map((i) => ({
+    ...i,
+    stock: stockOf(i, storeId),
+    price: storeId === ALL ? i.price : priceOf(i, storeId),
+    ...(i.units ? { units: unitsFor(i) } : {}),
+  }))
+}

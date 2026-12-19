@@ -1,11 +1,11 @@
 // Settings → Danger zone: clear all sales data, after a backup and typing the shop's name.
 import { useState } from 'react'
-import { roleOf } from '../core/model'
 import { downloadFile } from '../core/format'
 import { askManagerPin } from '../staff/ManagerPin'
 import { logAudit } from '../core/audit'
 import { toast, Modal, Field } from '../core/ui'
 import { Download, Check } from 'lucide-react'
+import { roleOf } from '../core/perms'
 
 // wiping sales is the owner's call only, needs a backup first, the owner PIN and the shop name typed out.
 // Receipt numbers keep counting up (never start again at 1), and the wipe is written in the audit log.

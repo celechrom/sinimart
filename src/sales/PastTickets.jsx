@@ -3,10 +3,10 @@
 import { useState } from 'react'
 import { RotateCcw, Search } from 'lucide-react'
 import { money, addDays, rightNow } from '../core/format'
-import { ALL, storeName } from '../core/model'
 import { askConfirm, toast, rowButton } from '../core/ui'
 import { describeEvent, when } from './TicketLog'
 import { WHY, shrank, restoreTicket } from './ticketArchive'
+import { ALL, storeName } from '../core/shops'
 
 const BADGE = {
   save: 'gray',

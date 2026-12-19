@@ -5,7 +5,6 @@ import { createPortal } from 'react-dom'
 import { Printer, Search, Plus, Trash2, Tags, X, SlidersHorizontal } from 'lucide-react'
 import { money, fmtDate, rightNow } from '../core/format'
 import { toast, askConfirm, PrintBus, printWhenDrawn, rowButton } from '../core/ui'
-import { storeName, ALL } from '../core/model'
 import { priceOf } from './catalog'
 import { useStore } from '../core/store'
 import { findCode } from './catalog'
@@ -26,6 +25,7 @@ import { SIZES } from './tagLayout'
 import { LabelBody } from './LabelBody'
 import { rasterLabel } from './labelRaster'
 import { TagDesigner } from './TagDesigner'
+import { storeName, ALL } from '../core/shops'
 
 export function LabelsPage({ db, setDb }) {
   const s = db.settings

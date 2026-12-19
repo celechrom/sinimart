@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Delete } from 'lucide-react'
-import { toast } from './ui'
-import { needsSetup } from './data'
-import { hashPin, findByPin, WEAK_PINS } from './pins'
-import { pinWrong, pinOk, useLockCountdown } from '../staff/ManagerPin'
-import { NAME_MAX } from './valid'
-import { CHANNEL, versionText } from './channel'
+import { toast } from '../core/ui'
+import { needsSetup } from '../core/data'
+import { hashPin, findByPin, WEAK_PINS } from '../core/pins'
+import { pinWrong, pinOk, useLockCountdown } from './ManagerPin'
+import { NAME_MAX } from '../core/valid'
+import { CHANNEL, versionText } from '../core/channel'
 
 const ChannelBadge = () =>
   CHANNEL === 'shops' ? null : <span className="badge beta">{CHANNEL === 'beta' ? 'Beta' : 'Preview'}</span>

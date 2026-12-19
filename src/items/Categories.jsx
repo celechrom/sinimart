@@ -2,9 +2,8 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { TILE_COLORS, uid } from '../core/format'
-import { nameCase } from '../core/model'
 import { Toolbar, Modal, askConfirm, Field, ColorPick, SwitchRow, rowButton } from '../core/ui'
-import { sameName, NAME_MAX } from '../core/valid'
+import { sameName, NAME_MAX, nameCase } from '../core/valid'
 
 export function Categories({ db, setDb }) {
   const [edit, setEdit] = useState(null)

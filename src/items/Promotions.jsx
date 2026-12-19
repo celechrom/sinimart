@@ -2,10 +2,10 @@
 import { useState } from 'react'
 import { Plus, Trash2, X } from 'lucide-react'
 import { money, isoDay, fmtDate, uid, r2 } from '../core/format'
-import { nameCase } from '../core/model'
 import { Toolbar, toast, askConfirm, Modal, Field, SwitchRow, rowButton } from '../core/ui'
 import { searchItems } from './catalog'
 import { promoState } from '../sales/promotions'
+import { nameCase } from '../core/valid'
 
 const STATE = {
   active: ['Active', 'badge green'],

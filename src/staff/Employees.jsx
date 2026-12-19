@@ -2,10 +2,10 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { uid, money, rightNow } from '../core/format'
-import { storeName } from '../core/model'
 import { hasPin, WEAK_PINS, pinInUse, hashPin } from '../core/pins'
 import { toast, Toolbar, Modal, askConfirm, Field, rowButton } from '../core/ui'
 import { sameName, NAME_MAX } from '../core/valid'
+import { storeName } from '../core/shops'
 
 export function Employees({ db, setDb, user }) {
   const [edit, setEdit] = useState(null)

@@ -11,7 +11,7 @@ import { CREDIT, isCashPay } from './payKinds'
 import { nextDeviceNo, loadCfg } from '../core/cloud'
 import { logAudit } from '../core/audit'
 import { balanceOf } from '../customers/credit'
-import { storeName, legalName, legalSsm } from '../core/model'
+import { storeName, legalName, legalSsm } from '../core/shops'
 
 export const KINDS = {
   quote: { name: 'Quotation', plural: 'Quotations', prefix: 'Q' },

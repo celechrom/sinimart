@@ -1,6 +1,6 @@
 // Monthly accounting export: daily sales by payment type, and purchases.
 import { isoDay, toCsv, r2 } from '../core/format'
-import { storeName } from '../core/model'
+import { storeName } from '../core/shops'
 
 // Accounting export (monthly)
 export function dailySalesRows(db, receipts, payTypes) {

@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { Plus, Trash2, Store, ShieldCheck } from 'lucide-react'
 import { uid } from '../core/format'
 import { Modal, Field, SwitchRow, toast, askConfirm, rowButton } from '../core/ui'
-import { POS_PERMS, BO_PERMS, stockOf } from '../core/model'
+import { POS_PERMS, BO_PERMS } from '../core/perms'
+import { stockOf } from '../stock/levels'
 
 // Roles & access
 export function Roles({ db, setDb }) {

@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import { Store } from 'lucide-react'
-import { ALL } from './model'
 import { readText, writeText } from './device'
+import { ALL } from './shops'
 
 // The shop this screen works on. POS: the device's shop. Back Office: chosen shop or "all".
 export const StoreCtx = createContext({ storeId: null, setStoreId: () => {} })

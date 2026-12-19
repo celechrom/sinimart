@@ -16,6 +16,8 @@ export const TILE_COLORS = [
   '#6d4c41',
   '#757575',
 ]
+// Round to sen the way people do: half a sen goes away from zero for refunds too (-17.595 → -17.60),
+// and 1.005 → 1.01 even though the computer stores it as 1.00499999…
 export const r2 = (n) => {
   const v = Number(n) || 0
   const a = Math.round(parseFloat((Math.abs(v) * 100).toPrecision(12))) / 100

@@ -1,12 +1,12 @@
 // AI assistant → Item check-up: the same item twice, items with no category, prices below cost, items bought together.
 import { AiText } from './aiParts'
 import { r2, money } from '../core/format'
-import { addStock, stockOf } from '../core/model'
 import { useState, useMemo } from 'react'
 import { askConfirm, toast } from '../core/ui'
 import { roundPrice } from '../items/priceHistory'
 import { aiCall, aiReady, DAY } from './ai'
 import { Sparkles, TrendingUp, ShoppingBasket } from 'lucide-react'
+import { addStock, stockOf } from '../stock/levels'
 
 // Item check-up
 const isSellable = (i) => !i.hasVariants

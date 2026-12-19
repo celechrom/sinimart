@@ -4,11 +4,13 @@ import { Sparkles, CalendarClock, Percent, PackageX } from 'lucide-react'
 import { aiReady } from '../ai/ai'
 import { suggestClearance } from '../ai/ai'
 import { money, uid, isoDay, fmtDate } from '../core/format'
-import { ALL, addStock, nameCase } from '../core/model'
 import { useStore } from '../core/store'
 import { askConfirm, toast, Toolbar } from '../core/ui'
 import { priceOf } from '../items/catalog'
 import { batchesLeft, daysTo } from './batches'
+import { ALL } from '../core/shops'
+import { addStock } from './levels'
+import { nameCase } from '../core/valid'
 
 // Expiry dates
 export function Expiry({ db, setDb, user, cloud }) {

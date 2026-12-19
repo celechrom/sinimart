@@ -3,7 +3,6 @@
 // (a draft from setDb) and writes the same records every time: the receipt or ledger line, the cash drawer move,
 // the void-log line. Questions to the cashier (confirm, manager PIN) stay on the screens; the writing happens here.
 import { r2, uid, money, roundCash } from '../core/format'
-import { ALL, roleOf, storeName } from '../core/model'
 import { openShiftOf, refundShiftOf } from '../core/shifts'
 import { logAudit } from '../core/audit'
 import { archiveTicket } from '../sales/ticketArchive'
@@ -13,6 +12,8 @@ import { stockForLine } from '../stock/stockRules'
 import { pointsForRefund, applyRefundPoints, addRefunded } from '../sales/refunds'
 import { CREDIT, isCashPay } from './payKinds'
 import { unionPayments, paidOf } from '../sales/ticketPayments'
+import { ALL, storeName } from '../core/shops'
+import { roleOf } from '../core/perms'
 
 // Shifts and the cash drawer
 // cashiers and managers use the till only while a shift is open in their shop (Settings); the owner always can

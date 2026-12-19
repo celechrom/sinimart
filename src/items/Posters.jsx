@@ -5,11 +5,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Plus, Trash2, Printer, Download, Share2, Sparkles, BadgePercent, AlertTriangle } from 'lucide-react'
 import { money, r2, uid, isoDay, rightNow } from '../core/format'
 import { Field, toast, printNode } from '../core/ui'
-import { nameCase } from '../core/model'
 import { priceOf } from './catalog'
 import { getImage } from '../core/images'
 import { aiCall, aiReady } from '../ai/ai'
 import { searchItems } from './catalog'
+import { nameCase } from '../core/valid'
 
 const ORANGE = '#c65000',
   BRIGHT = '#ff7518',

@@ -1,7 +1,6 @@
 // Inventory → AI reorder: what to order from each supplier, from sales, stock and what is on its way.
 import { useStore } from '../core/store'
 import { useState, useMemo } from 'react'
-import { ALL, stockOf } from '../core/model'
 import { incomingOf } from '../stock/poRules'
 import { soldQty } from '../stock/salesSpeed'
 import { lowLevel } from '../stock/stockRules'
@@ -10,6 +9,8 @@ import { aiCall, aiReady } from './ai'
 import { toast } from '../core/ui'
 import { pad4, NotReady, ShopNeeded, Err, copy } from './aiParts'
 import { Sparkles, Copy, AlertCircle } from 'lucide-react'
+import { ALL } from '../core/shops'
+import { stockOf } from '../stock/levels'
 
 // AI reorder
 export function AiReorder({ db, setDb, user, cloud, go }) {

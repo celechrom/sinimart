@@ -17,7 +17,7 @@ const applyAll = (d, rows) => {
 }
 const { activityOf } = await import('../../src/core/activity.js')
 const { sortedView } = await import('../../src/core/sorted.js')
-const { viewItems } = await import('../../src/core/model.js')
+const { viewItems } = await import('../../src/items/catalog.js')
 const { migrate } = await import('../../src/core/data.js')
 const { searchItems } = await import('../../src/items/catalog.js')
 const { stockForLine } = await import('../../src/stock/stockRules.js')

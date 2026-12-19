@@ -2,12 +2,13 @@
 import { useState } from 'react'
 import { Download } from 'lucide-react'
 import { r2, money, addDays, fmtDate, downloadFile, toCsv } from '../core/format'
-import { can, ALL, storeName } from '../core/model'
 import { useStore } from '../core/store'
 import { rowButton } from '../core/ui'
 import { useRange, filterReceipts, Delta } from './reportkit'
 import { kpis, netExVoucher } from './kpis'
 import { voucherShare } from '../money/voucherLedger'
+import { ALL, storeName } from '../core/shops'
+import { can } from '../core/perms'
 
 export const minus = (m, v) => (v ? '-' + m(v) : m(0))
 export const signed = (m, v) => (v > 0.004 ? '+' + m(v) : m(v))

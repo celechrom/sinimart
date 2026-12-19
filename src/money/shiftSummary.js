@@ -1,8 +1,8 @@
 // The cash drawer of a shift: expected cash and the shift report.
 import { r2, money, fmtDT } from '../core/format'
-import { storeName } from '../core/model'
 import { tillName } from '../core/shifts'
 import { isCashPay } from './payKinds'
+import { storeName } from '../core/shops'
 
 // The cash the owner leaves in the drawer for the next shift (Settings → "Usual starting cash"; RM 50 until it is set).
 export const usualFloat = (settings) => {

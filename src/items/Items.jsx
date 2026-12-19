@@ -4,7 +4,6 @@ import { ChevronDown, ChevronRight, ScanLine, Sparkles, Plus, Upload, ClipboardP
 import { autoSkus } from '../core/data'
 import { money, downloadFile, toCsv, parseTable, uid, r2 } from '../core/format'
 import { useImage, deleteImage } from '../core/images'
-import { can, stockOf, addStock, ALL, setStock, storeName } from '../core/model'
 import { useMore } from '../core/more'
 import { useStore } from '../core/store'
 import { textOn, initials, toast, askConfirm, Toolbar, SearchBox, Modal, Field, rowButton } from '../core/ui'
@@ -19,6 +18,9 @@ import { lowLevel } from '../stock/stockRules'
 import { ItemModal } from './ItemModal'
 import { PackSizes } from './PackSizes'
 import { NewItemFromPhoto } from '../ai/NewItemFromPhoto'
+import { ALL, storeName } from '../core/shops'
+import { can } from '../core/perms'
+import { stockOf, addStock, setStock } from '../stock/levels'
 
 export function ItemThumb({ db, item, size = 32 }) {
   const img = useImage(item.image)

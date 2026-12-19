@@ -14,7 +14,6 @@ import {
   payInvoice,
   payBill,
 } from './docRules'
-import { viewItems, storeName } from '../core/model'
 import { fmtQty } from '../items/units'
 import { askConfirm, toast, Modal, printA4, Field } from '../core/ui'
 import { useState } from 'react'
@@ -24,6 +23,8 @@ import { isCashPay } from './payKinds'
 import { shareDocPdf } from './docPdf'
 import { DocPaper } from './DocPaper'
 import { Printer, MessageCircle, Trash2, Pencil, FileClock, FileCheck, Wallet } from 'lucide-react'
+import { storeName } from '../core/shops'
+import { viewItems } from '../items/catalog'
 
 // an iPhone / iPad (also as a Home Screen app) cannot print a page the way a computer does: its Print button shares a PDF file
 const phoneApp = () =>

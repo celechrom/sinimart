@@ -2,11 +2,12 @@
 import { useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
 import { money, addDays, startOfDay, downloadFile, toCsv, fmtDT, rightNow } from '../core/format'
-import { ALL, storeName, can } from '../core/model'
 import { useStore } from '../core/store'
 import { Toolbar } from '../core/ui'
 import { activityFeed, GROUPS } from './activityFeed'
 import { AUDIT } from './AuditLog'
+import { ALL, storeName } from '../core/shops'
+import { can } from '../core/perms'
 
 export function ActivityLog({ db, user }) {
   const { storeId } = useStore()

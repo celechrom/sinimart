@@ -3,8 +3,9 @@ import { useStore } from '../core/store'
 import { useState } from 'react'
 import { aiCall, aiReady } from './ai'
 import { bestMatch, NotReady, ShopNeeded, PhotoPick, Err, ItemSelect, copy } from './aiParts'
-import { stockOf, ALL } from '../core/model'
 import { Sparkles, AlertTriangle, Copy } from 'lucide-react'
+import { ALL } from '../core/shops'
+import { stockOf } from '../stock/levels'
 
 // Shelf photo check
 export function ShelfCheck({ db, cloud }) {

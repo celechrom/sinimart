@@ -3,12 +3,13 @@ import { useState } from 'react'
 import { Plus, Building2, Search } from 'lucide-react'
 import { money, r2, fmtDate, isoDay, addDays, rightNow } from '../core/format'
 import { toast, rowButton } from '../core/ui'
-import { ALL, storeName, can } from '../core/model'
 import { useStore } from '../core/store'
 import { KINDS, STATUS, docSettings, docTo, saveDoc } from './docRules'
 import { DocView, makeInvoice } from './DocView'
 import { DocEditor } from './DocEditor'
 import { BusinessDetails } from './BusinessDetails'
+import { ALL, storeName } from '../core/shops'
+import { can } from '../core/perms'
 
 export const Quotations = (p) => <DocumentsPage {...p} kind="quote" />
 export const Invoices = (p) => <DocumentsPage {...p} kind="invoice" />

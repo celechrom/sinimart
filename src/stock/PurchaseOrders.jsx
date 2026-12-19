@@ -2,7 +2,6 @@
 import { money, isoDay, r2, uid, fmtDate, fmtDT } from '../core/format'
 import { useStore } from '../core/store'
 import { useState } from 'react'
-import { ALL, storeName, stockOf } from '../core/model'
 import { pad, poSubtotal, poExtra, PO_STATUS, receiveOnPO, incomingOf, poText } from './poRules'
 import { normText } from './ocr/parse'
 import { toast, askConfirm, rowButton, Field, Modal } from '../core/ui'
@@ -12,6 +11,8 @@ import { lastBuyFrom, supplierByName, itemsOfSupplier } from './supplierItems'
 import { unitsOf, fmtQty } from '../items/units'
 import { lowLevel } from './stockRules'
 import { soldQty } from './salesSpeed'
+import { ALL, storeName } from '../core/shops'
+import { stockOf } from './levels'
 
 // Purchase orders
 export function PurchaseOrders({ db, setDb, user }) {

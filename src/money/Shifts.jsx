@@ -4,7 +4,6 @@ import { Printer, AlertTriangle } from 'lucide-react'
 import { notify } from '../core/alerts'
 import { logAudit } from '../core/audit'
 import { money, fmtDT, r2, fmtTime, uid, rightNow } from '../core/format'
-import { storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { toast, printNode, Field, askConfirm, Modal, rowButton } from '../core/ui'
 import { clip, cashOk } from '../core/valid'
@@ -15,6 +14,7 @@ import { summarizeShift, DENOMS, shiftText, usualFloat, floatDiffers } from './s
 import { minus, signed } from '../reports/Dashboard'
 import { isManagerUser, askManagerPin, bigMoneyOk, askReason } from '../staff/ManagerPin'
 import { ShiftCashAi } from '../ai/ShiftCashAi'
+import { storeName, ALL } from '../core/shops'
 
 // Shifts / cash management
 // printed shift slip (X report while open, Z report when closed)

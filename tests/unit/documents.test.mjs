@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} }
 const { demoDb } = await import('../../src/core/demo.js')
-const { stockOf } = await import('../../src/core/model.js')
+const { stockOf } = await import('../../src/stock/levels.js')
 const { balanceOf } = await import('../../src/customers/credit.js')
 const { summarizeShift } = await import('../../src/money/shiftSummary.js')
 const {
@@ -128,7 +128,8 @@ test('totals use item taxes and never let the discount go below zero; problems a
 })
 
 test('only the owner and managers make documents; older data gives managers the right once', async () => {
-  const { DEFAULT_ROLES, can, migrateMulti } = await import('../../src/core/model.js')
+  const { migrateMulti } = await import('../../src/core/data.js')
+  const { DEFAULT_ROLES, can } = await import('../../src/core/perms.js')
   const db = { roles: structuredClone(DEFAULT_ROLES), settings: {} }
   assert.ok(can(db, { roleId: 'r_owner' }, 'bo.documents'))
   assert.ok(can(db, { roleId: 'r_manager' }, 'bo.documents'))

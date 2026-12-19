@@ -2,8 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ScanSearch, Package, CalendarClock } from 'lucide-react'
 import { money } from '../core/format'
-import { viewItems, stockOf, storeName, can } from '../core/model'
-import { findCode } from '../items/catalog'
+import { findCode, viewItems } from '../items/catalog'
 import { unitsOf, fmtQty } from '../items/units'
 import { promoPriceFor } from './promotions'
 import { batchesLeft, daysTo } from '../stock/batches'
@@ -12,6 +11,9 @@ import { isBundle, bundleAvail } from '../stock/stockRules'
 import { ItemThumb } from '../items/Items'
 import { rowButton } from '../core/ui'
 import { searchItems } from '../items/catalog'
+import { storeName } from '../core/shops'
+import { can } from '../core/perms'
+import { stockOf } from '../stock/levels'
 
 export function PriceCheck({ db, storeId, user }) {
   const s = db.settings

@@ -14,7 +14,7 @@ const {
   lastBuyFrom,
 } = await import('../../src/stock/supplierItems.js')
 const { saleQrText, qrAmountOn, parseEmv, crc16, crcOk } = await import('../../src/money/duitnow.js')
-const { migrateMulti } = await import('../../src/core/model.js')
+const { migrateMulti } = await import('../../src/core/data.js')
 const { demoDb } = await import('../../src/core/demo.js')
 
 const mk = () => ({

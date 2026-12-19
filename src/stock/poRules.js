@@ -1,10 +1,11 @@
 // Purchase orders: their states and sums, what is still on its way, receiving against an order, the text for the supplier.
 import { r2, uid, fmtDate } from '../core/format'
-import { ALL, stockOf, addStock, storeName } from '../core/model'
 import { recordPrice, costAlert } from '../items/priceHistory'
 import { recordPurchase } from './supplierItems'
 import { showForSale } from './stockRules'
 import { addBatch } from './batches'
+import { ALL, storeName } from '../core/shops'
+import { stockOf, addStock } from './levels'
 
 export const PO_STATUS = {
   draft: ['Draft', 'badge gray'],

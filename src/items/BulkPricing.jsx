@@ -3,12 +3,12 @@ import { useState } from 'react'
 import { TrendingUp } from 'lucide-react'
 import { logAudit } from '../core/audit'
 import { money, MAX_PRICE, r2, fmtDT } from '../core/format'
-import { ALL, storeName } from '../core/model'
 import { useStore } from '../core/store'
 import { askConfirm, toast } from '../core/ui'
 import { matchesText, priceOf } from './catalog'
 import { roundPrice, recordPrice } from './priceHistory'
 import { supplierIdsOf } from '../stock/supplierItems'
+import { ALL, storeName } from '../core/shops'
 
 // Bulk pricing + cost-increase alerts
 export function BulkPricing({ db, setDb, user }) {

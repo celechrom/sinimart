@@ -1,13 +1,14 @@
 // Items → Promotion ideas (AI): bundles and discounts for slow, overstocked or near-expiry stock.
 import { useStore } from '../core/store'
 import { useState, useMemo } from 'react'
-import { ALL, stockOf } from '../core/model'
 import { daysTo } from '../stock/batches'
 import { soldQty } from '../stock/salesSpeed'
 import { r2, money } from '../core/format'
 import { aiCall, aiReady } from './ai'
 import { NotReady, Err, copy } from './aiParts'
 import { Sparkles, Copy } from 'lucide-react'
+import { ALL } from '../core/shops'
+import { stockOf } from '../stock/levels'
 
 // Promotion ideas
 export function AiPromo({ db, cloud, go }) {

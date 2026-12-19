@@ -4,15 +4,18 @@
 // time. Stock is never synced as a number — it is the sum of the stock history
 // (stockMoves), totalled by the database, so shops selling at the same time can't
 // overwrite each other.
+// (rows from other devices are laid on this device's data by the rules of what they are: stock follows its
+// moves, and part payments on a saved ticket only ever add up)
 import { unionPayments } from '../sales/ticketPayments'
 import { createClient } from '@supabase/supabase-js'
 import { isDraft, original } from 'immer'
-import { addStock, ALL } from './model'
 import { migrate, seedDb } from './data'
 import { r2, uid } from './format'
 import { fetchT, cloudLimit } from './net'
 import { readText, writeText, readJson, writeJson, forget } from './device'
 import { readOutbox, writeOutbox } from './persist'
+import { ALL } from './shops'
+import { addStock } from '../stock/levels'
 
 export const DEFAULT_URL = 'https://pspmhzseebgskmmxdvkh.supabase.co'
 export const DEFAULT_KEY = 'sb_publishable_wDts5Dor3ya0Mv0s1aN38A_A9Rfnf_g'

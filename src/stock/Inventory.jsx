@@ -2,7 +2,6 @@
 import { useState } from 'react'
 import { Plus, AlertTriangle, Trash2 } from 'lucide-react'
 import { money, r2, uid, fmtDT } from '../core/format'
-import { can, ALL, stockOf, addStock, storeName } from '../core/model'
 import { useMore } from '../core/more'
 import { useStore } from '../core/store'
 import { Toolbar, askConfirm, toast, Modal, Field, rowButton } from '../core/ui'
@@ -10,6 +9,9 @@ import { priceOf, searchItems, findCode } from '../items/catalog'
 import { bigLimit, bigMoneyOk } from '../staff/ManagerPin'
 import { addBatch } from './batches'
 import { lowLevel } from './stockRules'
+import { ALL, storeName } from '../core/shops'
+import { can } from '../core/perms'
+import { stockOf, addStock } from './levels'
 
 // Inventory (per shop)
 const REASONS = ['Receive items', 'Inventory count', 'Loss', 'Damage', 'Expired', 'Return to supplier']

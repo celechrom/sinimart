@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react'
 import { Delete, ShieldCheck } from 'lucide-react'
 import { Modal } from '../core/ui'
 import { findByPin } from '../core/pins'
-import { roleOf, can } from '../core/model'
 import { notify } from '../core/alerts'
 import { money } from '../core/format'
 import { readJson, writeJson } from '../core/device'
 import { openShiftOf } from '../core/shifts'
+import { roleOf, can } from '../core/perms'
 
 // Lockout: 5 wrong PINs → 30 s, 10 → 5 min (and the owner hears about it)
 const GK = 'sinimart-pin-guard'

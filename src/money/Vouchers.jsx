@@ -17,7 +17,6 @@ import {
   rightNow,
 } from '../core/format'
 import { Modal, Field, toast, printNode, askConfirm, rowButton } from '../core/ui'
-import { storeName, can, roleOf } from '../core/model'
 import { bigMoneyOk, askManagerPin } from '../staff/ManagerPin'
 import { notify } from '../core/alerts'
 import { logAudit } from '../core/audit'
@@ -28,6 +27,8 @@ import { isCashPay } from './payKinds'
 import { sellVouchers } from './money'
 import { openShiftOf } from '../core/shifts'
 import { Barcode } from '../items/LabelBody'
+import { storeName } from '../core/shops'
+import { can, roleOf } from '../core/perms'
 
 const expiryFrom = (db, from = Date.now()) => {
   const months = Number(db.settings.voucherMonths) || 0

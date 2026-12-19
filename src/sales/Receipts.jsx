@@ -4,7 +4,6 @@ import { Search, Download, Undo2, Repeat, MessageCircle, Printer } from 'lucide-
 import { notify } from '../core/alerts'
 import { loadCfg, nextDeviceNo } from '../core/cloud'
 import { money, downloadFile, toCsv, fmtDT, r2, openExternal, waLink, rightNow } from '../core/format'
-import { can, storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { toast, Modal, askConfirm, rowButton } from '../core/ui'
 import { printReceiptDirect } from '../devices/printer'
@@ -16,6 +15,8 @@ import { receiptText } from './Payment'
 import { returnCredit, planRefund, pointsForRefund, refundableLeft } from './refunds'
 import { buildReceipt, takeReceiptNo } from './ticket'
 import { ReceiptView } from './TicketLog'
+import { storeName, ALL } from '../core/shops'
+import { can } from '../core/perms'
 
 export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
   const s = db.settings

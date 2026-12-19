@@ -13,9 +13,9 @@ import {
   rightNow,
 } from '../core/format'
 import { Modal, Field, toast, rowButton } from '../core/ui'
-import { storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { findByPin } from '../core/pins'
+import { storeName, ALL } from '../core/shops'
 
 const hours = (t) => ((t.out || Date.now()) - t.in) / 3600000
 const fmtH = (h) => `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).padStart(2, '0')}m`

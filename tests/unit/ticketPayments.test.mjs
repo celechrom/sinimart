@@ -35,7 +35,7 @@ test('two copies of a ticket never drop a payment already on either', () => {
 
 // ── recording ──
 const { demoDb } = await import('../../src/core/demo.js')
-const { stockOf } = await import('../../src/core/model.js')
+const { stockOf } = await import('../../src/stock/levels.js')
 const { calcTicket, takeReceiptNo, buildReceipt } = await import('../../src/sales/ticket.js')
 const { recordSale } = await import('../../src/money/money.js')
 

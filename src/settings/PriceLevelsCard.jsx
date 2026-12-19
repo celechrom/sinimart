@@ -2,8 +2,8 @@
 import { useState } from 'react'
 import { Tag, Trash2, Plus } from 'lucide-react'
 import { askConfirm } from '../core/ui'
-import { nameCase } from '../core/model'
 import { uid } from '../core/format'
+import { nameCase } from '../core/valid'
 
 // Price levels
 export function PriceLevelsCard({ db, setDb }) {

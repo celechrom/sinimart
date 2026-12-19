@@ -2,9 +2,11 @@
 import { readJson, writeJson, savedNames, forget } from './device'
 import { isoDay, money, startOfDay, addDays, fmtDate, r2 } from './format'
 import { latestDb } from './live'
-import { storeName, stockOf } from './model'
 import { fetchT } from './net'
+// (the low-stock alert is worded here, so it needs to know when an item is low)
 import { lowLevel } from '../stock/stockRules'
+import { storeName } from './shops'
+import { stockOf } from '../stock/levels'
 
 // Owner alerts by Telegram and/or WhatsApp (CallMeBot)
 // settings.telegram = { token, chatId, shift, lowStock, refunds, noSale, crash }  (the on/off switches live here)

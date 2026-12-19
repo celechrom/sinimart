@@ -6,7 +6,7 @@ import { qrDataUrl } from '../money/duitnow'
 import { openExternal, rightNow, fmtDT } from '../core/format'
 import { useState } from 'react'
 import { deviceCode } from '../core/cloud'
-import { storeName } from '../core/model'
+import { storeName } from '../core/shops'
 
 // The app's private address, for staff phones, iPads and new tills
 export const appBase = () => location.href.split(/[?#]/)[0].replace(/[^/]*$/, '')

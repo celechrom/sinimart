@@ -1,6 +1,6 @@
 // Expenses (bills the shops pay) and the monthly profit & loss: the sums.
 import { toCsv, fmtDate, r2 } from '../core/format'
-import { ALL, storeName } from '../core/model'
+import { ALL, storeName } from '../core/shops'
 
 export const EXPENSE_CATS = [
   'Rent',

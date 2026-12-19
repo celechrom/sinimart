@@ -2,12 +2,12 @@
 import { useState } from 'react'
 import { summarizeShift } from '../money/shiftSummary'
 import { r2, fmtDT } from '../core/format'
-import { storeName } from '../core/model'
 import { isCashPay } from '../money/payKinds'
 import { aiCall, aiReady } from './ai'
 import { toast } from '../core/ui'
 import { Sparkles } from 'lucide-react'
 import { AiText } from './aiParts'
+import { storeName } from '../core/shops'
 
 // Shift: why is the cash off?
 export function ShiftCashAi({ db, cloud, sh }) {

@@ -1,7 +1,6 @@
 // The saved (open) tickets of this shop: open one, merge, hand over, delete, and the way to Past tickets.
 import { money, r2 } from '../core/format'
 import { useState } from 'react'
-import { can, roleOf } from '../core/model'
 import { calcTicket } from './ticket'
 import { toast, askConfirm, Modal, rowButton, Field } from '../core/ui'
 import { archiveTicket } from './ticketArchive'
@@ -10,6 +9,7 @@ import { logAudit } from '../core/audit'
 import { Trash2, History, MessageSquare } from 'lucide-react'
 import { PastTickets } from './PastTickets'
 import { TICKET_NAME_MAX } from '../core/valid'
+import { can, roleOf } from '../core/perms'
 
 // Open tickets: search, sort, comment, assign to staff, merge, delete
 export function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen, onClose }) {

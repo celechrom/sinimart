@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { startOfDay, addDays, isoDay, fmtDate, rightNow } from '../core/format'
-import { ALL } from '../core/model'
+import { ALL } from '../core/shops'
 
 const RANGES = [
   ['today', 'Today'],

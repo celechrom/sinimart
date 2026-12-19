@@ -4,10 +4,10 @@ import { money, r2, uid, fmtDT } from '../core/format'
 import { Modal, toast, askConfirm, rowButton } from '../core/ui'
 import { draftFromRows } from './ocr/match'
 import { aiCall, aiReady, photoForAi } from '../ai/ai'
-import { ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { findPO, STATUS } from './receiving'
 import { Review } from './ReceiveReview'
+import { ALL } from '../core/shops'
 
 // List screen
 export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {

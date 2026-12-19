@@ -1,6 +1,6 @@
 // Expiry dates: received batches, used first-expiry-first-out.
 import { r2, uid } from '../core/format'
-import { stockOf } from '../core/model'
+import { stockOf } from './levels'
 
 // Expiry dates: received batches; what is left is worked out first-expiry-first-out
 export function batchesLeft(db, itemId, storeId) {

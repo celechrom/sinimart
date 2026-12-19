@@ -1,11 +1,12 @@
 import { useState, useMemo, useDeferredValue } from 'react'
 import { Download, ArrowUpDown } from 'lucide-react'
 import { money, r2, toCsv, downloadFile } from '../core/format'
-import { can, storeName } from '../core/model'
 import { useStore } from '../core/store'
 import { SearchBox } from '../core/ui'
 import { useMore } from '../core/more'
 import { useRange, filterReceipts, Delta } from './reportkit'
+import { storeName } from '../core/shops'
+import { can } from '../core/perms'
 
 // a column heading that sorts the table: sort = [column, 1 up | -1 down]
 const SortHead = ({ sort, setSort, k, children, num }) => (

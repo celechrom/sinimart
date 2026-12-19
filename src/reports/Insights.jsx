@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Download, CloudDownload, AlertTriangle, RefreshCw } from 'lucide-react'
 import { money, r2, isoDay, toCsv, downloadFile, fmtDate, fmtDT, rightNow } from '../core/format'
-import { can, stockOf, storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { fmtQty } from '../items/units'
 import { dailySalesRows, dailySalesCsv, purchaseRows } from './accounting'
@@ -11,6 +10,9 @@ import { soldQty, lastSold, daysLeft } from '../stock/salesSpeed'
 import { isBundle } from '../stock/stockRules'
 import { cloudReport, localSince } from '../core/cloud'
 import { expensesCsv, expensesIn, plCsv, profitLoss } from '../money/expenseSums'
+import { storeName, ALL } from '../core/shops'
+import { can } from '../core/perms'
+import { stockOf } from '../stock/levels'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 

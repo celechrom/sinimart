@@ -1,15 +1,16 @@
 // The item editor: one item with its prices per shop, pack sizes, variants, bundle parts, suppliers and history.
 import { useState, useRef } from 'react'
 import { uid, money, r2, fmtDT } from '../core/format'
-import { stockOf, ALL, nameCase, storeName } from '../core/model'
 import { levelsOf, parseCodes, findBarcode, findCode, searchItems } from './catalog'
 import { supplierByName, pricesBySupplier, buyHistory, recordPurchase } from '../stock/supplierItems'
 import { useImage, photoToDataUrl, putImage } from '../core/images'
 import { toast, Modal, askConfirm, Field, SwitchRow, rowButton, ColorPick } from '../core/ui'
 import { Trash2, ImagePlus, X, Plus } from 'lucide-react'
 import { bundleCost } from '../stock/stockRules'
-import { ITEM_NAME_MAX, sameName, NAME_MAX } from '../core/valid'
+import { ITEM_NAME_MAX, sameName, NAME_MAX, nameCase } from '../core/valid'
 import { ScanButton } from '../devices/Scanner'
+import { ALL, storeName } from '../core/shops'
+import { stockOf } from '../stock/levels'
 
 // Item editor: per-shop stock & price, variants, photo
 const comb = (opts) =>

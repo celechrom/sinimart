@@ -2,9 +2,9 @@
 import { useState } from 'react'
 import { Download, AlertTriangle } from 'lucide-react'
 import { money, addDays, downloadFile, toCsv, fmtDT, rightNow } from '../core/format'
-import { ALL, storeName } from '../core/model'
 import { useStore } from '../core/store'
 import { Toolbar } from '../core/ui'
+import { ALL, storeName } from '../core/shops'
 
 // Void & audit log
 export const AUDIT = {

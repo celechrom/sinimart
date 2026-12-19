@@ -5,8 +5,8 @@ import { aiCall, aiReady } from './ai'
 import { bestMatch, NotReady, ShopNeeded, PhotoPick, Err, ItemSelect } from './aiParts'
 import { toast } from '../core/ui'
 import { addBatch } from '../stock/batches'
-import { ALL } from '../core/model'
 import { Sparkles } from 'lucide-react'
+import { ALL } from '../core/shops'
 
 // Expiry dates from photos
 export function ExpiryPhoto({ db, setDb, cloud }) {

@@ -1,17 +1,18 @@
 // Direct receipt printing (ESC/POS) and cash drawer.
 // Transports: Sini Mart Android app (built-in Sunmi/iMin printers), WebUSB, Web Serial
 // (USB/Bluetooth COM printers on PC), or the normal browser print dialog.
-import { legalName, legalSsm } from '../core/model'
 import { paymentNotes } from '../sales/paymentNotes'
 import mascotUrl from '../assets/mascot.png'
 import { money, fmtDT, r2 } from '../core/format'
-import { printReceipt as browserPrint, toast, printNode } from '../core/ui'
+import { toast, printNode } from '../core/ui'
 import { summarizeShift, DENOMS } from '../money/shiftSummary'
 import { tr, getLang } from '../core/i18n'
 import { clip } from '../core/valid'
 import { tillName } from '../core/shifts'
 import { readJson, writeJson } from '../core/device'
 import { inApp, ask, tell } from '../core/native'
+import { printReceipt as browserPrint } from '../sales/ReceiptPaper'
+import { legalName, legalSsm } from '../core/shops'
 
 const KEY = 'sinimart-printer'
 export const printerCfg = () => ({

@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { Plus, Trash2, Send, PackageCheck, Truck, ArrowRight, Download } from 'lucide-react'
 import { money, r2, uid, fmtDT } from '../core/format'
 import { Modal, Field, toast, askConfirm, rowButton } from '../core/ui'
-import { stockOf, addStock, storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { logAudit } from '../core/audit'
 import { findCode } from '../items/catalog'
@@ -12,6 +11,8 @@ import { showForSale } from './stockRules'
 import { bigMoneyOk } from '../staff/ManagerPin'
 import { searchItems } from '../items/catalog'
 import { pad } from './poRules'
+import { storeName, ALL } from '../core/shops'
+import { stockOf, addStock } from './levels'
 
 // Transfers between shops
 const TO_STATUS = {
