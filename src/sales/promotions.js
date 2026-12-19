@@ -1,5 +1,6 @@
 // Promotions: when they run, which items they cover, and what they take off a ticket.
 import { isoDay, r2 } from '../core/format'
+import { ofList } from '../core/lookup'
 
 // { id, name, type: 'multibuy'|'price'|'percent', itemIds, categoryIds, qty, price, percent,
 //   start, end (YYYY-MM-DD), days [0-6], storeIds, memberOnly, active }
@@ -19,9 +20,15 @@ export function activePromos(db, { storeId, member, now = new Date() } = {}) {
       (!p.memberOnly || member),
   )
 }
+// Every item by its id, made once for an item list and kept with it. (It was made again for every tile drawn, every
+// price tag and every ticket total: a walk through all the items each time.) As before, an id is read as text —
+// 7 and '7' are the same item — and of two records with one id the later one counts.
+const itemsById = (db) =>
+  ofList(db.items, 'id as text, the last of each', (list) => new Map(list.map((i) => [String(i.id), i])))
+const itemOf = (items, id) => items.get(String(id))
 function eligible(p, item, items) {
   if (!item) return false
-  const parent = item.parentId ? items[item.parentId] : null
+  const parent = item.parentId ? itemOf(items, item.parentId) : null
   if (p.itemIds?.includes(item.id) || (parent && p.itemIds?.includes(parent.id))) return true
   const cat = (parent || item).categoryId
   return !!(cat && p.categoryIds?.includes(cat))
@@ -31,11 +38,11 @@ export function applyPromos(lines, db, ctx) {
   const promos = activePromos(db, ctx)
   const res = lines.map(() => ({ amount: 0, promo: null }))
   if (!promos.length) return { perLine: res, used: [] }
-  const items = Object.fromEntries(db.items.map((i) => [i.id, i]))
+  const items = itemsById(db)
   // 1) promo price / percent — best one per line
   lines.forEach((l, k) => {
     if (l.noPromo) return
-    const it = items[l.itemId]
+    const it = itemOf(items, l.itemId)
     const gross = l.price * l.qty
     for (const p of promos) {
       if (p.type === 'multibuy' || !eligible(p, it, items)) continue
@@ -52,7 +59,7 @@ export function applyPromos(lines, db, ctx) {
       X = Number(p.price) || 0
     const units = []
     lines.forEach((l, k) => {
-      if (!l.noPromo && !res[k].promo && (l.unitQty || 1) === 1 && eligible(p, items[l.itemId], items))
+      if (!l.noPromo && !res[k].promo && (l.unitQty || 1) === 1 && eligible(p, itemOf(items, l.itemId), items))
         for (let i = 0; i < Math.floor(l.qty); i++) units.push({ k, price: l.price })
     })
     const sets = Math.floor(units.length / n)
@@ -79,7 +86,7 @@ export function applyPromos(lines, db, ctx) {
   }
 }
 export function promoPriceFor(db, item, storeId, price) {
-  const items = Object.fromEntries(db.items.map((i) => [i.id, i]))
+  const items = itemsById(db)
   let best = null
   for (const p of activePromos(db, { storeId, member: false })) {
     if (!eligible(p, item, items)) continue
