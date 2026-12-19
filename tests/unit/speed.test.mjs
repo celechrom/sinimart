@@ -338,6 +338,79 @@ test('what the device holds, plus the first change record after a start, is the 
   assert.ok(carried > 2000, `the rounds carried only ${carried} records`)
 })
 
+// The same, with the app's own start-up steps (migrate) in place of the stand-in above. Records saved by older
+// versions are tidied in place at every start and no change record carries that, so the device keeps them as they
+// were: the next start must tidy them to the very same result. (A step that gave another result each time — a new
+// id, the time — would have to mark itself in the settings and be written whole.)
+const { migrate, seedDb } = await import('../../src/core/data.js')
+test("the app's own start-up steps: records still in an old shape come out the same at every start", () => {
+  const rnd = rng(77)
+  let tidied = 0
+  for (let round = 0; round < 60; round++) {
+    // a device's copy with every setting in place, and records as older versions saved them
+    const stored = migrate(seedDb())
+    stored._stamp = 's' + round
+    stored.stores[1].name = 'Shop 2'
+    for (let k = 0; k < 6; k++)
+      stored.items.push(
+        rnd() < 0.5
+          ? { id: 'i' + k, name: 'milo ais ' + k, variantName: 'besar', price: 3 + k, stock: k }
+          : { id: 'i' + k, name: 'ROTI ' + k, price: 2, stockBy: { st_1: k }, priceBy: {} },
+      )
+    stored.categories.push({ id: 'c1', name: 'drinks' })
+    stored.discounts.push({ id: 'd1', name: 'staff', type: 'percent', value: 5 })
+    for (let k = 0; k < 5; k++)
+      stored.receipts.push({ id: 'r' + k, total: k, lines: [], ...(rnd() < 0.5 ? { storeId: 'st_2' } : {}) })
+    stored.shifts.push({ id: 'sh1' })
+    stored.stockMoves.push({ id: 'm1', itemId: 'i0', qty: -1 }, { id: 'm2', itemId: 'i1', qty: 2, storeId: 'st_3' })
+    stored.receivings.push({ id: 'rc1' })
+    stored.openTickets.push({ id: 't1', name: 'Counter 1', lines: [] })
+    stored.employees.push({ id: 'e2', name: 'Ali', role: 'manager' }, { id: 'e3', name: 'Siti', role: 'cashier' })
+    stored.suppliers.push({ id: 'sp1', name: 'Gardenia' })
+    stored.customers.push({ id: 'cu1', name: 'Puan Aminah' }, { id: 'cu2', name: 'Encik Tan', creditLimit: 50 })
+    stored.taxes.push({ id: 't9', name: 'Typed wrong', rate: 250, enabled: true })
+    stored.salePages.push({
+      id: 'p1',
+      name: 'Front',
+      cols: 9,
+      rows: 6,
+      tiles: { 0: { itemId: 'i0' }, 53: { itemId: 'i1' } },
+    })
+    const read = () => structuredClone(stored)
+    // first start: what was read is remembered, then brought up to date in place
+    const raw = read()
+    const shape = shapeOf(raw),
+      small = smallParts(raw)
+    const shown = migrate(raw)
+    assert.equal(smallParts(shown), small, 'no part that is not a list changed, so the first save is a change record')
+    tidied += shown.items.filter((i, k) => JSON.stringify(i) !== JSON.stringify(stored.items[k])).length
+    // the screens change a few things; the first save carries only those
+    const now = produce(shown, (d) => {
+      d.customers.push({ id: 'new' + round, name: 'NEW', creditLimit: 0 })
+      d.items[Math.floor(rnd() * d.items.length)].price = 9
+      if (rnd() < 0.5) d.receipts.splice(Math.floor(rnd() * d.receipts.length), 1)
+      // (a record that was tidied and is then changed is carried in its tidied form, and must not be tidied further)
+      if (rnd() < 0.5) d.employees.find((e) => e.id === 'e2').name = 'Ali B'
+      if (rnd() < 0.5) d.taxes.find((t) => t.id === 't9').name = 'Typed wrong, seen'
+      if (rnd() < 0.5) d.suppliers[0].phone = '012'
+      if (rnd() < 0.5) d.customers.find((c) => c.id === 'cu1').phone = '013'
+      if (rnd() < 0.5) d.salePages[0].name = 'Front page'
+      if (rnd() < 0.5) d.stores[1].phone = '03'
+      if (rnd() < 0.5) d.categories[0].color = 'red'
+      if (rnd() < 0.5) d.discounts[0].value = 6
+      if (rnd() < 0.5) d.openTickets[0].comment = 'x'
+      if (rnd() < 0.5) d.shifts[0].note = 'x'
+      if (rnd() < 0.5) d.stockMoves[0].note = 'x'
+      if (rnd() < 0.5) d.receivings[0].note = 'x'
+    })
+    const disk = read()
+    assert.equal(applyChanges(disk, structuredClone(changesBetween(shape, now))), true, 'round ' + round)
+    // the next start reads that copy and brings it up to date again
+    assert.deepEqual(noStamp(migrate(disk)), noStamp(structuredClone(now)), 'round ' + round)
+  }
+  assert.ok(tidied > 100, `only ${tidied} items needed tidying: the test would prove little`)
+})
+
 test('after a start, a list nobody touched makes no entry; records taken out count towards a big change', () => {
   const db = shop(rng(2))
   assert.deepEqual(changesBetween(shapeOf(db), db), [])

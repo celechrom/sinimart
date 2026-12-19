@@ -7,6 +7,16 @@ import { fitShelves } from '../sales/shelf'
 import { payKind } from '../money/payKinds'
 
 export const STORAGE_KEY = 'sinimart-pos-v1'
+// Saved data is brought up to date here at every start, in place. What that changes is NOT saved by itself: the first
+// save after a start writes only what differs from what was read (useSharedDb.js, persist.shapeOf), and a record
+// tidied in place is the same object before and after. So a step added here must be one of these:
+//  - tidying that gives the same result at every start (a missing field filled in, a name put in capitals). The device
+//    may keep the record in its old shape for a long time; it is tidied again each start, and saved in its tidy shape
+//    the next time the record itself changes.
+//  - a step that must run only ONCE, or whose result depends on the moment (a new id, the time, a counter): it marks
+//    itself in the settings (`settings.<name>V<n> = true`). When a part that is not a list was changed at a start,
+//    the first save after it is the whole copy, as it was after every start before 19 Dec 2026.
+// A whole list added or replaced is always saved. tests/unit/speed.test.mjs holds these steps to it.
 export function migrate(db) {
   const base = seedDb()
   for (const k of Object.keys(base)) if (db[k] === undefined) db[k] = base[k]
