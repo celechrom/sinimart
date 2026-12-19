@@ -356,3 +356,101 @@ Malay: tap first result                               56 →   32 ms            
 Malay: tap it again                                   48 →   24 ms                      0 →    0 ms
 Malay: close search                                   40 →   24 ms                      0 →    0 ms
 
+====================================================================================================
+AFTER THE REVIEW (branch at eb83a9d): the same measurements with PROMOTIONS running
+====================================================================================================
+An independent review of the branch pointed out that the practice shop of these benchmarks had no promotion, and
+that the typing benchmark reported the middle of three rounds. Both hid the till's biggest slow spot: with any
+promotion on a shop's list, the till asked for each tile's promotion price the first time the tile was drawn, and
+each time a table of all 5,400 items was built first (sales/promotions.js). It is in the shops' version too.
+The practice shop now runs four promotions (one ended) and the typing benchmark shows the first round after
+signing in by itself. Both versions measured side by side with these files; slowed 4×.
+
+== npm run bench (computer speed)                                                 before     after
+TILES the promotion price of 100 items, drawn the first time (7 days)                88.4       1.0 ms
+TILES the promotion price of 100 items, drawn the first time (90 days)               97.4       1.0 ms
+
+== npm run bench:typing (7 days, 5,400 items, promotions running, slowed 4×)
+   key or tap to the next picture, ms (before → after)        the first time after signing in        after that
+English: open search                                       696 →  152                   112 →   72
+English: type m                                            616 →  144                   152 →   96
+English: type i                                            608 →   96                   104 →   96
+English: type l                                             64 →   40                    48 →   40
+English: type o                                             40 →   40                    48 →   32
+English: tap first result                                   96 →   48                    72 →   40
+English: tap it again                                       56 →   32                    56 →   40
+English: close search                                       24 →   32                    32 →   32
+Malay: open search                                         696 →  120                   120 →   96
+Malay: type m                                              584 →  152                   144 →  112
+Malay: type i                                              640 →  136                   112 →   96
+Malay: type l                                               72 →   48                    56 →   40
+Malay: type o                                               64 →   40                    48 →   32
+Malay: tap first result                                     80 →   64                    64 →   32
+Malay: tap it again                                         56 →   32                    56 →   32
+Malay: close search                                         40 →   48                    32 →   32
+   freeze over 50 ms, ms (before → after)                     the first time after signing in        after that
+English: open search                                       665 →  119                    80 →    0
+English: type m                                            581 →   98                   121 →   67
+English: type i                                            570 →   65                    72 →   60
+English: type l                                             51 →    0                     0 →    0
+English: tap first result                                   75 →    0                    56 →    0
+Malay: open search                                         666 →   92                    95 →   62
+Malay: type m                                              548 →  118                   116 →   80
+Malay: type i                                              603 →   98                    88 →   59
+Malay: type l                                               57 →    0                     0 →    0
+Malay: tap first result                                     60 →    0                     0 →    0
+
+== npm run bench:typing 90 (90 days, 5,400 items, promotions running, slowed 4×)
+   key or tap to the next picture, ms (before → after)        the first time after signing in        after that
+English: open search                                       664 →  120                   104 →   72
+English: type m                                            600 →  104                   112 →   80
+English: type i                                            616 →   80                    96 →   80
+English: type l                                             64 →   32                    48 →   40
+English: type o                                             40 →   32                    64 →   32
+English: tap first result                                   80 →   48                    64 →   32
+English: tap it again                                       56 →   32                    48 →   24
+English: close search                                       32 →   32                    24 →   24
+Malay: open search                                         576 →  120                   112 →   80
+Malay: type m                                              512 →  120                   136 →   88
+Malay: type i                                              464 →   88                   104 →   88
+Malay: type l                                               40 →   40                    48 →   32
+Malay: type o                                               56 →   32                    48 →   32
+Malay: tap first result                                     72 →   48                    48 →   32
+Malay: tap it again                                         48 →   56                    48 →   24
+Malay: close search                                         32 →   32                    24 →   24
+   freeze over 50 ms, ms (before → after)                     the first time after signing in        after that
+English: open search                                       624 →   87                    79 →    0
+English: type m                                            565 →   77                    83 →   52
+English: type i                                            574 →   50                    67 →   51
+English: type l                                             50 →    0                     0 →    0
+English: tap first result                                   60 →    0                    52 →    0
+Malay: open search                                         550 →   90                    89 →   52
+Malay: type m                                              486 →   91                   104 →   56
+Malay: type i                                              434 →   57                    74 →   59
+Malay: tap first result                                     59 →    0                     0 →    0
+
+== npm run bench:screens (7 days, promotions running, slowed 4×) — every screen with a freeze over 50 ms in either
+   (busy ms, one walk each: before → after; this walk opens the search and types as the first thing on the till)
+BO salesbyitem                      85  →     105
+BO audit                            86  →      52
+BO activity                        733  →       0
+BO items                            58  →      54
+BO pricing                         138  →     175
+BO labels                          207  →       0
+BO posters                          62  →      57
+BO promoai                          88  →     100
+BO inventory                        76  →      63
+BO slow                            106  →      83
+BO suppliers                        52  →       0
+POS Item list                      128  →     145
+POS Price tags                     236  →       0
+POS Void log                        63  →      52
+POS open search (all items)        727  →      86
+POS type "m"                       690  →     119
+POS type "i"                       600  →      62
+total busy, all 67 screens        4135  →    1153
+
+The same till with NO promotion on the shop's list, first time after signing in (one run, a session script):
+  open the search 142 → 83 ms · "m" 129 → 107 · "i" 104 → 69 — and with four promotions: 639 → 82 · 544 → 106 · 492 → 84.
+A kind of data the practice shop lacks is a kind of slowness these benchmarks cannot show: it still has no
+bundles and no items with sizes.
