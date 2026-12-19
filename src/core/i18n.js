@@ -10,9 +10,40 @@ const KEY = 'sinimart-lang'
 export const getLang = () => readText(KEY, 'en')
 export const setLang = (l) => writeText(KEY, l)
 
-export function tr(text, lang = getLang()) {
-  if (lang !== 'ms' || text == null) return text
-  const raw = String(text)
+// The text every match of a pattern must begin with: 'Note: ' for /^Note: (.+)$/. '' when there is none, or when
+// that cannot be told for sure (a flag, no ^, an "or" at the top level).
+export function fixedStart(re) {
+  const src = re.source
+  if (re.flags || src[0] !== '^') return ''
+  let depth = 0,
+    inClass = false
+  for (let k = 0; k < src.length; k++) {
+    const c = src[k]
+    if (c === '\\') k++
+    else if (inClass) inClass = c !== ']'
+    else if (c === '[') inClass = true
+    else if (c === '(') depth++
+    else if (c === ')') depth--
+    else if (c === '|' && !depth) return ''
+  }
+  let start = ''
+  for (let k = 1; k < src.length; k++) {
+    let c = src[k]
+    if (c === '\\') {
+      c = src[++k]
+      if (c === undefined || /[A-Za-z0-9]/.test(c)) break // \d, \b, \n …: not one plain character
+    } else if ('^$.|?*+()[]{}'.includes(c)) break
+    const next = src[k + 1]
+    if (next === '?' || next === '*' || next === '{') break // this character may be missing
+    start += c
+  }
+  return start
+}
+// a pattern is only tried on a text that begins like it (most texts on screen are item names and prices, which no
+// pattern matches: all 118 were tried on each of them)
+const PATTERNS = MS_PATTERNS.map(([re, rep]) => ({ re, rep, start: fixedStart(re) }))
+
+function toMalay(raw) {
   const key = raw.trim()
   if (!key) return raw
   let out = MS[key]
@@ -21,9 +52,9 @@ export function tr(text, lang = getLang()) {
     if (v !== undefined) out = v.toUpperCase()
   }
   if (out === undefined)
-    for (const [re, rep] of MS_PATTERNS) {
-      if (re.test(key)) {
-        out = key.replace(re, rep)
+    for (const p of PATTERNS) {
+      if ((!p.start || key.startsWith(p.start)) && p.re.test(key)) {
+        out = key.replace(p.re, p.rep)
         break
       }
     }
@@ -31,6 +62,20 @@ export function tr(text, lang = getLang()) {
   return raw.replace(key, out)
 }
 const cap = (k) => k.charAt(0) + k.slice(1).toLowerCase()
+// The same texts are drawn again and again: an answer is worked out once and remembered (the newest few thousand).
+const answers = new Map()
+const MAX_ANSWERS = 5000
+export function tr(text, lang = getLang()) {
+  if (lang !== 'ms' || text == null) return text
+  const raw = String(text)
+  let out = answers.get(raw)
+  if (out === undefined) {
+    out = toMalay(raw)
+    if (answers.size >= MAX_ANSWERS) answers.clear()
+    answers.set(raw, out)
+  }
+  return out
+}
 
 // Translate the page as React draws it. Only text nodes and a few attributes are
 // changed in place (never replaced), so React keeps working normally. The English
