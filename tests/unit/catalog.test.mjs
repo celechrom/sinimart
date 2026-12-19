@@ -54,3 +54,42 @@ test('a shop price and a price list replace the item price only when set', () =>
   assert.equal(levelPrice(milo, 'lv_w'), 20)
   assert.equal(levelPrice(sugar, 'lv_w'), null)
 })
+
+// What a scan at the till is: a pack, an item, a weighed item, a customer
+const { readCode } = await import('../../src/items/catalog.js')
+
+test('a scanned code is read as a pack, an item, a weighed item or a customer, in that order', () => {
+  const apples = { id: 'i3', name: 'EPAL', barcode: '2012345000009', soldBy: 'weight', price: 12 }
+  // (its number shares the first four digits with the apples' and it comes first in the list)
+  const grapes = { id: 'i4', name: 'ANGGUR', barcode: '2012399000004', soldBy: 'weight', price: 30 }
+  const stock = [sugar, milo, grapes, apples]
+  const ali = { id: 'c1', name: 'ALI', code: 'M-0007', phone: '+60 12-345 6789' }
+  const siti = { id: 'c2', name: 'SITI', phone: '0198887777', priceLevelId: 'lv_w' }
+  const people = [ali, siti]
+  // a carton's barcode is the carton; an item's own or extra barcode, or its SKU, is the item
+  assert.deepEqual(readCode(' 113 ', stock, people), { item: milo, pack: milo.units[0] })
+  assert.deepEqual(readCode('112', stock, people), { item: milo })
+  assert.deepEqual(readCode('sm-2', stock, people), { item: sugar })
+  // a scale label: 2 + the item's 5-digit number + the weight in grams + a check digit
+  assert.deepEqual(readCode('2012345012504', stock, people), { item: apples, kg: 1.25 })
+  assert.deepEqual(readCode('2012345000355', stock, people), { item: apples, kg: 0.035 })
+  assert.deepEqual(readCode('2012399020007', stock, people), { item: grapes, kg: 2 })
+  assert.deepEqual(readCode(' 2012345012504\n', stock, people), { item: apples, kg: 1.25 })
+  // … a label that says 0 g is just the item (the till then asks for the weight), and so is its own barcode
+  assert.deepEqual(readCode('2012345000001', stock, people), { item: apples })
+  assert.deepEqual(readCode('2012345000009', stock, people), { item: apples })
+  // … and a label for an item the shop does not have is nothing
+  assert.equal(readCode('2099999012504', stock, people), null)
+  // a member card, or a phone number however it is written (9 digits or more)
+  assert.deepEqual(readCode('M-0007', stock, people), { customer: ali })
+  assert.deepEqual(readCode(' M-0007 ', stock, people), { customer: ali })
+  assert.deepEqual(readCode('0123456789', stock, people), { customer: ali })
+  assert.deepEqual(readCode('60123456789', stock, people), { customer: ali })
+  assert.deepEqual(readCode('019-888 7777', stock, people), { customer: siti })
+  assert.equal(readCode('6789', stock, people), null)
+  assert.equal(readCode('m-0007', stock, people), null) // a card number is matched as it is written
+  // an item wins over a customer with the same code
+  assert.deepEqual(readCode('111', stock, [{ id: 'c3', code: '111' }]), { item: milo })
+  assert.equal(readCode('nothing like it', stock, people), null)
+  assert.equal(readCode('   ', stock, people), null)
+})

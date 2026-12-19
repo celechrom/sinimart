@@ -32,6 +32,33 @@ export function findCode(items, code) {
   return bySku ? { item: bySku, unit: null } : null
 }
 
+// What a code scanned or typed at the till is, in the order it is looked for:
+//   { item, pack }      a carton's or pack's barcode
+//   { item, kg }        a scale label: 2 + the item's 5-digit number + the weight in grams + a check digit
+//   { item }            a barcode or SKU of the item (also a scale label that says 0 g)
+//   { customer }        a member card, or a phone number of 9 digits or more however it is written
+//   null                nothing known
+export function readCode(code, items, customers) {
+  const c = code.trim()
+  const hit = findCode(items, c)
+  if (hit?.unit) return { item: hit.item, pack: hit.unit }
+  let it = hit?.item
+  if (!it && /^2\d{12}$/.test(c)) {
+    const plu = c.slice(1, 6)
+    const w = Number(c.slice(7, 12)) / 1000
+    it = items.find((i) => i.barcode && i.barcode.startsWith('2' + plu))
+    if (it && w > 0) return { item: it, kg: w }
+  }
+  if (it) return { item: it }
+  const dg = c.replace(/\D/g, '')
+  const customer = customers.find(
+    (x) =>
+      (x.code && x.code === c) ||
+      (dg.length >= 9 && (x.phone || '').replace(/\D/g, '').replace(/^6?0/, '') === dg.replace(/^6?0/, '')),
+  )
+  return customer ? { customer } : null
+}
+
 // What a search reads from an item, worked out the first time the item is searched and kept with it (an item is
 // never changed in place): every letter typed used to lower-case 5,400 names and split them into words again.
 const searchText = new WeakMap()

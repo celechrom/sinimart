@@ -28,7 +28,7 @@ import { Modal, toast, askConfirm, rowButton } from '../core/ui'
 import Payment from './Payment'
 import { useStore } from '../core/store'
 import { logAudit } from '../core/audit'
-import { findCode, viewItems, variantsOf } from '../items/catalog'
+import { readCode, viewItems, variantsOf } from '../items/catalog'
 import { byId } from '../core/lookup'
 import { unitsOf, fmtQty } from '../items/units'
 import { promoPriceFor } from './promotions'
@@ -448,37 +448,24 @@ export default function POS({
       })
     })
 
-  // What a scan (or a code typed in the search box) is: an item, a pack, a weighed item, a customer's card
+  // A scan, or a code typed in the search box: a pack or an item goes on the ticket, a customer's card puts the
+  // customer on it. False when the code is nothing known.
   const scan = (code) => {
-    const c = code.trim()
-    // weight-embedded barcode: 2 + 5-digit PLU + 5-digit weight(g) + check
-    const hit = findCode(shopItems, c)
-    if (hit?.unit) {
-      tapItem(hit.item, hit.unit)
+    const hit = readCode(code, shopItems, db.customers)
+    if (hit?.pack) {
+      tapItem(hit.item, hit.pack)
       return true
     }
-    let it = hit?.item
-    if (!it && /^2\d{12}$/.test(c)) {
-      const plu = c.slice(1, 6)
-      const w = Number(c.slice(7, 12)) / 1000
-      it = shopItems.find((i) => i.barcode && i.barcode.startsWith('2' + plu))
-      if (it && w > 0) {
-        addLine(it, w)
-        toast(`Added ${it.name} ${w}kg`)
-        return true
-      }
-    }
-    if (it) {
-      tapItem(it)
+    if (hit?.kg) {
+      addLine(hit.item, hit.kg)
+      toast(`Added ${hit.item.name} ${hit.kg}kg`)
       return true
     }
-    // member card or phone number → put the customer on the ticket
-    const dg = c.replace(/\D/g, '')
-    const cust = db.customers.find(
-      (x) =>
-        (x.code && x.code === c) ||
-        (dg.length >= 9 && (x.phone || '').replace(/\D/g, '').replace(/^6?0/, '') === dg.replace(/^6?0/, '')),
-    )
+    if (hit?.item) {
+      tapItem(hit.item)
+      return true
+    }
+    const cust = hit?.customer
     if (cust) {
       setTicket((t) =>
         withLog({ ...t, customerId: cust.id, pointsRedeemedPts: 0, custBy: user.id }, user, {
@@ -490,7 +477,7 @@ export default function POS({
       toast('Customer: ' + cust.name)
       return true
     }
-    toast('Item not found: ' + c)
+    toast('Item not found: ' + code.trim())
     return false
   }
   // Barcode scanner (keyboard wedge): not while paying or with a pop-up open
