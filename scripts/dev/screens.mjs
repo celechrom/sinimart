@@ -327,6 +327,11 @@ for (const name of Object.keys(shots.old)) {
 console.log(
   `\n${lang}: ${same + differ.length} screens walked on both builds — ${same} the same letter for letter, ${differ.length} different`,
 )
+// (so that "the same" says something about promotions too: how many of the screens show one)
+const promo = Object.keys(shots.old).filter((n) => /10% OFF|2 FOR RM|PROMO\s/.test(shots.old[n]))
+console.log(
+  `screens that show a promotion: ${promo.length}${promo.length ? ' (' + promo.slice(0, 8).join(', ') + ')' : ''}`,
+)
 console.log('page errors — old:', A.errors.length, A.errors.slice(0, 3), ' new:', B.errors.length, B.errors.slice(0, 3))
 await browser.close()
 await A.server.close()
