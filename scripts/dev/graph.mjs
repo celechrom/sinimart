@@ -7,8 +7,9 @@ import { relative } from 'node:path'
 import { SRC, sourceFiles, parse, resolveImport, declared } from './ast.mjs'
 
 // No source file bigger than this (bytes). The Malay dictionary is one long list and is left out.
-// Set from the biggest file left after the selling screen was divided (Dec 2026), rounded up.
-const MAX_FILE = Infinity
+// Set from the biggest file left after the selling screen was divided (Dec 2026: sales/POS.jsx, 71 KB), rounded
+// up: nothing should grow past it. A part with a narrow edge goes in a file of its own instead.
+const MAX_FILE = 75000
 const SIZE_EXEMPT = new Set(['core/i18n-ms.js'])
 
 const check = process.argv.includes('--check')
