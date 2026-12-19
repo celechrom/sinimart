@@ -64,7 +64,7 @@ import { readJson, writeJson } from './core/device'
 import { can } from './core/model'
 import { hideNonMoving } from './stock/stockRules'
 import { RequireStore, useStore } from './core/store'
-import { TicketArchive } from './sales/TicketArchive'
+import { PastTickets } from './sales/PastTickets'
 import { CreditAccounts } from './customers/CreditAccounts'
 import { Customers } from './customers/Customers'
 import { BulkPricing } from './items/BulkPricing'
@@ -96,7 +96,7 @@ import ReceiveStock from './stock/Receive'
 import { Suppliers } from './stock/Suppliers'
 
 // [key, label, icon, permission, page] — the menu and the pages come from this one list
-const TicketsPage = (p) => <TicketArchive db={p.db} setDb={p.setDb} user={p.user} storeId={useStore().storeId} />
+const TicketsPage = (p) => <PastTickets db={p.db} setDb={p.setDb} user={p.user} storeId={useStore().storeId} />
 const ReceivePage = (p) => (
   <RequireStore db={p.db} label="receiving stock">
     <ReceiveStock {...p} />

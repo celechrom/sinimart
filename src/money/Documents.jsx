@@ -1,4 +1,4 @@
-// Back Office → Quotations, Invoices, Bills (owner and managers). The rules are in documents.js.
+// Back Office → Quotations, Invoices, Bills (owner and managers). The rules are in docRules.js.
 import { useMemo, useState } from 'react'
 import {
   Plus,
@@ -39,7 +39,7 @@ import {
   billCashBlocked,
   cancelDoc,
   creditAfter,
-} from './documents'
+} from './docRules'
 
 // an iPhone / iPad (also as a Home Screen app) cannot print a page the way a computer does: its Print button shares a PDF file
 const phoneApp = () =>

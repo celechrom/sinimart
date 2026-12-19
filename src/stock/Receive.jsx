@@ -28,7 +28,7 @@ import { receiveOnPO } from './Purchasing'
 import { showForSale } from './stockRules'
 import { recordPrice, costAlert } from '../items/priceHistory'
 import { recordPurchase } from './supplierItems'
-import { addBatch } from './expiry'
+import { addBatch } from './batches'
 import { matchesText, findBarcode } from '../items/catalog'
 
 const STATUS = {

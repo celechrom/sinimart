@@ -3,7 +3,7 @@
 // Sales paid with a gift voucher are kept apart: Net sales, Cost price and Gross profit leave out the part of each sale
 // that a voucher paid (the money came in when the voucher was sold), and "voucher" shows what that part was.
 import { r2 } from '../core/format'
-import { voucherShare } from '../money/vouchers'
+import { voucherShare } from '../money/voucherLedger'
 
 // a receipt's net sales without the part paid by voucher
 export const netExVoucher = (r) => (r.subtotal - r.discountTotal) * (1 - voucherShare(r))

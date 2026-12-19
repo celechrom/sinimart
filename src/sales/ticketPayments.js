@@ -5,7 +5,7 @@ import { r2, money } from '../core/format'
 import { calcTicket, buildReceipt } from './ticket'
 import { archiveTicket } from './ticketArchive'
 import { logAudit } from '../core/audit'
-import { addVoucherTx } from '../money/vouchers'
+import { addVoucherTx } from '../money/voucherLedger'
 
 export const isTicketPayment = (r) => r?.type === 'ticket_payment'
 export const paidOf = (t) => r2(((t && t.payments) || []).reduce((a, p) => a + (Number(p.amount) || 0), 0))

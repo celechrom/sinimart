@@ -26,7 +26,7 @@ const FILTERS = [
   ['paid', 'Paid'],
 ]
 
-export function TicketArchive({ db, setDb, user, storeId, onRestored }) {
+export function PastTickets({ db, setDb, user, storeId, onRestored }) {
   const m = (n) => money(n, db.settings)
   const [q, setQ] = useState(''),
     [days, setDays] = useState(7),

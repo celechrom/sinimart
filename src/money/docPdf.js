@@ -1,7 +1,7 @@
 // The document as a PDF file, made here without any library (phones that cannot open a print screen, e.g. an iPhone
 // Home Screen app, share this file instead: Save to Files, Print, WhatsApp). Plain A4 text in Helvetica.
 import { money, r2, fmtDate, fmtIso } from '../core/format'
-import { KINDS, docSettings, docTotals, docTo } from './documents'
+import { KINDS, docSettings, docTotals, docTo } from './docRules'
 
 // Helvetica letter widths for characters 32 to 126, in 1/1000 of the type size
 const W = [

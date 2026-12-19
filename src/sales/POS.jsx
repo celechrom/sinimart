@@ -51,7 +51,7 @@ import { withLog, withLogs, TicketHistory, CreditHistory, addedNote } from './Ti
 import { archiveTicket } from './ticketArchive'
 import { paidOf, unionPayments } from './ticketPayments'
 import { PartPayModal } from './PartPayModal'
-import { TicketArchive } from './TicketArchive'
+import { PastTickets } from './PastTickets'
 import { TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
 import { pagesFor, shelfSize, resizeTiles, NEW_SHELF, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS } from './shelf'
 import { printBill } from '../devices/printer'
@@ -3540,7 +3540,7 @@ function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen
       )}
       {act === 'past' && (
         <Modal wide title="Past tickets" onClose={() => setAct(null)}>
-          <TicketArchive
+          <PastTickets
             db={db}
             setDb={setDb}
             user={user}

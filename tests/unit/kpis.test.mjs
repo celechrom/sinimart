@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 const { kpis, netExVoucher } = await import('../../src/reports/kpis.js')
-const { voucherShare } = await import('../../src/money/vouchers.js')
+const { voucherShare } = await import('../../src/money/voucherLedger.js')
 
 const sale = (net, cost, payments, extra = {}) => ({
   type: 'sale',

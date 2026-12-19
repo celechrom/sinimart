@@ -10,7 +10,7 @@ import { dailySalesRows, dailySalesCsv, purchaseRows } from './accounting'
 import { soldQty, lastSold, daysLeft } from '../stock/salesSpeed'
 import { isBundle } from '../stock/stockRules'
 import { cloudReport, localSince } from '../core/cloud'
-import { expensesCsv, expensesIn, plCsv, profitLoss } from '../money/expenses'
+import { expensesCsv, expensesIn, plCsv, profitLoss } from '../money/expenseSums'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 

@@ -7,7 +7,7 @@ import { useStore } from '../core/store'
 import { rowButton } from '../core/ui'
 import { useRange, filterReceipts, Delta } from './reportkit'
 import { kpis, netExVoucher } from './kpis'
-import { voucherShare } from '../money/vouchers'
+import { voucherShare } from '../money/voucherLedger'
 
 export const minus = (m, v) => (v ? '-' + m(v) : m(0))
 export const signed = (m, v) => (v > 0.004 ? '+' + m(v) : m(v))

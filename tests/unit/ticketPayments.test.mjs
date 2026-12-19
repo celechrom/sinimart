@@ -271,7 +271,7 @@ test('the extra receipt lines: earlier payments on the final receipt, the balanc
 })
 
 // ── fixes from the whole-branch review ──
-const { voucherBalance } = await import('../../src/money/vouchers.js')
+const { voucherBalance } = await import('../../src/money/voucherLedger.js')
 const { restoreTicket } = await import('../../src/sales/ticketArchive.js')
 const { applyRow } = await import('../../src/core/cloud.js')
 const { refundableLeft } = await import('../../src/sales/refunds.js')

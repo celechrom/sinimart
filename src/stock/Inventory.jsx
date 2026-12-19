@@ -8,7 +8,7 @@ import { useStore } from '../core/store'
 import { Toolbar, askConfirm, toast, Modal, Field, rowButton } from '../core/ui'
 import { priceOf, searchItems, findCode } from '../items/catalog'
 import { bigLimit, bigMoneyOk } from '../staff/ManagerPin'
-import { addBatch } from './expiry'
+import { addBatch } from './batches'
 import { lowLevel } from './stockRules'
 
 // Inventory (per shop)

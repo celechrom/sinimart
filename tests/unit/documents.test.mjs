@@ -18,7 +18,7 @@ const {
   docTotals,
   docProblems,
   cancelDoc,
-} = await import('../../src/money/documents.js')
+} = await import('../../src/money/docRules.js')
 
 const user = { id: 'e_owner', name: 'Owner' }
 function shop() {

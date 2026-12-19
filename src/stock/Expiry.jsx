@@ -8,7 +8,7 @@ import { ALL, addStock, nameCase } from '../core/model'
 import { useStore } from '../core/store'
 import { askConfirm, toast, Toolbar } from '../core/ui'
 import { priceOf } from '../items/catalog'
-import { batchesLeft, daysTo } from './expiry'
+import { batchesLeft, daysTo } from './batches'
 
 // Expiry dates
 export function Expiry({ db, setDb, user, cloud }) {
