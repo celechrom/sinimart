@@ -1,0 +1,109 @@
+// The lines of the ticket on the selling screen. A tap opens a line; a swipe to the left shows REMOVE.
+import { useRef } from 'react'
+import { ShoppingCart, Tag, Trash2 } from 'lucide-react'
+import { money } from '../core/format'
+import { rowButton } from '../core/ui'
+import { addedNote } from './TicketLog'
+
+// lines: the ticket's lines with their totals worked out (calcTicket).
+// swipe / setSwipe: which line is slid open and how far ({ key, dx } or null); the screen keeps it, so a line
+// stays open while the pay screen is up.
+// onOpen(key) · onRemove(line)
+export function TicketLines({ lines, db, showAdder, swipe, setSwipe, onOpen, onRemove }) {
+  const m = (n) => money(n, db.settings)
+  // a finger on a line: where it went down and whether it has moved (a move is not a tap)
+  const drag = useRef(null),
+    dragged = useRef(false)
+  if (!lines.length)
+    return (
+      <div className="empty">
+        <ShoppingCart size={40} />
+        Tap items or scan a barcode to add them
+      </div>
+    )
+  // eslint-disable-next-line react-hooks/refs -- a line being dragged follows the finger without the slide-back animation
+  return lines.map((l) => (
+    <div key={l.key} className="tline-wrap">
+      <button
+        className="tline-del"
+        tabIndex={-1}
+        onClick={() => {
+          setSwipe(null)
+          onRemove(l)
+        }}
+      >
+        <Trash2 size={18} />
+        Remove
+      </button>
+      <div
+        className={'tline' + (l.qty < 0 ? ' ret' : '')}
+        style={{
+          transform: `translateX(${swipe?.key === l.key ? swipe.dx : 0}px)`,
+          transition: drag.current?.key === l.key ? 'none' : 'transform .15s',
+        }}
+        onPointerDown={(e) => {
+          drag.current = {
+            key: l.key,
+            x: e.clientX,
+            y: e.clientY,
+            moved: false,
+            base: swipe?.key === l.key ? swipe.dx : 0,
+          }
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current
+          if (!d || d.key !== l.key) return
+          const dx = e.clientX - d.x
+          if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(e.clientY - d.y)) {
+            d.moved = true
+            setSwipe({ key: l.key, dx: Math.min(0, Math.max(-110, d.base + dx)) })
+          }
+        }}
+        onPointerUp={() => {
+          const d = drag.current
+          drag.current = null
+          if (d?.moved) {
+            dragged.current = true
+            setSwipe((sw) => (sw && sw.key === l.key && sw.dx < -45 ? { key: l.key, dx: -100 } : null))
+          }
+        }}
+        onPointerCancel={() => {
+          drag.current = null
+          setSwipe(null)
+        }}
+        {...rowButton(() => {
+          if (dragged.current) {
+            dragged.current = false
+            return
+          }
+          if (swipe) {
+            setSwipe(null)
+            return
+          }
+          onOpen(l.key)
+        })}
+      >
+        <div className="nm">
+          {l.qty < 0 && (
+            <span className="badge red" style={{ marginRight: 4 }}>
+              RETURN
+            </span>
+          )}
+          <b>{l.name}</b> <span className="x">x {Math.abs(l.qty)}</span>
+          {l.levelName && <div className="x">{l.levelName} price</div>}
+          {showAdder && addedNote(db, l) && <div className="added-by">Added by {addedNote(db, l)}</div>}
+          {l.comment && <div className="x">{l.comment}</div>}
+          {l.promoDiscount > 0 && (
+            <div className="dsc">
+              <Tag size={11} aria-hidden="true" /> {l.promo?.name} -{m(l.promoDiscount)}
+            </div>
+          )}
+          {l.lineDiscount - (l.promoDiscount || 0) > 0.004 && (
+            <div className="dsc">Discount -{m(l.lineDiscount - (l.promoDiscount || 0))}</div>
+          )}
+        </div>
+        <div className="tnum">{m(l.gross)}</div>
+      </div>
+    </div>
+  ))
+}

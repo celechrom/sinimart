@@ -191,3 +191,61 @@ test('the ticket history shows who added and changed each item', { timeout: 6000
   assert.deepEqual(d.errors, [])
   await context.close()
 })
+
+test(
+  'a ticket line slid to the left shows REMOVE; a tap on a line closes it again, and Remove takes the line off',
+  {
+    timeout: 60000,
+  },
+  async () => {
+    const d = await device(browser, { width: 1280, height: 800 })
+    const { page } = d
+    const t = till(page)
+    await page.goto(server.url + '/pos.html')
+    await t.button('Sini Mart Riana Green').click()
+    await t.signIn('1111')
+    await t.scan(CODES.cola)
+    await t.scan(CODES.rice)
+    const lines = page.locator('.ticket .tline')
+    await lines.nth(1).waitFor()
+    // a plain tap opens the line
+    await lines.nth(0).click()
+    await page.locator('.modal').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('.modal').waitFor({ state: 'detached' })
+    const slid = (k) => lines.nth(k).evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41)
+    // a finger slides the first line to the left
+    const slide = async (k, by) => {
+      const box = await lines.nth(k).boundingBox()
+      const y = box.y + box.height / 2,
+        x = box.x + box.width / 2
+      await lines.nth(k).dispatchEvent('pointerdown', { clientX: x, clientY: y, bubbles: true })
+      for (let dx = 0; Math.abs(dx) <= Math.abs(by); dx += by / 6)
+        await lines.nth(k).dispatchEvent('pointermove', { clientX: x + dx, clientY: y, bubbles: true })
+      await lines.nth(k).dispatchEvent('pointerup', { clientX: x + by, clientY: y, bubbles: true })
+      await page.waitForTimeout(250)
+    }
+    await slide(0, -90)
+    assert.equal(await slid(0), -100, 'the line stays open, showing REMOVE')
+    assert.equal(await slid(1), 0)
+    // the tap that ends the slide does nothing more; the next tap on a line closes the open one instead of opening the line
+    await lines.nth(0).click()
+    await lines.nth(1).click()
+    await page.waitForTimeout(250)
+    assert.equal(await slid(0), 0, 'a tap closed it')
+    assert.equal(await page.locator('.modal').count(), 0, 'no line was opened by that tap')
+    // a short slide falls back
+    await slide(0, -30)
+    assert.equal(await slid(0), 0)
+    await lines.nth(0).click() // (the tap that ended that slide)
+    // slid open again, Remove takes that line off the ticket and only that one
+    await slide(0, -90)
+    await page.locator('.ticket .tline-wrap').nth(0).locator('.tline-del').click({ force: true })
+    await page.waitForTimeout(200)
+    assert.equal(await lines.count(), 1)
+    assert.match(await lines.nth(0).innerText(), /RICE|BERAS/i)
+    assert.equal(await slid(0), 0)
+    assert.deepEqual(d.errors, [])
+    await d.context.close()
+  },
+)
