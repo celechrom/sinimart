@@ -6,6 +6,9 @@ import { demoDb } from './demo'
 import { plainPins, applyPinHashes } from './pins'
 import {
   readRaw,
+  readStored,
+  shapeOf,
+  smallParts,
   writeRaw,
   updateRaw,
   onOtherTabChange,
@@ -56,8 +59,9 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
   const timer = useRef(null)
   const flushing = useRef(false)
   const saves = useRef(0) // how many saves we have made (a change of this number while reading means our copy moved on)
-  // what this device's storage holds, when we know it exactly: the data as we last wrote it, and how many change
-  // records follow the whole copy. db: null = not known exactly (just read, migrated, pruned) → the next save is a whole copy
+  // what this device's storage holds, when we know it exactly: the data as we last wrote it (or as it was read when
+  // the app started), and how many change records follow the whole copy. db: null = not known exactly (another app's
+  // copy was just taken over, a once-only step changed the data at start) → the next save is a whole copy
   const kept = useRef({ db: null, n: 0 })
   const [cloudStatus, setCloudStatus] = useState(null)
 
@@ -246,7 +250,9 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
   useEffect(() => {
     let alive = true
     ;(async () => {
-      const raw = await readRaw()
+      const { db: raw, n: records, exact } = await readStored()
+      // what the device holds, as it was read: bringing it up to date (next line) changes it in place
+      const held = raw && exact ? { db: shapeOf(raw), small: smallParts(raw) } : null
       // eslint-disable-next-line no-undef
       let d = raw ? migrate(raw) : __SM_DEMO__ ? demoDb() : seedDb()
       const cfg = loadCfg()
@@ -275,6 +281,10 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
         await writeRaw(d)
         kept.current = { db: d, n: 0 }
       }
+      // Nothing but lists differs from what the device holds: the first save is a change record like every later one
+      // (missing lists added, old history dropped, and whatever the screens change until then). When a part that is
+      // not a list was changed at start, a once-only step ran: the whole copy is written, as it always was.
+      else if (held && smallParts(d) === held.small) kept.current = { db: held.db, n: records }
       if (cfg?.orgId) startCloud(cfg)
       if (d.items?.some((i) => !i.sku))
         setDb((x) => {

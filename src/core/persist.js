@@ -67,7 +67,7 @@ export const logSaves = () => {
   const t = typeof window !== 'undefined' ? window.__SM_LOG_SAVES : undefined
   return t === true || t === false ? t : LOG_SAVES
 }
-// a whole copy is written again after this many change records (and by the first save after the app starts)
+// a whole copy is written again after this many change records
 export const LOG_MAX = 1000
 const LOG = 'log'
 const logRange = () => IDBKeyRange.bound([LOG], [LOG, []])
@@ -83,8 +83,11 @@ export function changesBetween(a, b) {
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (k === '_stamp' || a[k] === b[k]) continue
     if (b[k] === undefined) out.push({ k, gone: true })
-    else if (Array.isArray(a[k]) && Array.isArray(b[k])) out.push({ k, ...listChanges(a[k], b[k]) })
-    else out.push({ k, all: b[k] })
+    else if (Array.isArray(a[k]) && Array.isArray(b[k])) {
+      // (another list object with the same records in the same places is no change)
+      const e = listChanges(a[k], b[k])
+      if (e.at.length || e.del.length || e.add.length) out.push({ k, ...e })
+    } else out.push({ k, all: b[k] })
   }
   return out
 }
@@ -114,8 +117,8 @@ function listChanges(a, b) {
   for (; i < a.length; i++) del.push(i)
   return { n: a.length, at, del, add: b.slice(j) }
 }
-// how many records an entry list carries (a very big change is better written as a whole copy)
-export const changeSize = (ch) => ch.reduce((n, e) => n + (e.at ? e.at.length + e.add.length : 1), 0)
+// how many records an entry list replaces, takes out and adds (a very big change is better written as a whole copy)
+export const changeSize = (ch) => ch.reduce((n, e) => n + (e.at ? e.at.length + e.del.length + e.add.length : 1), 0)
 // Lay changes on the data they were made from (the data is changed in place). False, and nothing done, when the data
 // is not what the changes were made from.
 export function applyChanges(db, ch) {
@@ -152,33 +155,70 @@ export function replay(db, recs) {
   db._stamp = st
   return db
 }
-// the whole copy and its change records, read together
+// the whole copy and its change records, read together; n = how many change records the device holds, and
+// stamp = the stamp stored beside them
 const readAll = async () => {
   const d = await idb()
   return new Promise((res, rej) => {
     const t = d.transaction(OS, 'readonly'),
       s = t.objectStore(OS)
     const a = s.get(KEY),
-      b = s.getAll(logRange())
-    t.oncomplete = () => res(replay(a.result, b.result))
+      b = s.getAll(logRange()),
+      c = s.get(STAMP)
+    t.oncomplete = () => res({ db: replay(a.result, b.result), n: b.result.length, stamp: c.result })
     t.onerror = () => rej(t.error)
   })
 }
 
-export async function readRaw() {
+// What this device holds. exact: the data is, record for record, what the device storage holds now (the whole copy
+// with every change record laid on it, up to the stored stamp), so the next save can be a change record against it.
+export async function readStored() {
   try {
     const v = await readAll()
-    if (v) return v
+    if (v.db) return { db: v.db, n: v.n, exact: !!v.stamp && v.db._stamp === v.stamp }
   } catch {
     /* fall back */
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw)
+    if (raw) return { db: JSON.parse(raw), n: 0, exact: false }
   } catch {
     /* none */
   }
-  return null
+  return { db: null, n: 0, exact: false }
+}
+export const readRaw = async () => (await readStored()).db
+
+// ── The first save after the app starts ──
+// The data just read is brought up to date in place before it is used (missing parts added, old history dropped).
+// To write the first save as a change record too, the app keeps the data AS IT WAS READ: shapeOf, taken before
+// anything touches it. changesBetween(that shape, the data now) is then what the device lacks.
+// Every list is copied (the records in it are the same ones), so a list that is added to in place still differs.
+export function shapeOf(db) {
+  const shape = { ...db }
+  for (const k of Object.keys(shape)) if (Array.isArray(shape[k])) shape[k] = [...shape[k]]
+  return shape
+}
+// A record that was only tidied in place (a missing shop id filled in, a name put in capitals) is the same object
+// in the shape and in the data, so no change record carries it: it is tidied again at the next start, to the same
+// result, until the next whole copy. That is only safe for steps that give the same result every time. A step that
+// must run ONCE marks itself in the settings, and so changes a part that is not a list: smallParts reads differently
+// before and after, and the app then writes the whole copy as it always did.
+// One text of every part that is not a list (settings, counters, …), the same whatever order the keys are in.
+export function smallParts(db) {
+  const inOrder = (v) =>
+    Array.isArray(v)
+      ? v.map(inOrder)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(
+            Object.keys(v)
+              .sort()
+              .map((k) => [k, inOrder(v[k])]),
+          )
+        : v
+  const parts = {}
+  for (const k of Object.keys(db).sort()) if (k !== '_stamp' && !Array.isArray(db[k])) parts[k] = inOrder(db[k])
+  return JSON.stringify(parts)
 }
 const announce = (db) => {
   try {

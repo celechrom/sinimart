@@ -5,6 +5,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { builds, launch, device } from './helpers.mjs'
 import { serve } from './serve.mjs'
+import { fakeCloud } from './fakecloud.mjs'
 
 let server, browser
 before(async () => {
@@ -35,8 +36,11 @@ const stored = (page) =>
             const count = (x) => ({
               sales: x.receipts.filter((y) => y.type === 'sale').length,
               stock: x.items.find((i) => i.barcode === '9556001000059').stockBy.st_1,
+              old: x.receipts.some((y) => y.id === 'r_old') || x.stockMoves.some((y) => y.id === 'm_old'),
+              company: x.settings.companyName || null,
+              limits: x.customers.every((y) => y.creditLimit !== undefined),
             })
-            const whole = count(d)
+            const whole = { ...count(d), stamp: d._stamp }
             const byFrom = new Map(recs.map((x) => [x.from, x]))
             let at = d._stamp,
               used = 0
@@ -65,6 +69,55 @@ const stored = (page) =>
           }
         }
       }),
+  )
+// The whole copy written again by hand, with everything read so far laid into it (as a version that writes no change
+// records leaves a device) and then changed: old records put in, settings and permissions taken back to an older shape.
+const rewrite = (page, how) =>
+  page.evaluate(
+    (how) =>
+      new Promise((res) => {
+        const r = indexedDB.open('sinimart-data')
+        r.onsuccess = () => {
+          const t = r.result.transaction('kv', 'readwrite'),
+            s = t.objectStore('kv')
+          const g = s.get('db'),
+            l = s.getAll(IDBKeyRange.bound(['log'], ['log', []]))
+          l.onsuccess = () => {
+            const d = g.result
+            const byFrom = new Map(l.result.map((x) => [x.from, x]))
+            for (let x, at = d._stamp, left = l.result.length; left > 0 && (x = byFrom.get(at)); left--, at = x.to)
+              for (const e of x.ch) {
+                if (e.gone) delete d[e.k]
+                else if (!e.at) d[e.k] = e.all
+                else {
+                  let list = d[e.k]
+                  for (const [i, v] of e.at) list[i] = v
+                  const dead = new Set(e.del)
+                  list = list.filter((_, i) => !dead.has(i))
+                  list.push(...e.add)
+                  d[e.k] = list
+                }
+              }
+            const long = Date.now() - 200 * 86400000
+            if (how.oldHistory) {
+              d.receipts.unshift({ id: 'r_old', no: 'OLD-1', type: 'sale', date: long, storeId: 'st_1', total: 1 })
+              d.receipts[0].lines = []
+              d.receipts[0].payments = []
+              d.stockMoves.unshift({ id: 'm_old', date: long, itemId: d.items[0].id, storeId: 'st_1', qty: -1 })
+            }
+            if (how.olderShape) {
+              delete d.settings.companyName
+              for (const c of d.customers) delete c.creditLimit
+            }
+            d._stamp = 'rewritten-' + Math.random().toString(36).slice(2)
+            s.put(d._stamp, 'stamp')
+            s.put(d, 'db')
+            s.delete(IDBKeyRange.bound(['log'], ['log', []]))
+          }
+          t.oncomplete = res
+        }
+      }),
+    how,
   )
 // change records are written unless the test switched them off on this device
 const logDevice = async (opts) => {
@@ -131,17 +184,123 @@ test('sales are written as small change records, and are all there after a resta
   )
   assert.ok(now.whole.sales < now.sales, 'the whole copy was not written again for them')
   assert.equal(now.stampOk, true)
-  // close and open the app: everything is read back; the first save after a start is a whole copy again
+  // close and open the app: everything is read back, and the next sale goes on from there
   button = await signIn(page)
   await sell(page, button)
   now = await settled(page, start.sales + 5)
   assert.equal(now.sales - start.sales, 5)
-  assert.equal(now.whole.sales, now.sales, 'the whole copy holds all five')
-  assert.equal(now.records, 0, 'and the change records are cleared')
   assert.equal(start.stock - now.stock, 5)
+  assert.equal(now.used, now.records)
+  assert.equal(now.stampOk, true)
   assert.deepEqual(d.errors, [])
   await d.context.close()
 })
+
+test('a restart does not write the whole shop data again', { timeout: 180000 }, async () => {
+  const d = await logDevice()
+  const { page } = d
+  let button = await signIn(page)
+  await page.waitForTimeout(500)
+  const start = await stored(page)
+  for (let k = 0; k < 3; k++) await sell(page, button)
+  const before = await settled(page, start.sales + 3)
+  assert.ok(before.records >= 2)
+  // close and open the app (as an update does, or the next morning), sign in and sell
+  button = await signIn(page)
+  await sell(page, button)
+  const now = await settled(page, start.sales + 4)
+  assert.equal(now.whole.stamp, before.whole.stamp, 'the whole copy was written again after the restart')
+  assert.ok(now.records > before.records, 'the sale after the restart is one more change record')
+  assert.equal(now.used, now.records, 'every record follows on from the one before, across the restart')
+  assert.equal(now.stampOk, true)
+  assert.equal(now.sales - start.sales, 4)
+  assert.equal(start.stock - now.stock, 4)
+  // and again: what the app reads back is all of it (its next sale is counted from the right stock and list)
+  button = await signIn(page)
+  await button('Menu', { exact: true }).click()
+  await page.locator('aside.drawer nav [data-page="receipts"]').click()
+  await page.locator('.tbl tbody tr, .list-item').first().waitFor()
+  await button('Menu', { exact: true }).click()
+  await page.locator('aside.drawer nav [data-page="pos"]').first().click()
+  await sell(page, button)
+  const end = await settled(page, start.sales + 5)
+  assert.equal(end.sales - start.sales, 5)
+  assert.equal(start.stock - end.stock, 5)
+  assert.equal(end.used, end.records)
+  assert.equal(end.stampOk, true)
+  assert.equal(end.whole.stamp, before.whole.stamp)
+  assert.deepEqual(d.errors, [])
+  await d.context.close()
+})
+
+test('history dropped at start-up stays dropped after the next restart', { timeout: 180000 }, async () => {
+  const d = await logDevice()
+  await d.context.addInitScript(fakeCloud) // a till connected to the cloud keeps 90 days of history
+  const { page } = d
+  let button = await signIn(page)
+  await sell(page, button)
+  const first = await settled(page, 1)
+  // a sale and a stock move from 200 days ago are on the device
+  await rewrite(page, { oldHistory: true })
+  const had = await stored(page)
+  assert.equal(had.whole.old, true)
+  assert.equal(had.records, 0)
+  // the app starts: they are dropped from what it works with; the first save says so as a change record
+  button = await signIn(page)
+  await sell(page, button)
+  const now = await settled(page, first.sales + 1)
+  assert.equal(now.old, false, 'the old sale is still there when the copy and its records are read together')
+  assert.equal(now.whole.old, true, 'the whole copy itself was not written again')
+  assert.equal(now.whole.stamp, had.whole.stamp)
+  assert.ok(now.records >= 1 && now.used === now.records)
+  assert.equal(now.sales - first.sales, 1)
+  // the next start reads the same: no old sale, and the new one is there
+  button = await signIn(page)
+  await sell(page, button)
+  const end = await settled(page, first.sales + 2)
+  assert.equal(end.old, false)
+  assert.equal(end.sales - first.sales, 2)
+  // (stock is not looked at here: with a cloud, the stock a till shows is the cloud's, and the stand-in cloud has none)
+  assert.equal(end.used, end.records)
+  assert.equal(end.stampOk, true)
+  assert.deepEqual(d.errors, [])
+  await d.context.close()
+})
+
+test(
+  'when starting changes a part that is not a list, the whole copy is written, as before',
+  { timeout: 180000 },
+  async () => {
+    const d = await logDevice()
+    const { page } = d
+    let button = await signIn(page)
+    await sell(page, button)
+    const first = await settled(page, 1)
+    // data in an older shape: the settings have no company name yet, and customers no credit limit
+    await rewrite(page, { olderShape: true })
+    const had = await stored(page)
+    assert.deepEqual([had.whole.company, had.whole.limits], [null, false])
+    // The app starts and fills both in. The customers are changed where they are (no change record would carry them),
+    // and the settings show that something was brought up to date: so the whole copy is written.
+    button = await signIn(page)
+    await sell(page, button)
+    const now = await settled(page, first.sales + 1)
+    assert.notEqual(now.whole.stamp, had.whole.stamp, 'the whole copy was not written')
+    assert.ok(now.company, 'the company name is stored')
+    assert.equal(now.limits, true, 'the customers are stored with their limit')
+    assert.equal(now.sales - first.sales, 1)
+    // after that, a restart goes back to change records
+    button = await signIn(page)
+    await sell(page, button)
+    const end = await settled(page, first.sales + 2)
+    assert.deepEqual([end.company, end.limits], [now.company, true])
+    assert.equal(end.whole.stamp, now.whole.stamp)
+    assert.equal(end.sales - first.sales, 2)
+    assert.equal(end.stampOk, true)
+    assert.deepEqual(d.errors, [])
+    await d.context.close()
+  },
+)
 
 test('an app that only reads change records (what the shops run now) loses nothing', { timeout: 180000 }, async () => {
   const d = await logDevice()

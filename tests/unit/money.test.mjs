@@ -2,6 +2,8 @@
 import './resolve.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { produce, setAutoFreeze } from 'immer'
+setAutoFreeze(false)
 
 const { seedDb } = await import('../../src/core/data.js')
 const { calcTicket, takeReceiptNo, buildReceipt, isVariableDisc, discLabel } = await import('../../src/sales/ticket.js')
@@ -115,6 +117,18 @@ test('receipt numbers are never reused', () => {
   const d = { settings: { nextReceiptNo: 1 }, receipts: [{ no: '00001' }, { no: '00002' }] }
   assert.equal(takeReceiptNo(d), '00003')
   assert.equal(takeReceiptNo(d), '00004')
+})
+
+test('takeReceiptNo skips a number used by a receipt added in the same change', () => {
+  const db = { settings: { nextReceiptNo: 3 }, receipts: [{ no: '00001' }, { no: '00002' }] }
+  const out = produce(db, (d) => {
+    d.receipts.push({ no: '00003' }) // an exchange writes the return first
+    d.receipts.push({ no: 4 }) // (a number kept as a number counts too)
+    assert.equal(takeReceiptNo(d), '00005')
+    d.receipts.push({ no: '00006' })
+    assert.equal(takeReceiptNo(d), '00007')
+  })
+  assert.equal(out.settings.nextReceiptNo, 8)
 })
 
 test('a refund never gives back more than was paid, split by how it was paid', () => {

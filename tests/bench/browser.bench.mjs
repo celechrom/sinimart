@@ -121,9 +121,23 @@ if (process.env.BENCH_ONLY === 'start') {
 }
 await take()
 
-// 2. selling: scan one item, charge, cash
+// 2. signing in: the first change after a start (who signed in) is the first save after it
 await page.keyboard.type('2222')
 await button('Menu', { exact: true }).waitFor()
+await page.waitForTimeout(settle * 2)
+const first = await take()
+console.log(
+  'START  signing in: screen busy until the till is ready'.padEnd(58),
+  ms(first.busy),
+  ` (longest freeze ${Math.round(first.longest)} ms)`,
+)
+console.log(
+  'START  of which: the first save after the start'.padEnd(58),
+  ms(first.saveMs),
+  ` (${first.saves} write${first.saves === 1 ? '' : 's'})`,
+)
+
+// 3. selling: scan one item, charge, cash
 await button('Menu', { exact: true }).click()
 await page.locator('aside.drawer nav').getByRole('button', { name: 'Shift' }).click()
 await page.getByLabel(/starting cash/i).fill('100')
@@ -171,7 +185,7 @@ console.log(
   ` (${mid(saves)} write${mid(saves) === 1 ? '' : 's'})`,
 )
 
-// 3. searching: typing four letters
+// 4. searching: typing four letters
 await take()
 await button('Search', { exact: true })
   .click()
@@ -194,7 +208,7 @@ if (await box.count()) {
   )
 }
 
-// 4. Back Office: the Sales by item report, and typing in its search box
+// 5. Back Office: the Sales by item report, and typing in its search box
 const bo = await context.newPage()
 bo.setDefaultTimeout(120000)
 await (await context.newCDPSession(bo)).send('Emulation.setCPUThrottlingRate', { rate: slow })

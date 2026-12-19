@@ -288,3 +288,101 @@ test('rows that arrive live within a moment are applied together', async () => {
   await new Promise((r) => setTimeout(r, LIVE_WAIT_MS + 80))
   assert.equal(got.length, 1, 'a stopped engine applies nothing (the next pull brings the rows)')
 })
+
+// ── The first save after a start ──
+// What was read is remembered as it was (shapeOf) before it is brought up to date in place. The first change
+// record must then take what the device holds to what the app has now.
+const { shapeOf, smallParts } = await import('../../src/core/persist.js')
+// what bringing data up to date does to a record in place: the same result however often it runs
+const tidy = (db) => {
+  for (const i of db.items) i.priceBy = i.priceBy || {}
+  for (const r of db.receipts) if (!r.storeId) r.storeId = 'st_1'
+  return db
+}
+const noStamp = (db) => {
+  const c = { ...db }
+  delete c._stamp
+  return c
+}
+
+test('what the device holds, plus the first change record after a start, is the data as it is now', () => {
+  const rnd = rng(31)
+  let carried = 0
+  for (let round = 0; round < 500; round++) {
+    const held = shop(rnd, 10 + Math.floor(rnd() * 25)) // what the device holds
+    for (const r of held.receipts) if (rnd() < 0.2) delete r.storeId
+    held.oldList = [{ id: 'old_1' }, { id: 'old_2' }]
+    const raw = structuredClone(held) // as the app reads it when it starts
+    const shape = shapeOf(raw),
+      small = smallParts(raw)
+    // brought up to date in place, the way migrate and prune do it
+    tidy(raw)
+    raw.settings = { ...raw.settings } // always a new object, with the same content
+    if (rnd() < 0.3) raw.vouchers = raw.vouchers || [] // a list this copy did not have yet
+    if (rnd() < 0.3) raw.stockMoves = raw.stockMoves.filter((_, k) => k % 3) // history dropped: a new, shorter list
+    if (rnd() < 0.2) raw.receipts = raw.receipts.filter((r) => r.total % 4)
+    if (rnd() < 0.2) raw.openTickets.push({ id: 't_start' + round, name: 'ADDED IN PLACE', lines: [] })
+    if (rnd() < 0.2) raw.openTickets.splice(0, 1)
+    if (rnd() < 0.2) delete raw.oldList // a list that is no longer kept
+    assert.equal(smallParts(raw), small, 'no part that is not a list was changed')
+    // then the screens change things (sign-in, a sale, …) before the first save
+    let now = raw
+    for (let k = Math.floor(rnd() * 3); k > 0; k--) now = randomEdit(now, rnd)
+    const ch = structuredClone(changesBetween(shape, now))
+    carried += changeSize(ch)
+    const disk = structuredClone(held)
+    assert.equal(applyChanges(disk, ch), true, 'round ' + round)
+    // the next start reads that, and tidies the records the change did not carry
+    assert.deepEqual(noStamp(tidy(disk)), noStamp(structuredClone(now)), 'round ' + round)
+  }
+  assert.ok(carried > 2000, `the rounds carried only ${carried} records`)
+})
+
+test('after a start, a list nobody touched makes no entry; records taken out count towards a big change', () => {
+  const db = shop(rng(2))
+  assert.deepEqual(changesBetween(shapeOf(db), db), [])
+  assert.deepEqual(changesBetween(shapeOf(db), { ...db, _stamp: 'other' }), [])
+  const less = { ...db, receipts: db.receipts.slice(10), items: [...db.items] }
+  const ch = changesBetween(shapeOf(db), less)
+  assert.deepEqual(
+    ch.map((e) => e.k),
+    ['receipts'],
+  )
+  assert.equal(changeSize(ch), 10)
+  // the shape keeps the lists as they were read, even when one is added to in place afterwards
+  const shape = shapeOf(db)
+  db.notes.push('in place')
+  assert.deepEqual(changesBetween(shape, db), [{ k: 'notes', n: 2, at: [], del: [], add: ['in place'] }])
+})
+
+test('the parts that are not lists read the same whatever order their keys are in, and differently for any other value', () => {
+  const a = () => ({
+    _stamp: 's1',
+    settings: { storeName: 'S', pay: ['Cash', 'QR'], deep: { x: 1, y: [1, { p: 1, q: 2 }] }, permsV5: true },
+    counters: { po: 1, to: 2 },
+    items: [{ id: 1 }],
+  })
+  const b = {
+    items: [],
+    counters: { to: 2, po: 1 },
+    settings: { permsV5: true, deep: { y: [1, { q: 2, p: 1 }], x: 1 }, pay: ['Cash', 'QR'], storeName: 'S' },
+    _stamp: 's2',
+  }
+  assert.equal(smallParts(a()), smallParts(b))
+  const changes = [
+    (d) => (d.settings.storeName = 'T'),
+    (d) => d.settings.pay.reverse(),
+    (d) => (d.settings.deep.y[1].q = 3),
+    (d) => (d.settings.deep.x = '1'),
+    (d) => delete d.settings.permsV5,
+    (d) => (d.settings.permsV6 = true),
+    (d) => delete d.counters,
+    (d) => (d.ocrAliases = {}),
+    (d) => (d.settings = null),
+  ]
+  for (const change of changes) {
+    const d = a()
+    change(d)
+    assert.notEqual(smallParts(d), smallParts(b), String(change))
+  }
+})
