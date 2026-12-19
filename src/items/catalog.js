@@ -161,6 +161,6 @@ function viewOf(i, storeId) {
 }
 export const viewItems = (db, storeId) =>
   ofList(db.items, 'as seen at ' + storeId, (l) =>
-    // (inside a change the items are being written to: nothing is kept for them)
-    l.map(isDraft(l) ? (i) => makeView(i, storeId) : (i) => viewOf(i, storeId)),
+    // (inside a change the items are stand-ins that are being written to: nothing is kept for those)
+    l.map((i) => (isDraft(i) ? makeView(i, storeId) : viewOf(i, storeId))),
   )

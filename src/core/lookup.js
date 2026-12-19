@@ -15,8 +15,13 @@ export function ofList(list, name, make) {
   if (isDraft(list)) return make(list)
   let k = kept.get(list)
   if (!k || k.n !== list.length) kept.set(list, (k = { n: list.length, made: new Map() }))
-  if (!k.made.has(name)) k.made.set(name, make(list))
-  return k.made.get(name)
+  if (k.made.has(name)) return k.made.get(name)
+  const made = make(list)
+  // A list put together inside a change (d.x = d.x.filter(…)) is a plain list of stand-ins. When the change ends
+  // that very list holds the real records and the stand-ins stop working: what was worked out from them must not
+  // be handed to the next screen. So nothing is kept for a list while any of its records is a stand-in.
+  if (!list.some(isDraft)) k.made.set(name, made)
+  return made
 }
 function mapById(list) {
   const m = new Map()

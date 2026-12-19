@@ -214,6 +214,24 @@ test('the shop view of every item equals a fresh one after any change', () => {
   }
 })
 
+test('the shop view asked for inside a change, on a list put together there, is not kept', () => {
+  const rnd = rng(12)
+  const base = shop(rnd, 30)
+  let inside
+  const next = produce(base, (d) => {
+    d.items = d.items.filter((i, k) => k % 3)
+    inside = viewItems(d, 'st_1').map((v) => v.id)
+  })
+  assert.deepEqual(
+    inside,
+    next.items.map((i) => i.id),
+  )
+  // every part of every view can still be read, and is what a fresh view gives
+  for (const s of ['st_1', 'st_2', ALL])
+    assert.deepEqual(JSON.parse(JSON.stringify(viewItems(next, s))), JSON.parse(JSON.stringify(plainView(next, s))), s)
+  assert.equal(viewItems(next, 'st_1'), viewItems(next, 'st_1'))
+})
+
 test('an item that did not change keeps its view, and the same items give the same list', () => {
   const rnd = rng(9)
   const a = shop(rnd, 40)

@@ -95,3 +95,38 @@ test('groupBy gives what filter() gives, in the same order, and keeps one Map pe
   assert.equal(groupBy(next.list, 'parentId').get('p1').at(-1).id, 'new')
   assert.ok(!(groupBy(list, 'parentId').get('p1') || []).some((x) => x.id === 'new'))
 })
+
+test('a list put together inside a change is not kept with the stand-ins of its records', () => {
+  const base = {
+    stockMoves: [
+      { id: 'm1', itemId: 'a', qty: 1 },
+      { id: 'm2', itemId: 'a', qty: 2 },
+      { id: 'm3', itemId: 'b', qty: 3 },
+    ],
+  }
+  let inside
+  const next = produce(base, (d) => {
+    // the usual way a record is taken out: a new list of the records that stay (each still a stand-in here)
+    d.stockMoves = d.stockMoves.filter((m) => m.id !== 'm2')
+    inside = d.stockMoves
+    assert.equal(byId(d.stockMoves).get('m3').qty, 3)
+    assert.equal(groupBy(d.stockMoves, 'itemId').get('a').length, 1)
+  })
+  // that very list is now the real one, with the real records in it
+  assert.equal(next.stockMoves, inside)
+  assert.equal(byId(next.stockMoves).get('m3').qty, 3)
+  assert.equal(byId(next.stockMoves).get('m3'), next.stockMoves[1])
+  assert.equal(groupBy(next.stockMoves, 'itemId').get('a')[0], next.stockMoves[0])
+  // and from here on it is kept like any other list
+  assert.equal(byId(next.stockMoves), byId(next.stockMoves))
+  // the same when records were added to the stand-ins, or only some of them were replaced
+  const more = produce(next, (d) => {
+    d.stockMoves = [...d.stockMoves, { id: 'm9', itemId: 'b', qty: 9 }]
+    assert.equal(byId(d.stockMoves).get('m9').qty, 9)
+    d.stockMoves = d.stockMoves.map((m) => (m.id === 'm1' ? { ...m, qty: 5 } : m))
+    assert.equal(byId(d.stockMoves).get('m1').qty, 5)
+  })
+  assert.deepEqual([...byId(more.stockMoves).values()], more.stockMoves)
+  assert.equal(byId(more.stockMoves).get('m3').qty, 3)
+  assert.equal(groupBy(more.stockMoves, 'itemId').get('b').length, 2)
+})
