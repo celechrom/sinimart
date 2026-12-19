@@ -75,18 +75,25 @@ Updates install over the old app only when signed with the same key. For a perma
 ## Tests
     npm test              # money, refunds, QR, import, sync, AI function, database rules (a few seconds)
     npm run test:browser  # every screen on phone and computer, popups, a first day of selling (a few minutes)
-    npm run lint
+    npm run lint          # code checker (no warnings allowed), formatting, and the structure check below
+    npm run format        # lays the code out (Prettier); `npm run lint` fails on a file that is not laid out
 
 The browser tests need Chromium once: `npx playwright install chromium`. GitHub runs all of this on every change (Actions → **Tests**), and an update to the shops stops if `npm test` fails. Rolling back never waits for tests. The tests use a stand-in database and a stand-in AI, never the shop's cloud.
 
 ## Source map (src/)
 - `PosApp.jsx`, `BoApp.jsx`, `CdsApp.jsx` — the till, the Back Office and the customer display · `BackOffice.jsx` — the Back Office menu (one list: page, menu entry, permission)
-- `core/` — shop data on the device (`useSharedDb.js`, `persist.js`, `data.js`), cloud sync (`cloud.js`), shops (`shops.js`), roles and permissions (`perms.js`), formats (`format.js`), device-only settings (`device.js`), which shift a till or Back Office works in (`shifts.js`), the Android app link (`native.js`), owner alerts, translations, shared screen parts (`ui.jsx`)
+- `core/` — shop data on the device (`useSharedDb.js`, `persist.js`, `data.js`), cloud sync (`cloud.js`), shops (`shops.js`), roles and permissions (`perms.js`), formats (`format.js`), finding a record by its id or a group by a field without reading the list again (`lookup.js`), the A–Z view of the data the screens draw from (`sorted.js`), device-only settings (`device.js`), which shift a till or Back Office works in (`shifts.js`), the Android app link (`native.js`), owner alerts, translations, shared screen parts (`ui.jsx`)
 - `items/` — item list and editor, catalogue (scans, search, prices), units, price history, price tags, posters, promotions, bulk pricing
-- `sales/` — the till (`POS.jsx`, `Payment.jsx`), ticket totals and receipts (`ticket.js`), promotions, refunds, receipts screen, customer display link
+- `sales/` — the till (`POS.jsx`, `Payment.jsx`) and its parts: item tiles and rows (`ItemTile.jsx`), the ticket's lines (`TicketLines.jsx`), its pop-ups (`TicketPrompts.jsx`, `LineModal.jsx`, `CustomerModal.jsx`, `OpenTicketsModal.jsx`, `ShelfSettings.jsx`), the scanner's keyboard listener (`useWedgeScanner.js`), the questions before charging (`chargeChecks.js`), the ticket being rung up (`ticketDraft.js`), a saved ticket's record and history (`ticketRecord.js`, `ticketEvents.js`), the shelves (`shelf.js`) · ticket totals and receipts (`ticket.js`), the printed receipt (`ReceiptPaper.jsx`), promotions, refunds, receipts screen, customer display link
 - `money/` — every money write (`money.js`), payment kinds, shifts and the cash drawer, vouchers, expenses and profit & loss, quotations / invoices / bills
 - `customers/` — customers, credit (hutang) and prepaid · `stock/` — stock & valuation, receiving (with `ocr/`), purchase orders, transfers, suppliers, expiry, bundles · `staff/` — employees, time clock, manager PIN
 - `reports/` — sales summary, reports, monthly, accounting export, void log · `devices/` — printers, scanner, displays · `ai/` — the AI assistant · `settings/` — settings, setup, shops and roles, cloud sync screen
+
+## Working on the code
+- One screen or one set of rules per file. `npm run lint` also runs `node scripts/dev/graph.mjs --check`: no import loops, no two files whose names differ only by capital letters (a Mac cannot build those), no source file over 75 KB. `node scripts/dev/graph.mjs` prints the whole picture (biggest files and functions, what `core/` takes from the feature folders).
+- `node scripts/dev/move.mjs <from> <to> <Name>[,<Name>…]` moves top-level code to another file and rewrites every import; `node scripts/dev/rename.mjs <old path> <new path>` renames a file the same way. `node scripts/dev/bundlediff.mjs <distA> <distB>` lists every place two builds differ. `node scripts/dev/screens.mjs <old build> <new build> [en|ms]` opens every screen of both with the same data, clock and taps and compares them letter for letter.
+- Speed: `npm run bench` (the rules, on a shop's worth of data), `npm run bench:browser`, `npm run bench:screens`, `npm run bench:typing` (the built app in a browser slowed to a shop tablet; add `90` for 90 days of sales; `BENCH_BUILD=<dist>` measures another build). Numbers before and after the December 2026 clean-up: `docs/superpowers/plans/2026-12-19-baseline.txt`.
+- Once the shop data is on screen, a list or a record in it is never changed in place: every change goes through `setDb` (immer), which makes new ones. `lookup.js`, `sorted.js` and `items/catalog.js` keep what they worked out per list or record and rely on it. Bringing saved data up to date at a start is the one place that changes records in place, before anything is shown; the rule for adding a step there is written above `migrate` in `core/data.js`.
 
 ## AI assistant (Claude)
 
