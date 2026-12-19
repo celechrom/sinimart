@@ -5,9 +5,8 @@ import { createPortal } from 'react-dom'
 import { Printer, Search, Plus, Trash2, Tags, X, SlidersHorizontal } from 'lucide-react'
 import { money, fmtDate, rightNow } from '../core/format'
 import { toast, askConfirm, PrintBus, printWhenDrawn, rowButton } from '../core/ui'
-import { priceOf } from './catalog'
+import { priceOf, findCode, searchItems } from './catalog'
 import { useStore } from '../core/store'
-import { findCode } from './catalog'
 import { unitsOf } from './units'
 import { promoPriceFor, activePromos } from '../sales/promotions'
 import {
@@ -20,7 +19,6 @@ import {
   sendLabel,
 } from '../devices/printer'
 import { readText, writeText } from '../core/device'
-import { searchItems } from './catalog'
 import { SIZES } from './tagLayout'
 import { LabelBody } from './LabelBody'
 import { rasterLabel } from './labelRaster'

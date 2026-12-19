@@ -1,8 +1,7 @@
 // Back Office → Expiry dates.
 import { useState, useMemo } from 'react'
 import { Sparkles, CalendarClock, Percent, PackageX } from 'lucide-react'
-import { aiReady } from '../ai/ai'
-import { suggestClearance } from '../ai/ai'
+import { aiReady, suggestClearance } from '../ai/ai'
 import { money, uid, isoDay, fmtDate } from '../core/format'
 import { useStore } from '../core/store'
 import { askConfirm, toast, Toolbar } from '../core/ui'
