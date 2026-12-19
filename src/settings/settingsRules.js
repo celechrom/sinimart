@@ -1,7 +1,8 @@
 // Settings: what is checked before saving, and how the form becomes the saved settings.
-import { phoneOk, phoneMsg } from '../core/format'
+import { phoneOk, phoneMsg, uid } from '../core/format'
 import { TICKET_NAME_MAX, clip, RESERVED_PAY } from '../core/valid'
 import { payKind } from '../money/payKinds'
+import { byId } from '../core/lookup'
 
 export const RECEIPT_LINE_MAX = 120
 
@@ -88,3 +89,25 @@ export const cleanSettings = (f) => ({
 
 // counters and flags that only the app itself moves — a settings form never writes them
 export const SETTINGS_NEVER_FROM_FORM = ['nextReceiptNo', 'demo', 'liveSince', 'shiftRuleV2', 'lockDefault5']
+
+// Save a tax (a new one gets its id here). onItems: 'all' puts it on every item, a category's id puts it on the
+// items of that category and on their sizes (a size follows its parent), '' leaves the items as they are.
+export function saveTax(d, tax, onItems) {
+  let id = tax.id
+  if (id)
+    Object.assign(
+      d.taxes.find((t) => t.id === id),
+      tax,
+    )
+  else {
+    id = uid('t_')
+    d.taxes.push({ ...tax, id })
+  }
+  if (!onItems) return
+  const item = byId(d.items) // made once: looking the parent up in the list for every item took seconds
+  for (const i of d.items) {
+    if (onItems !== 'all' && i.categoryId !== onItems && item.get(i.parentId)?.categoryId !== onItems) continue
+    i.taxIds = i.taxIds || []
+    if (!i.taxIds.includes(id)) i.taxIds.push(id)
+  }
+}

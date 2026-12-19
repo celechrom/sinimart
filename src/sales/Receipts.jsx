@@ -17,6 +17,7 @@ import { buildReceipt, takeReceiptNo } from './ticket'
 import { ReceiptView } from './TicketLog'
 import { storeName, ALL } from '../core/shops'
 import { can } from '../core/perms'
+import { byId } from '../core/lookup'
 
 export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
   const s = db.settings
@@ -232,7 +233,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
                   </div>
                 </td>
                 <td className="hide-sm">
-                  <div className="cell-clip">{db.customers.find((c) => c.id === r.customerId)?.name || '—'}</div>
+                  <div className="cell-clip">{byId(db.customers).get(r.customerId)?.name || '—'}</div>
                 </td>
                 <td>
                   {r.type === 'ticket_payment' ? (

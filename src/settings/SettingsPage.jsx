@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Download, Plus, Upload, Trash2 } from 'lucide-react'
 import { migrate } from '../core/data'
-import { downloadFile, r2, uid } from '../core/format'
+import { downloadFile, r2 } from '../core/format'
 import { toast, Modal, Field, askConfirm, SwitchRow, rowButton } from '../core/ui'
 import { sameName, NAME_MAX } from '../core/valid'
 import { DeviceSettings } from '../devices/Devices'
@@ -20,6 +20,7 @@ import {
   RECEIPT_LINE_MAX,
   dedupe,
   negMode,
+  saveTax,
 } from './settingsRules'
 import { DangerZone } from './DangerZone'
 
@@ -609,27 +610,7 @@ export function SettingsPage({ db, setDb, cloud, user }) {
                   const applyAll = v.applyAll
                   delete v.applyAll
                   setDb((d) => {
-                    let id = v.id
-                    if (id)
-                      Object.assign(
-                        d.taxes.find((t) => t.id === id),
-                        v,
-                      )
-                    else {
-                      id = uid('t_')
-                      d.taxes.push({ ...v, id })
-                    }
-                    if (applyAll)
-                      d.items.forEach((i) => {
-                        if (
-                          applyAll !== 'all' &&
-                          i.categoryId !== applyAll &&
-                          d.items.find((p) => p.id === i.parentId)?.categoryId !== applyAll
-                        )
-                          return
-                        i.taxIds = i.taxIds || []
-                        if (!i.taxIds.includes(id)) i.taxIds.push(id)
-                      })
+                    saveTax(d, v, applyAll)
                     return d
                   })
                   setTax(null)

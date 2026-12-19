@@ -12,6 +12,7 @@ import { lowLevel } from './stockRules'
 import { ALL, storeName } from '../core/shops'
 import { can } from '../core/perms'
 import { stockOf, addStock } from './levels'
+import { byId } from '../core/lookup'
 
 // Inventory (per shop)
 const REASONS = ['Receive items', 'Inventory count', 'Loss', 'Damage', 'Expired', 'Return to supplier']
@@ -172,10 +173,7 @@ export function Inventory({ db, setDb, user }) {
                     {!one &&
                       db.stores.map((x) => (
                         <td key={x.id} className="num hide-sm">
-                          {stockOf(
-                            db.items.find((y) => y.id === i.id),
-                            x.id,
-                          )}
+                          {stockOf(byId(db.items).get(i.id), x.id)}
                           {i.sharedStock && <div className="muted small">shared</div>}
                         </td>
                       ))}
@@ -223,7 +221,7 @@ export function Inventory({ db, setDb, user }) {
               {damaged.map((x) => (
                 <tr key={x.id}>
                   <td className="small nowrap">{fmtDT(x.at)}</td>
-                  <td>{db.items.find((i) => i.id === x.itemId)?.name || '—'}</td>
+                  <td>{byId(db.items).get(x.itemId)?.name || '—'}</td>
                   {!one && <td className="hide-sm">{storeName(db, x.storeId)}</td>}
                   <td className="num">{x.qty}</td>
                   <td className="hide-sm small">
@@ -382,7 +380,7 @@ export function Inventory({ db, setDb, user }) {
                   <tr key={x.id}>
                     <td>{fmtDT(x.date)}</td>
                     {!one && <td className="hide-sm">{storeName(db, x.storeId)}</td>}
-                    <td>{db.items.find((i) => i.id === x.itemId)?.name || '—'}</td>
+                    <td>{byId(db.items).get(x.itemId)?.name || '—'}</td>
                     <td>{x.reason}</td>
                     <td className="num" style={{ color: x.qty < 0 ? 'var(--danger)' : 'var(--ok)' }}>
                       {x.qty > 0 ? '+' : ''}

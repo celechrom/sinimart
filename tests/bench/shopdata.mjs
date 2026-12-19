@@ -201,7 +201,8 @@ export function shopData({ days = 7, items = 5400, perDay = 400, seed = 7 } = {}
         changes: [{ f: 'price', from: '2.50', to: '3.00' }],
       })
   }
-  db.tagQueue = Array.from({ length: 1250 }, (_, k) => ({ id: 'tq_' + k, itemId: db.items[k].id }))
+  // tags waiting to be printed after a round of price changes (the queue holds the item's id and when it changed)
+  db.tagQueue = Array.from({ length: 1250 }, (_, k) => ({ id: db.items[k].id, at: now - k * 1000 }))
   db.salePages = [
     {
       id: 'sp_1',

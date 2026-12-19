@@ -13,6 +13,7 @@ import { searchItems } from '../items/catalog'
 import { pad } from './poRules'
 import { storeName, ALL } from '../core/shops'
 import { stockOf, addStock } from './levels'
+import { byId } from '../core/lookup'
 
 // Transfers between shops
 const TO_STATUS = {
@@ -561,10 +562,7 @@ function TransferEditor({ db, user, t: init, lockFrom, lockTo, onClose, onSend }
           : ''
   const units = r2(t.lines.reduce((a, l) => a + (Number(l.qty) || 0), 0))
   const value = r2(
-    t.lines.reduce(
-      (a, l) => a + (Number(l.qty) || 0) * (Number(db.items.find((i) => i.id === l.itemId)?.cost) || 0),
-      0,
-    ),
+    t.lines.reduce((a, l) => a + (Number(l.qty) || 0) * (Number(byId(db.items).get(l.itemId)?.cost) || 0), 0),
   )
   const sendNow = async () => {
     if (why) return
@@ -683,7 +681,7 @@ function TransferEditor({ db, user, t: init, lockFrom, lockTo, onClose, onSend }
         </thead>
         <tbody>
           {t.lines.map((l, k) => {
-            const it = db.items.find((i) => i.id === l.itemId)
+            const it = byId(db.items).get(l.itemId)
             const src = stockOf(it, t.from)
             return (
               <tr key={l.itemId}>
@@ -777,7 +775,7 @@ function ReceiveTransfer({ db, t, onClose, onSave }) {
         <tbody>
           {t.lines.map((l) => (
             <tr key={l.itemId}>
-              <td>{db.items.find((i) => i.id === l.itemId)?.name}</td>
+              <td>{byId(db.items).get(l.itemId)?.name}</td>
               <td className="num">{l.qty}</td>
               <td className="num">
                 <input

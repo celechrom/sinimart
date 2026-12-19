@@ -2,6 +2,7 @@
 // app already keeps (sales, shifts, voids, stock, tickets, clock in/out).
 import { money } from '../core/format'
 import { storeName } from '../core/shops'
+import { byId } from '../core/lookup'
 
 export const GROUPS = {
   sales: 'Sales',
@@ -82,22 +83,24 @@ function changeText(db, c) {
 export function activityFeed(db, { since = 0, canCost = true, auditNames = {} } = {}) {
   const out = []
   const m = (n) => money(n, db.settings)
-  const add = (at, group, what, detail, storeId, by, amount) => {
-    if (at >= since)
-      out.push({
-        at,
-        group,
-        what,
-        detail: detail || '',
-        storeId: storeId || null,
-        by: by || null,
-        amount: amount ?? null,
-      })
-  }
-  const itemName = (id) => db.items.find((i) => i.id === id)?.name || 'Item no longer listed'
+  // A line is written only when its time falls in the period. After some months nearly every record is older than
+  // that, and writing a line for each of them first (to throw it away) kept this screen waiting for seconds.
+  const on = (at) => at >= since
+  const add = (at, group, what, detail, storeId, by, amount) =>
+    out.push({
+      at,
+      group,
+      what,
+      detail: detail || '',
+      storeId: storeId || null,
+      by: by || null,
+      amount: amount ?? null,
+    })
+  const itemName = (id) => byId(db.items).get(id)?.name || 'Item no longer listed'
   let firstLogged = Infinity
   for (const e of db.activityLog || []) {
-    if (e.at < firstLogged) firstLogged = e.at
+    if (e.at < firstLogged) firstLogged = e.at // of the whole log, not only the period
+    if (!on(e.at)) continue
     const changes = (e.changes || []).filter((c) => canCost || !COST_FIELD.test(c.f))
     if (e.action === 'changed' && e.changes?.length && !changes.length) continue
     if (e.coll === 'session')
@@ -124,6 +127,7 @@ export function activityFeed(db, { since = 0, canCost = true, auditNames = {} } 
       )
   }
   for (const e of db.auditLog || []) {
+    if (!on(e.at)) continue
     const group = [
       'payout',
       'float_differs',
@@ -149,7 +153,7 @@ export function activityFeed(db, { since = 0, canCost = true, auditNames = {} } 
     )
   }
   for (const r of db.receipts || [])
-    if (r.type !== 'refund' && r.type !== 'ticket_payment')
+    if (on(r.date) && r.type !== 'refund' && r.type !== 'ticket_payment')
       add(
         r.date,
         'sales',
@@ -160,13 +164,15 @@ export function activityFeed(db, { since = 0, canCost = true, auditNames = {} } 
         r.total,
       )
   for (const s of db.shifts || []) {
-    add(s.openedAt, 'cash', 'Shift opened', `Starting cash ${m(s.startCash || 0)}`, s.storeId, s.openedBy)
-    if (s.closedAt) add(s.closedAt, 'cash', 'Shift closed', `Counted ${m(s.actualCash || 0)}`, s.storeId, s.closedBy)
+    if (on(s.openedAt))
+      add(s.openedAt, 'cash', 'Shift opened', `Starting cash ${m(s.startCash || 0)}`, s.storeId, s.openedBy)
+    if (s.closedAt && on(s.closedAt))
+      add(s.closedAt, 'cash', 'Shift closed', `Counted ${m(s.actualCash || 0)}`, s.storeId, s.closedBy)
     for (const v of s.moves || [])
-      if (v.kind === 'in') add(v.at, 'cash', 'Cash paid in', v.note, s.storeId, v.by, v.amount)
+      if (v.kind === 'in' && on(v.at)) add(v.at, 'cash', 'Cash paid in', v.note, s.storeId, v.by, v.amount)
   }
   for (const x of db.stockMoves || [])
-    if (!TOLD.has(x.reason))
+    if (on(x.date) && !TOLD.has(x.reason))
       add(
         x.date,
         'stock',
@@ -176,7 +182,7 @@ export function activityFeed(db, { since = 0, canCost = true, auditNames = {} } 
         x.by,
       )
   for (const t of db.ticketHistory || [])
-    if (TICKET[t.why])
+    if (on(t.at) && TICKET[t.why])
       add(
         t.at,
         'tickets',
@@ -187,12 +193,12 @@ export function activityFeed(db, { since = 0, canCost = true, auditNames = {} } 
         t.why === 'part_paid' ? ((t.payments || []).slice(-1)[0]?.amount ?? t.total) : t.total,
       )
   for (const t of db.timecards || []) {
-    add(t.in, 'people', 'Clocked in', '', t.storeId, t.employeeId)
-    if (t.out) add(t.out, 'people', 'Clocked out', '', t.storeId, t.employeeId)
+    if (on(t.in)) add(t.in, 'people', 'Clocked in', '', t.storeId, t.employeeId)
+    if (t.out && on(t.out)) add(t.out, 'people', 'Clocked out', '', t.storeId, t.employeeId)
   }
   // price and cost changes made before the activity log existed
   for (const h of db.priceHistory || []) {
-    if (h.field === 'buy' || h.at >= firstLogged || (h.field === 'cost' && !canCost)) continue
+    if (!on(h.at) || h.field === 'buy' || h.at >= firstLogged || (h.field === 'cost' && !canCost)) continue
     add(
       h.at,
       'items',

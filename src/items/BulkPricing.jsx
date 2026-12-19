@@ -9,6 +9,7 @@ import { matchesText, priceOf } from './catalog'
 import { roundPrice, recordPrice } from './priceHistory'
 import { supplierIdsOf } from '../stock/supplierItems'
 import { ALL, storeName } from '../core/shops'
+import { byId } from '../core/lookup'
 
 // Bulk pricing + cost-increase alerts
 export function BulkPricing({ db, setDb, user }) {
@@ -23,12 +24,12 @@ export function BulkPricing({ db, setDb, user }) {
     [rnd, setRnd] = useState(s.priceRounding || '0.10')
   const [target, setTarget] = useState(storeId === ALL ? 'base' : storeId)
   const [picked, setPicked] = useState({})
-  const alerts = (db.priceAlerts || []).filter((a) => db.items.some((i) => i.id === a.id))
+  const alerts = (db.priceAlerts || []).filter((a) => byId(db.items).has(a.id))
   const items = db.items.filter(
     (i) =>
       !i.hasVariants &&
       i.price != null &&
-      (cat === 'all' || i.categoryId === cat || db.items.find((p) => p.id === i.parentId)?.categoryId === cat) &&
+      (cat === 'all' || i.categoryId === cat || byId(db.items).get(i.parentId)?.categoryId === cat) &&
       (sup === 'all' || supplierIdsOf(db, i).includes(sup)) &&
       matchesText(i, q),
   )
@@ -217,7 +218,7 @@ export function BulkPricing({ db, setDb, user }) {
             </thead>
             <tbody>
               {alerts.map((a) => {
-                const it = db.items.find((i) => i.id === a.id)
+                const it = byId(db.items).get(a.id)
                 return (
                   <tr key={a.id}>
                     <td>{it?.name}</td>

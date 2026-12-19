@@ -13,6 +13,7 @@ import { lowLevel } from './stockRules'
 import { soldQty } from './salesSpeed'
 import { ALL, storeName } from '../core/shops'
 import { stockOf } from './levels'
+import { byId } from '../core/lookup'
 
 // Purchase orders
 export function PurchaseOrders({ db, setDb, user }) {
@@ -484,7 +485,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
                 </thead>
                 <tbody>
                   {p.lines.map((l, k) => {
-                    const it = db.items.find((i) => i.id === l.itemId)
+                    const it = byId(db.items).get(l.itemId)
                     return (
                       <tr key={l.itemId}>
                         <td>
@@ -644,7 +645,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
                 <div key={i} className="row small" style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
                   <span>{fmtDT(h.at)}</span>
                   <span className="grow">
-                    {h.lines.map((l) => `${db.items.find((x) => x.id === l.itemId)?.name} +${l.qty}`).join(', ')}
+                    {h.lines.map((l) => `${byId(db.items).get(l.itemId)?.name} +${l.qty}`).join(', ')}
                   </span>
                   <span className="muted">{h.note}</span>
                 </div>
@@ -753,7 +754,7 @@ function ReceivePO({ db, po, onClose, onSave }) {
         </thead>
         <tbody>
           {po.lines.map((l) => {
-            const it = db.items.find((i) => i.id === l.itemId)
+            const it = byId(db.items).get(l.itemId)
             const un = l.unitId && l.unitId !== 'base' ? (it?.units || []).find((u) => u.id === l.unitId)?.name : ''
             return (
               <tr key={l.itemId}>

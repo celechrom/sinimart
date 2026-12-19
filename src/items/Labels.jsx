@@ -26,6 +26,7 @@ import { LabelBody } from './LabelBody'
 import { rasterLabel } from './labelRaster'
 import { TagDesigner } from './TagDesigner'
 import { storeName, ALL } from '../core/shops'
+import { byId } from '../core/lookup'
 
 export function LabelsPage({ db, setDb }) {
   const s = db.settings
@@ -51,7 +52,10 @@ export function LabelsPage({ db, setDb }) {
         ? L
         : [...L, { key: itemId + unitId, itemId, unitId, copies }],
     )
-  const queue = (db.tagQueue || []).filter((t) => db.items.some((i) => i.id === t.id && !i.hasVariants))
+  const queue = (db.tagQueue || []).filter((t) => {
+    const i = byId(db.items).get(t.id)
+    return i && !i.hasVariants
+  })
   const recent = useMemo(() => {
     const since = rightNow() - 7 * 86400000
     const ids = new Set()
@@ -63,7 +67,7 @@ export function LabelsPage({ db, setDb }) {
   const promoEnds = Object.fromEntries(activePromos(db, { storeId: shop }).map((p) => [p.id, p.end]))
 
   const labels = list.flatMap((x) => {
-    const it = db.items.find((i) => i.id === x.itemId)
+    const it = byId(db.items).get(x.itemId)
     if (!it) return []
     const u = unitsOf(it).find((y) => y.id === x.unitId) || unitsOf(it)[0]
     const base = priceOf(it, shop)
@@ -294,7 +298,7 @@ export function LabelsPage({ db, setDb }) {
             </thead>
             <tbody>
               {list.map((x, k) => {
-                const it = db.items.find((i) => i.id === x.itemId)
+                const it = byId(db.items).get(x.itemId)
                 return (
                   <tr key={x.key}>
                     <td>{it?.name}</td>

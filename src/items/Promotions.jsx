@@ -6,6 +6,7 @@ import { Toolbar, toast, askConfirm, Modal, Field, SwitchRow, rowButton } from '
 import { searchItems } from './catalog'
 import { promoState } from '../sales/promotions'
 import { nameCase } from '../core/valid'
+import { byId } from '../core/lookup'
 
 const STATE = {
   active: ['Active', 'badge green'],
@@ -181,7 +182,7 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
       (p.itemIds.includes(i.id) ||
         p.itemIds.includes(i.parentId) ||
         p.categoryIds.includes(i.categoryId) ||
-        p.categoryIds.includes(db.items.find((x) => x.id === i.parentId)?.categoryId)),
+        p.categoryIds.includes(byId(db.items).get(i.parentId)?.categoryId)),
   )
   const each = (i) => (p.type === 'multibuy' ? pr / (qn || 1) : p.type === 'price' ? pr : i.price * (1 - pc / 100))
   const belowCost = valid ? inDeal.filter((i) => i.cost > 0 && each(i) < i.cost) : []
@@ -348,11 +349,11 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
             <span
               key={id}
               className="badge"
-              aria-label={'Remove ' + (db.items.find((i) => i.id === id)?.name || 'item')}
+              aria-label={'Remove ' + (byId(db.items).get(id)?.name || 'item')}
               style={{ cursor: 'pointer' }}
               {...rowButton(() => setP({ ...p, itemIds: p.itemIds.filter((x) => x !== id) }))}
             >
-              {db.items.find((i) => i.id === id)?.name} <X size={12} aria-hidden="true" />
+              {byId(db.items).get(id)?.name} <X size={12} aria-hidden="true" />
             </span>
           ))}
         </div>

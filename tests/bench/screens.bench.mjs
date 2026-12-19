@@ -5,6 +5,7 @@
 //   npm run bench:screens 90                            after 90 days of sales
 //   npm run bench:screens 90 1                          the same at computer speed (default 4 = tablet)
 //   BENCH_BUILD=/path/to/another/dist npm run bench:screens   another build, to compare
+//   BENCH_ONLY=activity,labels,slow npm run bench:screens 90  only these Back Office pages (and no till pages)
 import { launch, builds } from '../e2e/helpers.mjs'
 import { serve } from '../e2e/serve.mjs'
 import { shopData } from './shopdata.mjs'
@@ -123,7 +124,10 @@ while (
   })
 )
   await bo.waitForTimeout(30)
-const sections = await bo.locator('.bo-nav [data-page]').evaluateAll((els) => els.map((e) => e.dataset.page))
+const only = (process.env.BENCH_ONLY || '').split(',').filter(Boolean)
+const sections = (await bo.locator('.bo-nav [data-page]').evaluateAll((els) => els.map((e) => e.dataset.page))).filter(
+  (s) => !only.length || only.includes(s),
+)
 for (const s of sections) {
   const m = await measure(bo, () =>
     bo.evaluate((h) => {
@@ -133,6 +137,11 @@ for (const s of sections) {
   show('BO', s, m)
 }
 await bo.close()
+if (only.length) {
+  await browser.close()
+  await server.close()
+  process.exit(0)
+}
 
 // Till
 await page.reload()
