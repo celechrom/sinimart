@@ -1,4 +1,4 @@
-Sini Mart POS — speed before the untangle-and-speed work (commit e4e4057, 19 Dec 2026)
+Sini Mart POS — speed before and after the untangle-and-speed work (before: commit e4e4057, 19 Dec 2026; after: second half of this file)
 Machine: the session's cloud workspace (2 cores), Chrome for Testing 158. 'slowed 4×' stands in for a shop tablet; it is not a measurement on one.
 
 == npm run bench (7 days)
@@ -124,3 +124,235 @@ Malay screens — 5400 items, 7 days, slowed 4×   (input-to-paint ms | long-tas
    tap first result        48 |     0
    tap it again            32 |     0
    close search            24 |     0
+
+====================================================================================================
+AFTER the work (branch untangle-speed-dec19 at 5539b59), measured again on 19 Dec 2026
+====================================================================================================
+Both versions were measured in the same sitting with today's benchmark files (the shops' version e4e4057 from a
+second checkout, its practice build as BENCH_BUILD), so the pairs below are like for like. The 'before' columns
+differ a little from the first half of this file: another hour, and two things in the bench itself changed since:
+the practice shop's price-tag queue now has the app's own shape ({ id, at }), and the two SCREEN lines now measure
+'after a sale' (what the till does all day) instead of 'after a stock change'.
+One run each unless it says otherwise. A difference of a few ms, or of 20–30% on a line under 20 ms, is noise here;
+where a line looked worse it was run again (noted below).
+
+== npm run bench (7 days, computer speed)                              before     after
+SALE record a 3-line sale (stock, receipt)                               3.3       3.1 ms
+SALE receipt number on a till without the cloud                          3.5       2.3 ms
+SALE what changed, for the cloud (diffDb)                                0.3       0.4 ms
+SALE what changed, for the activity log                                  2.0       1.5 ms
+SALE save: copy the whole shop data for the device storage              69.0      62.8 ms
+SALE save: copy only what changed (a change record)                      0.6       0.6 ms
+SCREEN items A–Z again after a sale                                      7.8       0.1 ms
+SCREEN this shop's prices and stock after a sale                         1.0       0.3 ms
+SEARCH the first letter after the app starts ("m")                      23.1      22.4 ms
+SEARCH typing "a"                                                       13.0       7.7 ms
+SEARCH typing "mi"                                                       3.7       2.4 ms
+SEARCH typing "milo"                                                     2.2       2.3 ms
+SEARCH typing "milo ais"                                                 1.4       2.3 ms
+SYNC one row from another shop                                           0.4       0.3 ms
+SYNC 1,000 rows after being offline (one pull)                          12.2       9.1 ms
+SYNC stock check every 5 minutes, nothing new                            3.8       3.8 ms
+SYNC first download on a new device (every record)                      16.5      17.0 ms
+START bring saved data up to date (migrate)                             58.1      61.8 ms
+START the copy alone (to take off the line above)                       59.2      59.6 ms
+START drop history older than 90 days (prune)                            1.2       0.9 ms
+REPORT sales by item, every receipt                                      1.7       1.5 ms
+
+== npm run bench 90 (90 days, computer speed)                           before     after
+SALE record a 3-line sale (stock, receipt)                               4.7       4.3 ms
+SALE receipt number on a till without the cloud                         51.1      43.9 ms
+SALE what changed, for the cloud (diffDb)                                3.3       2.9 ms
+SALE what changed, for the activity log                                  1.4       1.6 ms
+SALE save: copy the whole shop data for the device storage             849.2     849.0 ms
+SALE save: copy only what changed (a change record)                      2.0       1.9 ms
+SCREEN items A–Z again after a sale                                      7.2       0.2 ms
+SCREEN this shop's prices and stock after a sale                         0.9       0.2 ms
+SEARCH the first letter after the app starts ("m")                      17.3      37.2 ms
+SEARCH typing "a"                                                       14.2       4.4 ms
+SEARCH typing "mi"                                                       4.6       2.3 ms
+SEARCH typing "milo"                                                     2.2       2.2 ms
+SEARCH typing "milo ais"                                                 1.3       2.1 ms
+SYNC one row from another shop                                           4.4       3.8 ms
+SYNC 1,000 rows after being offline (one pull)                          44.1      57.0 ms
+SYNC stock check every 5 minutes, nothing new                            3.9       3.8 ms
+SYNC first download on a new device (every record)                     181.5     214.6 ms
+START bring saved data up to date (migrate)                            852.2     868.1 ms
+START the copy alone (to take off the line above)                      879.4     760.2 ms
+START drop history older than 90 days (prune)                           25.7      17.0 ms
+REPORT sales by item, every receipt                                     14.8       6.7 ms
+
+Run three more times each at 90 days where one run looked different (before → after):
+  first letter after the app starts ("m")   23.0 / 19.0 / 14.9  →  19.5 / 16.3 / 18.7 ms   (the same)
+  typing "a"                                15.0 / 11.9 / 11.8  →   7.1 /  2.4 /  2.6 ms
+  typing "milo ais"                          1.5 /  1.3 /  1.4  →   2.0 /  1.3 /  1.3 ms   (the same)
+  1,000 rows after being offline            47.6 / 34.1 / 35.6  →  45.2 / 34.0 / 35.1 ms   (the same)
+  first download on a new device             191 /  146 /  144  →   184 /  139 /  140 ms   (the same)
+  sales by item, every receipt              13.8 /  9.2 / 11.5  →  13.7 / 11.6 / 15.4 ms   (the same)
+The whole-copy save (849 ms at 90 days) is unchanged as a cost; what changed is that the app no longer does it
+after every start (see 'signing in' below). 'Receipt number on a till without the cloud' is left as it was on
+purpose (see the ledger ruling): the shops' tills take their numbers from the cloud and never run it.
+
+== npm run bench:browser (7 days, slowed 4×)
+START app opens to the PIN screen
+      before  674 ms
+      after   673 ms
+START signing in: screen busy until the till is ready
+      before  206 ms  (longest freeze 144 ms)
+      after   0 ms  (longest freeze 0 ms)
+START of which: the first save after the start
+      before  143 ms  (1 write)
+      after   0 ms  (0 writes)
+SALE last tap to "Sale complete"
+      before  110 ms
+      after   100 ms
+SALE screen busy during and just after the sale
+      before  62 ms  (longest freeze 62 ms)
+      after   56 ms  (longest freeze 56 ms)
+SALE of which: writing to the device storage
+      before  0 ms  (0 writes)
+      after   0 ms  (0 writes)
+SEARCH typing "milo": wait beyond the typing itself
+      before  262 ms  (busy 160 ms)
+      after   249 ms  (busy 156 ms)
+REPORT open Sales by item (30 days)
+      before  192 ms  (busy 141 ms, 100 rows drawn)
+      after   202 ms  (busy 145 ms, 100 rows drawn)
+REPORT typing "milo" in its search box: screen busy
+      before  70 ms
+      after   0 ms
+
+== npm run bench:browser 90 (90 days, slowed 4×)
+START app opens to the PIN screen
+      before  2948 ms
+      after   2154 ms
+START signing in: screen busy until the till is ready
+      before  2449 ms  (longest freeze 2362 ms)
+      after   59 ms  (longest freeze 59 ms)
+START of which: the first save after the start
+      before  2361 ms  (2 writes)
+      after   0 ms  (0 writes)
+SALE last tap to "Sale complete"
+      before  284 ms
+      after   233 ms
+SALE screen busy during and just after the sale
+      before  217 ms  (longest freeze 217 ms)
+      after   173 ms  (longest freeze 173 ms)
+SALE of which: writing to the device storage
+      before  0 ms  (0 writes)
+      after   0 ms  (0 writes)
+SEARCH typing "milo": wait beyond the typing itself
+      before  394 ms  (busy 299 ms)
+      after   278 ms  (busy 165 ms)
+REPORT open Sales by item (30 days)
+      before  447 ms  (busy 367 ms, 100 rows drawn)
+      after   381 ms  (busy 309 ms, 100 rows drawn)
+REPORT typing "milo" in its search box: screen busy
+      before  524 ms
+      after   281 ms
+
+START to the PIN screen at 90 days read 2,948 → 2,154 ms in this pair; earlier pairs showed no difference
+(it is the device reading the saved data, which this work did not touch). Treat it as the same.
+
+== npm run bench:screens (7 days, slowed 4×) — every screen with a freeze over 50 ms in either version
+   (busy ms; one walk each: before → after)
+BO monthly                          0  →     53
+BO salesbyitem                     99  →     85
+BO audit                           90  →      0
+BO activity                       764  →      0
+BO items                           62  →    106
+BO pricing                        116  →     93
+BO labels                         202  →      0
+BO promoai                        109  →    118
+BO inventory                       87  →     65
+BO slow                            77  →     85
+POS Item list                     137  →     99
+POS Price tags                    206  →      0
+POS Void log                       57  →      0
+POS open search (all items)       103  →     94
+POS type "m"                      128  →     75
+POS type "i"                       58  →     54
+total busy, all 67 screens       2295  →    927
+
+Run three more times each at 7 days where the one walk looked worse (before → after):
+  items        131 / 114 / 131  →   94 /  99 / 112
+  monthly        0 /  52 /  60  →    0 /  51 /  64      (the same)
+  promoai       99 / 105 / 109  →  131 / 116 / 113      (the same within the spread)
+  slow          81 / 103 /  84  →   78 /  95 /  85      (the same)
+  salesbyitem   85 /  79 /  97  →   96 /  97 /  80      (the same)
+
+== npm run bench:screens 90 (90 days, slowed 4×) — every screen with a freeze over 50 ms in either version
+   (busy ms; three walks each: before → after)
+BO monthly                        133 /    89 /    94  →    119 /    89 /   122
+BO salesbyitem                    297 /   254 /   192  →    203 /   183 /   211
+BO discountsreport                 52 /     0 /     0  →      0 /     0 /     0
+BO audit                          111 /    74 /    92  →      0 /     0 /     0
+BO activity                     10502 /  8325 /  6491  →     50 /     0 /    54
+BO checkup                         86 /     0 /    52  →     59 /     0 /     0
+BO items                           61 /    64 /    62  →      0 /     0 /     0
+BO pricing                        170 /   247 /   127  →     82 /    63 /   192
+BO labels                         254 /   240 /   244  →     53 /     0 /     0
+BO posters                         69 /    57 /    70  →      0 /     0 /     0
+BO promoai                        339 /   266 /   271  →    205 /   188 /   253
+BO inventory                      149 /    91 /    96  →     90 /    65 /    78
+BO slow                           361 /   350 /   360  →    592 /   236 /   489
+BO suppliers                       62 /     0 /     0  →     57 /     0 /    50
+BO employees                        0 /     0 /     0  →      0 /     0 /    63
+BO settings                        55 /     0 /     0  →     56 /    79 /     0
+BO shops                            0 /     0 /    63  →     51 /     0 /     0
+BO devices                         70 /     0 /     0  →      0 /     0 /     0
+POS Receipts                       61 /     0 /     0  →      0 /     0 /     0
+POS Item list                     190 /   109 /   121  →    107 /    93 /   110
+POS Price tags                    251 /   183 /   188  →      0 /     0 /     0
+POS Void log                       77 /    55 /    69  →      0 /     0 /     0
+POS Help                            0 /     0 /    63  →      0 /     0 /     0
+POS open search (all items)       108 /    89 /    98  →     81 /    76 /    76
+POS type "m"                      105 /    93 /    92  →     83 /    83 /    93
+POS type "i"                       78 /    57 /    63  →     65 /    53 /    55
+total busy, all 67 screens      13641 / 10643 /  8908  →   1953 /  1208 /  1846
+
+Slow-moving stock read worse in two of the three walks (592 and 489 against ~355). Looked into, not waved off:
+  the page alone, three times each                         257 / 226 / 233  →  215 / 214 / 231
+  in the walk, with a CPU profile of that page              303 / 368 / 329  →  356 / 288 / 331
+  in the walk, with a trace of memory tidy-ups              293 / 312 / 316  →  286 / 312 / 275   (no tidy-up in any)
+  in the walk, nothing attached, five times each      272 / 281 / 296 / 277 / 271  →  277 / 276 / 283 / 274 / 266
+The page's own code is the same in both versions (its grouping of the stock history was already kept; it now goes
+through the shared look-up, measured at the same cost). Fourteen like-for-like runs each show no difference and the
+two high walks did not repeat: read as chance on this two-core machine.
+
+== npm run bench:typing (7 days, 5,400 items, slowed 4×)      key or tap to the next picture      freeze over 50 ms
+English: open search                                 104 →   64 ms                     80 →    0 ms
+English: type m                                      120 →   96 ms                     85 →   66 ms
+English: type i                                      104 →   88 ms                     79 →   58 ms
+English: type l                                       56 →   32 ms                      0 →    0 ms
+English: type o                                       48 →   32 ms                      0 →    0 ms
+English: tap first result                             72 →   40 ms                      0 →    0 ms
+English: tap it again                                 48 →   24 ms                      0 →    0 ms
+English: close search                                 32 →   32 ms                      0 →    0 ms
+Malay: open search                                   120 →   88 ms                     94 →   57 ms
+Malay: type m                                        144 →  112 ms                    114 →   85 ms
+Malay: type i                                        120 →  104 ms                     84 →   76 ms
+Malay: type l                                         48 →   32 ms                      0 →    0 ms
+Malay: type o                                         48 →   40 ms                      0 →    0 ms
+Malay: tap first result                               64 →   48 ms                      0 →    0 ms
+Malay: tap it again                                   48 →   32 ms                      0 →    0 ms
+Malay: close search                                   32 →   32 ms                      0 →    0 ms
+
+== npm run bench:typing 90 (90 days, 5,400 items, slowed 4×)      key or tap to the next picture      freeze over 50 ms
+English: open search                                 136 →   72 ms                     97 →   52 ms
+English: type m                                      128 →   64 ms                    103 →    0 ms
+English: type i                                      120 →   72 ms                     83 →   51 ms
+English: type l                                       48 →   24 ms                      0 →    0 ms
+English: type o                                       56 →   32 ms                      0 →    0 ms
+English: tap first result                             64 →   32 ms                      0 →    0 ms
+English: tap it again                                 40 →   24 ms                      0 →    0 ms
+English: close search                                 32 →   24 ms                      0 →    0 ms
+Malay: open search                                   120 →   72 ms                     92 →    0 ms
+Malay: type m                                        176 →   80 ms                    144 →   55 ms
+Malay: type i                                        120 →   88 ms                     88 →   57 ms
+Malay: type l                                         48 →   24 ms                      0 →    0 ms
+Malay: type o                                         48 →   24 ms                      0 →    0 ms
+Malay: tap first result                               56 →   32 ms                      0 →    0 ms
+Malay: tap it again                                   48 →   24 ms                      0 →    0 ms
+Malay: close search                                   40 →   24 ms                      0 →    0 ms
+
