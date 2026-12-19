@@ -199,11 +199,12 @@ export function shapeOf(db) {
   for (const k of Object.keys(shape)) if (Array.isArray(shape[k])) shape[k] = [...shape[k]]
   return shape
 }
-// A record that was only tidied in place (a missing shop id filled in, a name put in capitals) is the same object
-// in the shape and in the data, so no change record carries it: it is tidied again at the next start, to the same
-// result, until the next whole copy. That is only safe for steps that give the same result every time. A step that
-// must run ONCE marks itself in the settings, and so changes a part that is not a list: smallParts reads differently
-// before and after, and the app then writes the whole copy as it always did.
+// A record that was only tidied in place (a missing field filled in) is the same object in the shape and in the
+// data, so no change record carries it: it is tidied again at the next start, to the same result, until the next
+// whole copy. That is only safe for tidying that depends on the record alone; a step that depends on anything else
+// puts a new record in the list, which a change record does carry (the rules are above migrate in data.js).
+// A step that changes a part that is not a list (the settings, the counters) is seen by smallParts, which reads
+// differently before and after, and the app then writes the whole copy as it always did.
 // One text of every part that is not a list (settings, counters, …), the same whatever order the keys are in.
 export function smallParts(db) {
   const inOrder = (v) =>

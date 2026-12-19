@@ -411,6 +411,63 @@ test("the app's own start-up steps: records still in an old shape come out the s
   assert.ok(tidied > 100, `only ${tidied} items needed tidying: the test would prove little`)
 })
 
+// Two start-up steps do not depend on the record alone: names are put in capitals only while the owner's switch is
+// on, and a record with no shop gets the shop that is first in the list at that moment. Before 19 Dec 2026 the whole
+// copy written after every start made their result permanent. It still must be: such a step makes a NEW record, so
+// the first change record carries it.
+test('what a start tidies by a setting or by the list of shops is on the device after the first save', () => {
+  const stored = migrate(seedDb())
+  stored._stamp = 's1'
+  stored.settings.upperNames = true // the switch is on now; these names were typed while it was off
+  stored.items.push(
+    { id: 'i1', name: 'Milo Ais', variantName: 'Besar', price: 3, stockBy: { st_1: 1 }, priceBy: {} },
+    { id: 'i2', name: 'ROTI', price: 2, stock: 4 }, // stock from before there were shops
+    { id: 'i3', name: 'GULA', price: 2, stockBy: { st_2: 7 }, priceBy: {} }, // nothing to tidy
+    { id: 'i4', name: 'KOPI', variantName: 'Panas', price: 2, stockBy: { st_1: 1 }, priceBy: {} }, // only its size
+    { id: 'i5', name: 'Teh Tarik', price: 2, stockBy: { st_1: 1 }, priceBy: {} }, // only its name
+  )
+  stored.categories.push({ id: 'c1', name: 'Drinks' })
+  stored.discounts.push({ id: 'd1', name: 'Staff', type: 'percent', value: 5 })
+  stored.receipts.push({ id: 'r1', total: 1, lines: [] })
+  stored.shifts.push({ id: 'sh1' })
+  stored.stockMoves.push({ id: 'm1', itemId: 'i1', qty: -1 })
+  stored.receivings.push({ id: 'rc1' })
+  stored.openTickets.push({ id: 't1', lines: [] })
+  // a start, then one change somewhere else, saved as a change record
+  const raw = structuredClone(stored)
+  const shape = shapeOf(raw),
+    small = smallParts(raw)
+  const shown = migrate(raw)
+  assert.equal(smallParts(shown), small)
+  const now = produce(shown, (d) => {
+    d.customers.push({ id: 'cu9', name: 'NEW', creditLimit: 0 })
+  })
+  const ch = structuredClone(changesBetween(shape, now))
+  const disk = structuredClone(stored)
+  assert.equal(applyChanges(disk, ch), true)
+  // the device holds the tidied records themselves, not only the app's memory
+  assert.equal(disk.items[0].name, 'MILO AIS')
+  assert.equal(disk.items[0].variantName, 'BESAR')
+  assert.equal(disk.items[3].variantName, 'PANAS')
+  assert.equal(disk.items[4].name, 'TEH TARIK')
+  assert.equal(disk.categories[0].name, 'DRINKS')
+  assert.equal(disk.discounts[0].name, 'STAFF')
+  assert.deepEqual(disk.items[1], { id: 'i2', name: 'ROTI', price: 2, stockBy: { st_1: 4 }, priceBy: {} })
+  for (const k of ['receipts', 'shifts', 'stockMoves', 'receivings', 'openTickets'])
+    assert.equal(disk[k].at(-1).storeId, 'st_1', k)
+  // a record with nothing of that kind to tidy is not carried
+  assert.ok(!ch.find((e) => e.k === 'items').at.some(([, i]) => i.id === 'i3'))
+  // so when the owner turns the switch off again, or puts another shop first, the next start shows what this one did
+  disk.settings.upperNames = false
+  disk.stores = [disk.stores[1], disk.stores[0], disk.stores[2]]
+  const later = migrate(structuredClone(disk))
+  assert.equal(later.items[0].name, 'MILO AIS')
+  assert.equal(later.categories[0].name, 'DRINKS')
+  assert.deepEqual(later.items[1].stockBy, { st_1: 4 })
+  assert.equal(later.receipts.at(-1).storeId, 'st_1')
+  assert.equal(later.stockMoves.at(-1).storeId, 'st_1')
+})
+
 test('after a start, a list nobody touched makes no entry; records taken out count towards a big change', () => {
   const db = shop(rng(2))
   assert.deepEqual(changesBetween(shapeOf(db), db), [])

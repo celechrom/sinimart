@@ -9,14 +9,21 @@ import { payKind } from '../money/payKinds'
 export const STORAGE_KEY = 'sinimart-pos-v1'
 // Saved data is brought up to date here at every start, in place. What that changes is NOT saved by itself: the first
 // save after a start writes only what differs from what was read (useSharedDb.js, persist.shapeOf), and a record
-// tidied in place is the same object before and after. So a step added here must be one of these:
-//  - tidying that gives the same result at every start (a missing field filled in, a name put in capitals). The device
-//    may keep the record in its old shape for a long time; it is tidied again each start, and saved in its tidy shape
-//    the next time the record itself changes.
-//  - a step that must run only ONCE, or whose result depends on the moment (a new id, the time, a counter): it marks
-//    itself in the settings (`settings.<name>V<n> = true`). When a part that is not a list was changed at a start,
-//    the first save after it is the whole copy, as it was after every start before 19 Dec 2026.
-// A whole list added or replaced is always saved. tests/unit/speed.test.mjs holds these steps to it.
+// changed in place is the same object before and after. So a step added here must be one of these:
+//  - Tidying that depends on the record alone (a missing field filled in with a fixed value): change it in place. The
+//    device may keep the record in its old shape for a long time; it is tidied again at each start, to the same
+//    result, and saved in its tidy shape the next time the record itself changes.
+//  - Tidying whose result depends on anything else (a setting, the list of shops, the day): put a NEW record in the
+//    list (`renew` in migrateMulti). A new record with the same id is part of the first save, so what the start
+//    decided is kept even if the setting changes afterwards.
+//  - A whole list added or replaced is always saved. A part that is not a list (the settings, the counters) changed
+//    at a start makes the first save after it the whole copy, as it was after every start before 19 Dec 2026.
+// A step that must run only ONCE needs a mark of its own, and the way the steps below keep theirs has a trap: the
+// marks sit in the settings, an empty shop's settings (seedDb) already carry every mark, and migrate lays those
+// under the saved settings BEFORE the steps look. So such a step runs on a new shop and never on a shop that
+// already exists (found 19 Dec 2026, left as it was: putting it right changes what staff may do; see the project
+// notes). A new once-only step must look for its mark in the settings as they were SAVED, before that line.
+// tests/unit/speed.test.mjs holds the steps to the first three rules.
 export function migrate(db) {
   const base = seedDb()
   for (const k of Object.keys(base)) if (db[k] === undefined) db[k] = base[k]
@@ -90,29 +97,40 @@ export function migrateMulti(db) {
   const ph = { st_1: 'Shop 1', st_2: 'Shop 2', st_3: 'Shop 3' }
   for (const st of db.stores)
     if (ph[st.id] && st.name === ph[st.id]) st.name = DEFAULT_STORES.find((x) => x.id === st.id).name
+  // The next two steps do not depend on the record alone (the owner's switch; which shop is first in the list), so
+  // each puts a NEW record in the list where it changes one: the first save after the start then carries it, and
+  // what this start decided stays decided (see the note above migrate).
+  const renew = (list, fix) => {
+    for (let k = 0; k < list.length; k++) {
+      const made = fix(list[k])
+      if (made) list[k] = made
+    }
+  }
   // names in capitals (items, categories, discounts)
   if (db.settings && db.settings.upperNames === undefined) db.settings.upperNames = true
   if (db.settings?.upperNames) {
-    for (const i of db.items) {
-      i.name = upper(i.name)
-      if (i.variantName) i.variantName = upper(i.variantName)
-    }
-    for (const c of db.categories) c.name = upper(c.name)
-    for (const d of db.discounts) d.name = upper(d.name)
+    const inCapitals = (x) => (upper(x.name) !== x.name ? { ...x, name: upper(x.name) } : null)
+    renew(db.items, (i) => {
+      const size = i.variantName ? upper(i.variantName) : i.variantName
+      if (upper(i.name) === i.name && size === i.variantName) return null
+      return { ...i, name: upper(i.name), ...(i.variantName ? { variantName: size } : {}) }
+    })
+    renew(db.categories, inCapitals)
+    renew(db.discounts, inCapitals)
   }
+  // records from before there were shops belong to the first shop
   const first = db.stores[0].id
+  const inFirstShop = (r) => (r.storeId ? null : { ...r, storeId: first })
+  renew(db.items, (i) => (i.stockBy ? null : { ...i, stockBy: { [first]: Number(i.stock) || 0 } }))
   for (const i of db.items) {
-    if (!i.stockBy) {
-      i.stockBy = { [first]: Number(i.stock) || 0 }
-    }
     delete i.stock
     i.priceBy = i.priceBy || {}
   }
-  for (const r of db.receipts) if (!r.storeId) r.storeId = first
-  for (const s of db.shifts) if (!s.storeId) s.storeId = first
-  for (const m of db.stockMoves) if (!m.storeId) m.storeId = first
-  for (const r of db.receivings || []) if (!r.storeId) r.storeId = first
-  for (const t of db.openTickets) if (!t.storeId) t.storeId = first
+  renew(db.receipts, inFirstShop)
+  renew(db.shifts, inFirstShop)
+  renew(db.stockMoves, inFirstShop)
+  renew(db.receivings || [], inFirstShop)
+  renew(db.openTickets, inFirstShop)
   if (!db.roles?.length) db.roles = structuredClone(DEFAULT_ROLES)
   for (const e of db.employees) {
     if (!e.roleId) e.roleId = e.role === 'owner' ? 'r_owner' : e.role === 'manager' ? 'r_manager' : 'r_cashier'
