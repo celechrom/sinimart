@@ -20,9 +20,11 @@ export function Modal({ title, onClose, children, footer, wide, headExtra, onEnt
   const titleId = useId()
   const [touched, setTouched] = useState(false) // red "what's missing" notes only after the first edit
   const closeRef = useRef(onClose)
+  // eslint-disable-next-line react-hooks/refs -- Escape must call the newest onClose without the key listener being put on again
   closeRef.current = onClose
   // the button that opened the dialog (read before a box inside takes the keyboard with autoFocus)
   const opener = useRef(undefined)
+  // eslint-disable-next-line react-hooks/refs -- it has to be read in the first draw: afterwards autoFocus has moved the keyboard
   if (opener.current === undefined) opener.current = typeof document !== 'undefined' ? document.activeElement : null
   useEffect(() => {
     const mine = me.current

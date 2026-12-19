@@ -153,6 +153,7 @@ export default function PosApp() {
   useEffect(() => {
     if (!assigned || assigned === storeId) return
     if (!storeId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the shop set for this device arrives with the data
       setStoreId(assigned)
       return
     }
@@ -198,6 +199,7 @@ export default function PosApp() {
       evs.forEach((e) => window.removeEventListener(e, bump, true))
       clearInterval(t)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the timer starts again only when the person or the lock time changes
   }, [user, db?.settings.autoLockMin])
 
   const completeSale = useCallback(

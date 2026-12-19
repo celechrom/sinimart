@@ -3,7 +3,7 @@
 // and optionally create the matching promotion so the tills charge the same price.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Plus, Trash2, Printer, Download, Share2, Sparkles, BadgePercent, AlertTriangle } from 'lucide-react'
-import { money, r2, uid, isoDay } from '../core/format'
+import { money, r2, uid, isoDay, rightNow } from '../core/format'
 import { Field, toast, printNode } from '../core/ui'
 import { nameCase } from '../core/model'
 import { priceOf } from './catalog'
@@ -382,8 +382,8 @@ async function svgToPng(svg, scale = 2) {
 // The screen
 export function Posters({ db, setDb, cloud }) {
   const s = db.settings
-  const today = isoDay(new Date()),
-    week = isoDay(new Date(Date.now() + 6 * 86400000))
+  const today = isoDay(new Date(rightNow())),
+    week = isoDay(new Date(rightNow() + 6 * 86400000))
   const [spec, setSpec] = useState({
     size: 'a4p',
     perPage: 4,

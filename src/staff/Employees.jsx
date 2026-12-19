@@ -1,7 +1,7 @@
 // Back Office → Employees.
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
-import { uid, money } from '../core/format'
+import { uid, money, rightNow } from '../core/format'
 import { storeName } from '../core/model'
 import { hasPin, WEAK_PINS, pinInUse, hashPin } from '../core/pins'
 import { toast, Toolbar, Modal, askConfirm, Field, rowButton } from '../core/ui'
@@ -98,7 +98,7 @@ export function Employees({ db, setDb, user }) {
           </thead>
           <tbody>
             {db.employees.map((e) => {
-              const since = Date.now() - 30 * 86400000
+              const since = rightNow() - 30 * 86400000
               const v = db.receipts
                 .filter((r) => r.employeeId === e.id && r.date >= since)
                 .reduce((a, r) => a + r.subtotal - r.discountTotal, 0)

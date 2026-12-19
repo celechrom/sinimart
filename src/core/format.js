@@ -162,3 +162,8 @@ export function parseCsv(text) {
 }
 // '2027-12-01' (stored dates) shown like every other date: '01 Dec 2027'
 export const fmtIso = (iso) => (iso ? fmtDate(new Date(String(iso).slice(0, 10) + 'T12:00:00')) : '')
+
+// The time, for a screen that needs it while it is being drawn ("today", "30 days ago", "overdue").
+// Drawing must not use Math.random or other things that differ from one draw to the next, and the lint rule for
+// that also flags the clock; reading it through here says it is meant.
+export const rightNow = () => Date.now()

@@ -1,6 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Delete, Plus, Download, Trash2 } from 'lucide-react'
-import { uid, fmtDT, fmtDate, fmtTime, toCsv, downloadFile, startOfDay, addDays, isoDay } from '../core/format'
+import {
+  uid,
+  fmtDT,
+  fmtDate,
+  fmtTime,
+  toCsv,
+  downloadFile,
+  startOfDay,
+  addDays,
+  isoDay,
+  rightNow,
+} from '../core/format'
 import { Modal, Field, toast, rowButton } from '../core/ui'
 import { storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
@@ -60,7 +71,7 @@ export function ClockInOut({ db, setDb, storeId, onDone }) {
       <div className="login-card">
         <h2 style={{ margin: '0 0 4px' }}>Clock in / out</h2>
         <div className="muted small">
-          {storeName(db, storeId)} · {fmtDT(Date.now())}
+          {storeName(db, storeId)} · {fmtDT(rightNow())}
         </div>
         {msg ? (
           <div style={{ margin: '28px 0', fontWeight: 600, color: msg.bad ? 'var(--danger)' : 'var(--ok)' }}>
@@ -101,8 +112,8 @@ export function ClockInOut({ db, setDb, storeId, onDone }) {
 // Back Office: timecards + total hours
 export function Timecards({ db, setDb }) {
   const { storeId } = useStore()
-  const [from, setFrom] = useState(isoDay(addDays(new Date(), -13)))
-  const [to, setTo] = useState(isoDay(new Date()))
+  const [from, setFrom] = useState(isoDay(addDays(new Date(rightNow()), -13)))
+  const [to, setTo] = useState(isoDay(new Date(rightNow())))
   const [emp, setEmp] = useState('all')
   const [tab, setTab] = useState('cards')
   const [edit, setEdit] = useState(null)

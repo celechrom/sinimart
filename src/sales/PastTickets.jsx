@@ -2,7 +2,7 @@
 // cleared, paid), newest first. Open a copy to see its items and what changed, and bring it back.
 import { useState } from 'react'
 import { RotateCcw, Search } from 'lucide-react'
-import { money, addDays } from '../core/format'
+import { money, addDays, rightNow } from '../core/format'
 import { ALL, storeName } from '../core/model'
 import { askConfirm, toast, rowButton } from '../core/ui'
 import { describeEvent, when } from './TicketLog'
@@ -34,7 +34,7 @@ export function PastTickets({ db, setDb, user, storeId, onRestored }) {
     [open, setOpen] = useState(null),
     [limit, setLimit] = useState(100)
   const name = (id) => db.employees.find((e) => e.id === id)?.name || (id ? 'Former staff' : '—')
-  const since = addDays(new Date(), -days).getTime()
+  const since = addDays(new Date(rightNow()), -days).getTime()
   const needle = q.trim().toLowerCase()
   const all = (db.ticketHistory || [])
     .filter((h) => h.at >= since && (storeId === ALL || !storeId || h.storeId === storeId))

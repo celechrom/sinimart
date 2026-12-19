@@ -2,7 +2,7 @@
 import { useState, useRef, useMemo } from 'react'
 import { Camera, Plus, Download, Trash2, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react'
 import { photoForAi, aiCall, aiReady } from '../ai/ai'
-import { money, r2, uid, downloadFile, fmtDate } from '../core/format'
+import { money, r2, uid, downloadFile, fmtDate, rightNow } from '../core/format'
 import { ALL, storeName } from '../core/model'
 import { useStore } from '../core/store'
 import { toast, askConfirm, Modal, Field, rowButton } from '../core/ui'
@@ -290,7 +290,7 @@ function ExpenseModal({ db, f0, onClose, onSave, onDelete }) {
   const [f, setF] = useState(f0)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const errs = expenseErrors(f, db)
-  const ahead = !errs.date && f.date > Date.now() + 86400000
+  const ahead = !errs.date && f.date > rightNow() + 86400000
   return (
     <Modal
       title={f.id ? 'Expense' : 'New expense'}
@@ -395,6 +395,20 @@ function ExpenseModal({ db, f0, onClose, onSave, onDelete }) {
     </Modal>
   )
 }
+// one line of the profit & loss table: a figure per shop column (f gives it), money through m
+const PlRow = ({ cols, m, l, f, b: bold, red }) => (
+  <tr style={bold ? { fontWeight: 700 } : undefined}>
+    <td>{l}</td>
+    {cols.map((c) => {
+      const v = f(c)
+      return (
+        <td key={c.id} className="num" style={red && v < 0 ? { color: 'var(--danger)' } : undefined}>
+          {typeof v === 'number' ? m(v) : v}
+        </td>
+      )
+    })}
+  </tr>
+)
 export function ProfitLoss({ db, cloud }) {
   const s = db.settings,
     m = (n) => money(n, s)
@@ -407,19 +421,6 @@ export function ProfitLoss({ db, cloud }) {
     [busy, setBusy] = useState(false)
   const cols = [...pl.cols, pl.total],
     name = (c) => (c.id === 'total' ? 'All shops' : storeName(db, c.id))
-  const Row = ({ l, f, b: bold, red }) => (
-    <tr style={bold ? { fontWeight: 700 } : undefined}>
-      <td>{l}</td>
-      {cols.map((c) => {
-        const v = f(c)
-        return (
-          <td key={c.id} className="num" style={red && v < 0 ? { color: 'var(--danger)' } : undefined}>
-            {typeof v === 'number' ? m(v) : v}
-          </td>
-        )
-      })}
-    </tr>
-  )
   const explain = async () => {
     setBusy(true)
     setAi(null)
@@ -502,15 +503,15 @@ export function ProfitLoss({ db, cloud }) {
             </tr>
           </thead>
           <tbody>
-            <Row l="Net sales" f={(c) => c.net} b />
-            <Row l="Cost of goods sold" f={(c) => -c.cost} />
-            <Row l="Gross profit" f={(c) => c.gross} b />
-            <Row l="Gross margin" f={(c) => c.margin + '%'} />
+            <PlRow cols={cols} m={m} l="Net sales" f={(c) => c.net} b />
+            <PlRow cols={cols} m={m} l="Cost of goods sold" f={(c) => -c.cost} />
+            <PlRow cols={cols} m={m} l="Gross profit" f={(c) => c.gross} b />
+            <PlRow cols={cols} m={m} l="Gross margin" f={(c) => c.margin + '%'} />
             {pl.cats.map((k) => (
-              <Row key={k} l={k} f={(c) => -(c.exp[k] || 0)} />
+              <PlRow cols={cols} m={m} key={k} l={k} f={(c) => -(c.exp[k] || 0)} />
             ))}
-            <Row l="Total expenses" f={(c) => -c.expTotal} />
-            <Row l="Net profit" f={(c) => c.profit} b red />
+            <PlRow cols={cols} m={m} l="Total expenses" f={(c) => -c.expTotal} />
+            <PlRow cols={cols} m={m} l="Net profit" f={(c) => c.profit} b red />
           </tbody>
         </table>
       </div>

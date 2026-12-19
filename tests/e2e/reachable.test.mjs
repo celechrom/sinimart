@@ -47,6 +47,17 @@ async function reopen(page, change, ready) {
   await page.locator(ready).first().waitFor()
 }
 // where the keyboard is now, in words
+// true once this control has the keyboard; false if it still has not after a second
+const hasKeyboardSoon = (control) =>
+  control.evaluate(
+    (el) =>
+      new Promise((done) => {
+        const t0 = Date.now()
+        const look = () =>
+          el === document.activeElement ? done(true) : Date.now() - t0 > 1000 ? done(false) : setTimeout(look, 20)
+        look()
+      }),
+  )
 const focusIs = (page) =>
   page.evaluate(() => {
     const a = document.activeElement
@@ -158,7 +169,8 @@ test('a pop-up holds the keyboard while it is open and gives it back when it clo
   }
   await page.keyboard.press('Escape')
   await page.locator('.modal').waitFor({ state: 'detached' })
-  if (!(await add.evaluate((el) => el === document.activeElement)))
+  // the keyboard goes back a moment after the pop-up has gone (the app waits for the page to settle first)
+  if (!(await hasKeyboardSoon(add)))
     wrong.push(`after closing, the keyboard is on ${await focusIs(page)}, not ADD CUSTOMER`)
   // a pop-up with no box in it: the keyboard still goes in
   await go(page, 'receipts')

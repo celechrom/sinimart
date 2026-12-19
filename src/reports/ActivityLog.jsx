@@ -1,7 +1,7 @@
 // Back Office → Reports → Activity log: who did what, when and where.
 import { useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
-import { money, addDays, startOfDay, downloadFile, toCsv, fmtDT } from '../core/format'
+import { money, addDays, startOfDay, downloadFile, toCsv, fmtDT, rightNow } from '../core/format'
 import { ALL, storeName, can } from '../core/model'
 import { useStore } from '../core/store'
 import { Toolbar } from '../core/ui'
@@ -19,7 +19,12 @@ export function ActivityLog({ db, user }) {
   const canCost = can(db, user, 'bo.viewCost')
   // 1 = today only
   const all = useMemo(
-    () => activityFeed(db, { since: startOfDay(addDays(new Date(), 1 - days)).getTime(), canCost, auditNames: AUDIT }),
+    () =>
+      activityFeed(db, {
+        since: startOfDay(addDays(new Date(rightNow()), 1 - days)).getTime(),
+        canCost,
+        auditNames: AUDIT,
+      }),
     [db, days, canCost],
   )
   const name = (id) => db.employees.find((x) => x.id === id)?.name || '—'

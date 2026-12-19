@@ -2,7 +2,7 @@
 // slow-moving stock, and the accounting export.
 import { useEffect, useMemo, useState } from 'react'
 import { Download, CloudDownload, AlertTriangle, RefreshCw } from 'lucide-react'
-import { money, r2, isoDay, toCsv, downloadFile, fmtDate, fmtDT } from '../core/format'
+import { money, r2, isoDay, toCsv, downloadFile, fmtDate, fmtDT, rightNow } from '../core/format'
 import { can, stockOf, storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { fmtQty } from '../items/units'
@@ -46,6 +46,7 @@ export function useDaily(db, cloud, a, b, storeId) {
   useEffect(() => {
     if (!needCloud) return
     let alive = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- shows "loading" while the cloud is asked
     setSt((x) => ({ ...x, loading: true, err: null }))
     cloudDaily(cloud, a, b, storeId)
       .then((rows) => alive && setSt({ rows, err: null, loading: false }))
@@ -78,7 +79,7 @@ export function MonthlyReport({ db, user, cloud }) {
   const m = (n) => money(n, s)
   const { storeId } = useStore()
   const showProfit = can(db, user, 'bo.viewCost')
-  const thisYear = new Date().getFullYear()
+  const thisYear = new Date(rightNow()).getFullYear()
   const [year, setYear] = useState(thisYear)
   const a = new Date(year - 1, 0, 1).getTime(),
     b = new Date(year + 1, 0, 1).getTime()
@@ -255,8 +256,8 @@ export function SlowMovers({ db, user }) {
   const showCost = can(db, user, 'bo.viewCost')
   const [filter, setFilter] = useState('30')
   const [sort, setSort] = useState('value')
-  const first = db.stockMoves.reduce((a, x) => (x.date < a ? x.date : a), Date.now())
-  const history = Math.min(90, Math.max(1, Math.round((Date.now() - first) / 86400000)))
+  const first = db.stockMoves.reduce((a, x) => (x.date < a ? x.date : a), rightNow())
+  const history = Math.min(90, Math.max(1, Math.round((rightNow() - first) / 86400000)))
   const rows = db.items
     .filter((i) => i.trackStock && !i.hasVariants && !isBundle(i))
     .map((i) => {
@@ -264,7 +265,7 @@ export function SlowMovers({ db, user }) {
       const s30 = soldQty(db, i.id, storeId, 30),
         s90 = soldQty(db, i.id, storeId, 90)
       const last = lastSold(db, i.id, storeId)
-      const idle = last ? Math.floor((Date.now() - last) / 86400000) : null
+      const idle = last ? Math.floor((rightNow() - last) / 86400000) : null
       return {
         i,
         stock,
@@ -412,7 +413,7 @@ export function AccountingExport({ db, cloud }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const { storeId } = useStore()
-  const now = new Date()
+  const now = new Date(rightNow())
   const [month, setMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)
   const [y, mo] = month.split('-').map(Number)
   const a = new Date(y, mo - 1, 1).getTime(),

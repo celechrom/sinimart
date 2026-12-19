@@ -3,7 +3,7 @@ import { useState, useMemo } from 'react'
 import { Search, Download, Undo2, Repeat, MessageCircle, Printer } from 'lucide-react'
 import { notify } from '../core/alerts'
 import { loadCfg, nextDeviceNo } from '../core/cloud'
-import { money, downloadFile, toCsv, fmtDT, r2, openExternal, waLink } from '../core/format'
+import { money, downloadFile, toCsv, fmtDT, r2, openExternal, waLink, rightNow } from '../core/format'
 import { can, storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { toast, Modal, askConfirm, rowButton } from '../core/ui'
@@ -141,7 +141,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
     const pts = pointsForRefund(orig, amount, p.final)
     const rec = buildReceipt({
       no: loadCfg()?.orgId ? nextDeviceNo('receipt') : s.nextReceiptNo,
-      date: Date.now(),
+      date: rightNow(),
       lines: p.rl,
       calc: {
         subtotal: p.sub,

@@ -134,6 +134,7 @@ const cands = (db, text, n = 6) => {
     .slice(0, n)
 }
 function ItemSelect({ db, text, value, onChange }) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- cands reads db.items only
   const list = useMemo(() => cands(db, text), [db.items, text])
   const extra = value && !list.some((c) => c.i.id === value) ? [{ i: db.items.find((x) => x.id === value) }] : []
   return (

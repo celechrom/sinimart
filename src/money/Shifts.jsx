@@ -4,7 +4,7 @@ import { Printer, AlertTriangle } from 'lucide-react'
 import { ShiftCashAi } from '../ai/AiAssistant'
 import { notify } from '../core/alerts'
 import { logAudit } from '../core/audit'
-import { money, fmtDT, r2, fmtTime, uid } from '../core/format'
+import { money, fmtDT, r2, fmtTime, uid, rightNow } from '../core/format'
 import { storeName, ALL } from '../core/model'
 import { useStore } from '../core/store'
 import { toast, printNode, Field, askConfirm, Modal, rowButton } from '../core/ui'
@@ -29,16 +29,16 @@ export async function printShift(db, sh) {
   }
   printNode(<ShiftSlip db={db} sh={sh} />)
 }
+const SlipRow = ({ l, v, b }) => (
+  <div className="r" style={{ fontWeight: b ? 700 : 400 }}>
+    <span>{l}</span>
+    <span>{v}</span>
+  </div>
+)
 function ShiftSlip({ db, sh }) {
   const s = db.settings,
     m = (n) => money(n, s),
     x = summarizeShift(db, sh)
-  const R = ({ l, v, b }) => (
-    <div className="r" style={{ fontWeight: b ? 700 : 400 }}>
-      <span>{l}</span>
-      <span>{v}</span>
-    </div>
-  )
   const emp = (id) => db.employees.find((e) => e.id === id)?.name || '-'
   return (
     <>
@@ -62,41 +62,41 @@ function ShiftSlip({ db, sh }) {
         </div>
       )}
       <hr />
-      <R l="Starting cash" v={m(sh.startCash)} />
-      <R l="Cash payments" v={m(x.cashSales)} />
-      <R l="Cash refunds" v={minus(m, x.cashRefunds)} />
-      <R l="Paid in" v={m(x.payIn)} />
-      <R l="Paid out" v={minus(m, x.payOut)} />
-      <R l="Expected cash" v={m(x.expected)} b />
+      <SlipRow l="Starting cash" v={m(sh.startCash)} />
+      <SlipRow l="Cash payments" v={m(x.cashSales)} />
+      <SlipRow l="Cash refunds" v={minus(m, x.cashRefunds)} />
+      <SlipRow l="Paid in" v={m(x.payIn)} />
+      <SlipRow l="Paid out" v={minus(m, x.payOut)} />
+      <SlipRow l="Expected cash" v={m(x.expected)} b />
       {sh.closedAt && (
         <>
-          <R l="Counted cash" v={m(sh.actualCash)} />
-          <R l="Difference" v={signed(m, r2(sh.actualCash - x.expected))} b />
+          <SlipRow l="Counted cash" v={m(sh.actualCash)} />
+          <SlipRow l="Difference" v={signed(m, r2(sh.actualCash - x.expected))} b />
         </>
       )}
       {sh.counts && (
         <>
           <hr />
           {DENOMS.filter((d) => sh.counts[d]).map((d) => (
-            <R key={d} l={`RM${d >= 1 ? d : d.toFixed(2)} x ${sh.counts[d]}`} v={m(d * sh.counts[d])} />
+            <SlipRow key={d} l={`RM${d >= 1 ? d : d.toFixed(2)} x ${sh.counts[d]}`} v={m(d * sh.counts[d])} />
           ))}
         </>
       )}
       <hr />
-      <R l="Gross sales" v={m(x.gross)} />
-      <R l="Returns" v={'-' + m(x.returns)} />
-      <R l="Discounts" v={'-' + m(x.disc)} />
-      <R l="Net sales" v={m(x.net)} b />
-      <R l="Receipts" v={x.count} />
+      <SlipRow l="Gross sales" v={m(x.gross)} />
+      <SlipRow l="Returns" v={'-' + m(x.returns)} />
+      <SlipRow l="Discounts" v={'-' + m(x.disc)} />
+      <SlipRow l="Net sales" v={m(x.net)} b />
+      <SlipRow l="Receipts" v={x.count} />
       <hr />
       {Object.entries(x.byPay).map(([k, v]) => (
-        <R key={k} l={k} v={m(v)} />
+        <SlipRow key={k} l={k} v={m(v)} />
       ))}
       {sh.moves.length > 0 && (
         <>
           <hr />
           {sh.moves.map((mv) => (
-            <R
+            <SlipRow
               key={mv.id}
               l={`${fmtTime(mv.at)} ${mv.kind === 'in' ? 'In' : 'Out'} ${mv.note || ''}`}
               v={(mv.kind === 'in' ? '' : '-') + m(mv.amount)}
@@ -105,7 +105,76 @@ function ShiftSlip({ db, sh }) {
         </>
       )}
       <hr />
-      <div className="c">Printed {fmtDT(Date.now())}</div>
+      <div className="c">Printed {fmtDT(rightNow())}</div>
+    </>
+  )
+}
+const ReportRow = ({ l, v, b }) => (
+  <div className="row" style={{ padding: '7px 0', borderBottom: '1px solid var(--line)', fontWeight: b ? 700 : 400 }}>
+    <span className="grow">{l}</span>
+    <span className="tnum">{v}</span>
+  </div>
+)
+// One shift on screen: the cash drawer and the sales. blind = the expected cash is hidden while the shift is open
+// (staff who aren't managers count the drawer without seeing what it should hold).
+function ShiftReport({ db, cloud, sh, blind }) {
+  const m = (n) => money(n, db.settings)
+  const x = summarizeShift(db, sh)
+  const hide = blind && !sh.closedAt
+  return (
+    <>
+      <div className="muted small clip" style={{ marginBottom: 10 }}>
+        Opened {fmtDT(sh.openedAt)} by {clip(db.employees.find((e) => e.id === sh.openedBy)?.name || '', 24)}
+        {sh.deviceId ? ` on ${clip(tillName(db, sh.deviceId), 24)}` : ''}
+        {sh.closedAt ? ` · closed ${fmtDT(sh.closedAt)}` : ''}
+      </div>
+      <h4>Cash drawer</h4>
+      <ReportRow l="Starting cash" v={m(sh.startCash)} />
+      {!hide && (
+        <>
+          <ReportRow l="Cash payments" v={m(x.cashSales)} />
+          <ReportRow l="Cash refunds" v={minus(m, x.cashRefunds)} />
+        </>
+      )}
+      <ReportRow l="Paid in" v={m(x.payIn)} />
+      <ReportRow l="Paid out" v={minus(m, x.payOut)} />
+      {hide ? (
+        <div className="small muted" style={{ padding: '7px 0' }}>
+          Blind count: the expected cash is shown to managers only.
+        </div>
+      ) : (
+        <ReportRow l="Expected cash amount" v={m(x.expected)} b />
+      )}
+      {sh.closedAt && (
+        <>
+          <ReportRow l="Actual cash amount" v={m(sh.actualCash)} />
+          <ReportRow l="Difference (over + / short -)" v={signed(m, r2(sh.actualCash - x.expected))} b />
+        </>
+      )}
+      {!hide && <ShiftCashAi db={db} cloud={cloud} sh={sh} />}
+      {sh.counts && (
+        <div className="small muted" style={{ padding: '6px 0' }}>
+          Counted:{' '}
+          {DENOMS.filter((d) => sh.counts[d])
+            .map((d) => `RM${d >= 1 ? d : d.toFixed(2)}×${sh.counts[d]}`)
+            .join(' · ')}
+        </div>
+      )}
+      <h4 style={{ marginTop: 18 }}>Sales summary</h4>
+      <ReportRow l="Gross sales" v={m(x.gross)} />
+      {x.returns > 0 && <ReportRow l="Returns & exchanges" v={'-' + m(x.returns)} />}
+      <ReportRow l="Discounts" v={minus(m, x.disc)} />
+      <ReportRow l="Net sales" v={m(x.net)} b />
+      <ReportRow l="Taxes" v={m(x.tax)} />
+      {Math.abs(x.rounding) > 0.004 && <ReportRow l="Cash rounding" v={signed(m, x.rounding)} />}
+      <ReportRow l="Receipts" v={x.count} />
+      {!hide && Object.entries(x.byPay).map(([k, v]) => <ReportRow key={k} l={k} v={m(v)} />)}
+      {!hide && (
+        <button className="btn" style={{ marginTop: 12 }} onClick={() => printShift(db, sh)}>
+          <Printer size={16} />
+          Print {sh.closedAt ? 'shift slip' : 'X report'}
+        </button>
+      )}
     </>
   )
 }
@@ -160,75 +229,6 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
 
   // Low: blind count — staff who aren't managers count the drawer without seeing what it should hold
   const blind = !isManagerUser(db, user) && db.settings.blindCount !== false
-  const ShiftReport = ({ sh }) => {
-    const x = summarize(sh)
-    const hide = blind && !sh.closedAt
-    const Row = ({ l, v, b }) => (
-      <div
-        className="row"
-        style={{ padding: '7px 0', borderBottom: '1px solid var(--line)', fontWeight: b ? 700 : 400 }}
-      >
-        <span className="grow">{l}</span>
-        <span className="tnum">{v}</span>
-      </div>
-    )
-    return (
-      <>
-        <div className="muted small clip" style={{ marginBottom: 10 }}>
-          Opened {fmtDT(sh.openedAt)} by {clip(db.employees.find((e) => e.id === sh.openedBy)?.name || '', 24)}
-          {sh.deviceId ? ` on ${clip(tillName(db, sh.deviceId), 24)}` : ''}
-          {sh.closedAt ? ` · closed ${fmtDT(sh.closedAt)}` : ''}
-        </div>
-        <h4>Cash drawer</h4>
-        <Row l="Starting cash" v={m(sh.startCash)} />
-        {!hide && (
-          <>
-            <Row l="Cash payments" v={m(x.cashSales)} />
-            <Row l="Cash refunds" v={minus(m, x.cashRefunds)} />
-          </>
-        )}
-        <Row l="Paid in" v={m(x.payIn)} />
-        <Row l="Paid out" v={minus(m, x.payOut)} />
-        {hide ? (
-          <div className="small muted" style={{ padding: '7px 0' }}>
-            Blind count: the expected cash is shown to managers only.
-          </div>
-        ) : (
-          <Row l="Expected cash amount" v={m(x.expected)} b />
-        )}
-        {sh.closedAt && (
-          <>
-            <Row l="Actual cash amount" v={m(sh.actualCash)} />
-            <Row l="Difference (over + / short -)" v={signed(m, r2(sh.actualCash - x.expected))} b />
-          </>
-        )}
-        {!hide && <ShiftCashAi db={db} cloud={cloud} sh={sh} />}
-        {sh.counts && (
-          <div className="small muted" style={{ padding: '6px 0' }}>
-            Counted:{' '}
-            {DENOMS.filter((d) => sh.counts[d])
-              .map((d) => `RM${d >= 1 ? d : d.toFixed(2)}×${sh.counts[d]}`)
-              .join(' · ')}
-          </div>
-        )}
-        <h4 style={{ marginTop: 18 }}>Sales summary</h4>
-        <Row l="Gross sales" v={m(x.gross)} />
-        {x.returns > 0 && <Row l="Returns & exchanges" v={'-' + m(x.returns)} />}
-        <Row l="Discounts" v={minus(m, x.disc)} />
-        <Row l="Net sales" v={m(x.net)} b />
-        <Row l="Taxes" v={m(x.tax)} />
-        {Math.abs(x.rounding) > 0.004 && <Row l="Cash rounding" v={signed(m, x.rounding)} />}
-        <Row l="Receipts" v={x.count} />
-        {!hide && Object.entries(x.byPay).map(([k, v]) => <Row key={k} l={k} v={m(v)} />)}
-        {!hide && (
-          <button className="btn" style={{ marginTop: 12 }} onClick={() => printShift(db, sh)}>
-            <Printer size={16} />
-            Print {sh.closedAt ? 'shift slip' : 'X report'}
-          </button>
-        )}
-      </>
-    )
-  }
   const closeNow = (extra) => {
     const counts =
       closing.counts && Object.values(closing.counts).some((v) => Number(v) > 0)
@@ -400,7 +400,7 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
               CLOSE SHIFT
             </button>
           </div>
-          <ShiftReport sh={cur} />
+          <ShiftReport key={cur.id} db={db} cloud={cloud} sh={cur} blind={blind} />
           {cur.moves.length > 0 && (
             <>
               <h4 style={{ marginTop: 18 }}>Cash movements</h4>
@@ -773,7 +773,7 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
         })()}
       {view && (
         <Modal title="Shift report" onClose={() => setView(null)}>
-          <ShiftReport sh={view} />
+          <ShiftReport key={view.id} db={db} cloud={cloud} sh={view} blind={blind} />
         </Modal>
       )}
     </>

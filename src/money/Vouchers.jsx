@@ -14,6 +14,7 @@ import {
   waLink,
   openExternal,
   fmtIso,
+  rightNow,
 } from '../core/format'
 import { Modal, Field, toast, printNode, askConfirm, rowButton } from '../core/ui'
 import { storeName, can, roleOf } from '../core/model'
@@ -340,7 +341,7 @@ export function VouchersPage({ db, setDb, user }) {
     .sort((a, b) => b.v.issuedAt - a.v.issuedAt)
   const all = (db.vouchers || []).map((v) => ({ v, bal: voucherBalance(db, v), st: voucherState(db, v) }))
   const outstanding = r2(all.filter((r) => r.st === 'active').reduce((a, r) => a + r.bal, 0))
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime()
+  const monthStart = new Date(new Date(rightNow()).getFullYear(), new Date(rightNow()).getMonth(), 1).getTime()
   const soldMonth = r2(all.filter((r) => r.v.issuedAt >= monthStart && r.v.paid).reduce((a, r) => a + r.v.value, 0))
   // spent at the till, less what refunds put back on vouchers
   const usedMonth = Math.max(
@@ -605,7 +606,7 @@ export function VouchersPage({ db, setDb, user }) {
               <input
                 className="input"
                 type="date"
-                min={isoDay(new Date())}
+                min={isoDay(new Date(rightNow()))}
                 aria-label="Valid until"
                 value={issue.expiry}
                 onChange={(e) => setIssue({ ...issue, expiry: e.target.value })}

@@ -28,7 +28,18 @@ import {
   Columns3,
   Settings2,
 } from 'lucide-react'
-import { money, r2, uid, MAX_PRICE, BIG_AMOUNT, phoneOk, phoneMsg, emailOk, TILE_COLORS } from '../core/format'
+import {
+  money,
+  r2,
+  uid,
+  MAX_PRICE,
+  BIG_AMOUNT,
+  phoneOk,
+  phoneMsg,
+  emailOk,
+  TILE_COLORS,
+  rightNow,
+} from '../core/format'
 import { calcTicket, isVariableDisc, discValue, discLabel, costPctOf } from './ticket'
 import { Modal, Field, initials, toast, askConfirm, rowButton } from '../core/ui'
 import Payment from './Payment'
@@ -183,6 +194,7 @@ export default function POS({
   }, [menu, shelfMenu])
   useEffect(() => {
     if (modal) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- a pop-up closes the menus under it
       setMenu(false)
       setShelfMenu(false)
     }
@@ -250,12 +262,13 @@ export default function POS({
       )
     }
     return list
-  }, [shopItems, cat, q])
+  }, [shopItems, cat, q, db.categories])
   const [shownItems, moreItems] = useMore(items, [cat, q, storeId, searching ? 1 : 0].join('|'))
   const kidsOf = (id) => shopItems.filter((i) => i.parentId === id && i.available !== false)
   const promoCache = useMemo(() => new Map(), [db.promotions, storeId]) // eslint-disable-line
   const promoOf = (it) => {
     if (!db.promotions?.length || it.price == null) return null
+    // eslint-disable-next-line react-hooks/immutability -- a promotion price is worked out once per item, when its tile is first drawn
     if (!promoCache.has(it.id)) promoCache.set(it.id, promoPriceFor(db, it, storeId, it.price))
     return promoCache.get(it.id)
   }
@@ -273,6 +286,7 @@ export default function POS({
       (item.parentId && db.items.find((x) => x.id === item.parentId)?.ageCheck)
     )
   const ageOk = useRef(ticket.ageOk)
+  // eslint-disable-next-line react-hooks/refs -- addLine waits for the age question and must then see the newest answer
   ageOk.current = ticket.ageOk
   // unit: null = piece, or a carton/pack unit { id, name, qty, price }; price null = normal (or price-level) price
   const addLine = async (item, qty = 1, price = null, unit = null) => {
@@ -489,6 +503,7 @@ export default function POS({
         if (code.length >= 3) {
           e.preventDefault()
           e.stopPropagation()
+          // eslint-disable-next-line react-hooks/immutability -- scan is declared below and exists by the time a key is pressed
           scan(code)
         }
       } else if (e.key.length === 1) buf.current.s += e.key
@@ -831,7 +846,7 @@ export default function POS({
     if (!how || !shelf) return
     let picks = []
     if (how === 'best') {
-      const since = Date.now() - 30 * 86400000,
+      const since = rightNow() - 30 * 86400000,
         n = {}
       for (const r of db.receipts)
         if (r.date >= since && r.type === 'sale' && r.storeId === storeId)
@@ -1679,6 +1694,7 @@ export default function POS({
                 Tap items or scan a barcode to add them
               </div>
             ) : (
+              // eslint-disable-next-line react-hooks/refs -- a line being dragged follows the finger without the slide-back animation
               calc.lines.map((l) => (
                 <div key={l.key} className="tline-wrap">
                   <button
@@ -2808,7 +2824,7 @@ function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, a
     }
     const sh = openShiftOf(db, storeId)
     if (run > after + 0.004) return 'used since — give a refund instead'
-    if (sh ? lastTop.at < sh.openedAt || lastTop.storeId !== storeId : Date.now() - lastTop.at > 30 * 60000)
+    if (sh ? lastTop.at < sh.openedAt || lastTop.storeId !== storeId : rightNow() - lastTop.at > 30 * 60000)
       return 'too late — only in the same shift'
     return ''
   })()

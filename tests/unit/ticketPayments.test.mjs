@@ -68,7 +68,7 @@ const mk = () => {
 const number = (d) => takeReceiptNo(d)
 
 test('a part payment is its own receipt, adds to what the ticket has paid, and is not a sale', () => {
-  const { d, it, rec } = mk()
+  const { d, rec } = mk()
   const stock0 = stockOf(d.items[0], 'st_1'),
     visits0 = d.customers[0].visits
   const r = tp.recordPartPayment(d, {
@@ -137,7 +137,7 @@ test('a stale copy of the ticket cannot drop a payment already saved', () => {
 })
 
 test('the final payment books the sale once for the full total and lists the earlier payments', () => {
-  const { d, it, rec } = mk()
+  const { d, rec } = mk()
   const stock0 = stockOf(d.items[0], 'st_1')
   tp.recordPartPayment(d, {
     rec,
@@ -189,7 +189,7 @@ const { dailySalesRows } = await import('../../src/reports/accounting.js')
 const { activityFeed } = await import('../../src/reports/activityFeed.js')
 
 test('reports count the part payment as takings, not as a sale', () => {
-  const { d, it, rec } = mk()
+  const { d, rec } = mk()
   const calc = calcTicket({ lines: rec.lines, discountIds: [] }, d, { storeId: 'st_1' })
   const lines = calc.lines.map((l) => ({ ...l, cost: 0 }))
   const sale = buildReceipt({

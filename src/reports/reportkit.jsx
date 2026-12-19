@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { startOfDay, addDays, isoDay, fmtDate } from '../core/format'
+import { startOfDay, addDays, isoDay, fmtDate, rightNow } from '../core/format'
 import { ALL } from '../core/model'
 
 const RANGES = [
@@ -15,8 +15,8 @@ const HOURS = Array.from({ length: 25 }, (_, h) => h)
 // Date range + time-of-day filter, with the previous period of equal length for comparison
 export function useRange(initial = '7') {
   const [key, setKey] = useState(initial)
-  const [from, setFrom] = useState(isoDay(addDays(new Date(), -6)))
-  const [to, setTo] = useState(isoDay(new Date()))
+  const [from, setFrom] = useState(isoDay(addDays(new Date(rightNow()), -6)))
+  const [to, setTo] = useState(isoDay(new Date(rightNow())))
   const pickFrom = (v) => {
     if (!v) return
     if (v > to) {
@@ -33,7 +33,7 @@ export function useRange(initial = '7') {
   }
   const [h1, setH1] = useState(0)
   const [h2, setH2] = useState(24)
-  const today = startOfDay(new Date())
+  const today = startOfDay(new Date(rightNow()))
   let a, b
   if (key === 'today') {
     a = today

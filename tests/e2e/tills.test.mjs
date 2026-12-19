@@ -149,7 +149,6 @@ test('a shift opened on a till stays with that till when someone else signs in',
 test('the owner gives a device its shop in Devices and it uses it without asking', { timeout: 120000 }, async () => {
   const d = await device(browser, { width: 1280, height: 800 })
   const { page, context } = d
-  const t = till(page)
   await page.goto(server.url + '/pos.html')
   const code = await myCode(page)
   assert.ok(code, 'this device has a code')

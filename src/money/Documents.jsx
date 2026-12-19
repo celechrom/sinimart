@@ -13,7 +13,7 @@ import {
   Building2,
   Search,
 } from 'lucide-react'
-import { money, r2, fmtDate, fmtIso, isoDay, addDays, waLink, openExternal } from '../core/format'
+import { money, r2, fmtDate, fmtIso, isoDay, addDays, waLink, openExternal, rightNow } from '../core/format'
 import { Modal, Field, toast, askConfirm, printA4, rowButton } from '../core/ui'
 import { ALL, storeName, viewItems, can } from '../core/model'
 import { unitsOf, fmtQty } from '../items/units'
@@ -239,7 +239,7 @@ function DocumentsPage({ db, setDb, user, kind }) {
                   </td>
                   <td>
                     <span className={'badge ' + badge(d)}>{overdue(d) ? 'Overdue' : STATUS[d.status] || d.status}</span>
-                    {d.kind === 'quote' && d.status === 'open' && d.validUntil && d.validUntil < isoDay(Date.now()) ? (
+                    {d.kind === 'quote' && d.status === 'open' && d.validUntil && d.validUntil < isoDay(rightNow()) ? (
                       <div className="small muted">expired</div>
                     ) : null}
                   </td>
@@ -394,7 +394,7 @@ export function DocPaper({ db, doc }) {
               </tr>
               <tr>
                 <td>Date</td>
-                <td>{fmtDate(doc.date || doc.createdAt || Date.now())}</td>
+                <td>{fmtDate(doc.date || doc.createdAt || rightNow())}</td>
               </tr>
               {doc.kind === 'quote' && doc.validUntil && (
                 <tr>

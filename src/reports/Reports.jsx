@@ -7,6 +7,14 @@ import { SearchBox } from '../core/ui'
 import { useMore } from '../core/more'
 import { useRange, filterReceipts, Delta } from './reportkit'
 
+// a column heading that sorts the table: sort = [column, 1 up | -1 down]
+const SortHead = ({ sort, setSort, k, children, num }) => (
+  <th className={num ? 'num' : ''} aria-sort={sort[0] === k ? (sort[1] > 0 ? 'ascending' : 'descending') : undefined}>
+    <button className="th-sort" onClick={() => setSort([k, sort[0] === k ? -sort[1] : -1])}>
+      {children} {sort[0] === k && <ArrowUpDown size={11} />}
+    </button>
+  </th>
+)
 // Sales by item
 export function SalesByItem({ db, user }) {
   const s = db.settings
@@ -78,13 +86,6 @@ export function SalesByItem({ db, user }) {
   const catName = (id) => db.categories.find((c) => c.id === id)?.name || '—'
   // the first 100 rows are drawn; more come as the list is scrolled (totals and Export always cover every row)
   const [shown, more] = useMore(rows, [typed, cat, sort.join(), storeId, range.label].join('|'))
-  const H = ({ k, children, num }) => (
-    <th className={num ? 'num' : ''} aria-sort={sort[0] === k ? (sort[1] > 0 ? 'ascending' : 'descending') : undefined}>
-      <button className="th-sort" onClick={() => setSort([k, sort[0] === k ? -sort[1] : -1])}>
-        {children} {sort[0] === k && <ArrowUpDown size={11} />}
-      </button>
-    </th>
-  )
   return (
     <>
       <div className="toolbar">
@@ -157,23 +158,25 @@ export function SalesByItem({ db, user }) {
         <table className="tbl">
           <thead>
             <tr>
-              <H k="name">Item</H>
+              <SortHead sort={sort} setSort={setSort} k="name">
+                Item
+              </SortHead>
               <th className="hide-sm">Category</th>
-              <H k="qty" num>
+              <SortHead sort={sort} setSort={setSort} k="qty" num>
                 Qty
-              </H>
-              <H k="net" num>
+              </SortHead>
+              <SortHead sort={sort} setSort={setSort} k="net" num>
                 Net sales
-              </H>
+              </SortHead>
               <th className="num hide-sm">vs prev.</th>
               {showCost && (
                 <>
-                  <H k="profit" num>
+                  <SortHead sort={sort} setSort={setSort} k="profit" num>
                     Profit
-                  </H>
-                  <H k="margin" num>
+                  </SortHead>
+                  <SortHead sort={sort} setSort={setSort} k="margin" num>
                     Margin
-                  </H>
+                  </SortHead>
                 </>
               )}
             </tr>

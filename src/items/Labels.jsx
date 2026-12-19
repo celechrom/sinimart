@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import JsBarcode from 'jsbarcode'
 import { Printer, Search, Plus, Trash2, Tags, X, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
-import { money, fmtDate } from '../core/format'
+import { money, fmtDate, rightNow } from '../core/format'
 import { Modal, toast, askConfirm, PrintBus, printWhenDrawn, rowButton } from '../core/ui'
 import { storeName, ALL } from '../core/model'
 import { priceOf } from './catalog'
@@ -270,7 +270,7 @@ function TagDesigner({ db, setDb, onClose }) {
       supplier: 'Yee Lee',
       description: 'Sample description',
       shop: db.stores[0]?.name || 'Shop',
-      date: fmtDate(new Date()),
+      date: fmtDate(new Date(rightNow())),
     },
   }
   const s2 = { ...db.settings, tagLayout: rows }
@@ -474,7 +474,7 @@ export function LabelsPage({ db, setDb }) {
     )
   const queue = (db.tagQueue || []).filter((t) => db.items.some((i) => i.id === t.id && !i.hasVariants))
   const recent = useMemo(() => {
-    const since = Date.now() - 7 * 86400000
+    const since = rightNow() - 7 * 86400000
     const ids = new Set()
     for (const r of db.receivings)
       if (r.status === 'accepted' && (r.acceptedAt || 0) >= since && r.storeId === shop)

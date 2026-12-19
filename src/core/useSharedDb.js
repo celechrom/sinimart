@@ -120,6 +120,7 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
       if (!(await updateRaw(ours, plain, merge, part))) return
     } finally {
       flushing.current = false
+      // eslint-disable-next-line react-hooks/immutability -- changes made while this save ran: save again (flush exists by the time this runs)
       if (pending.current.length) timer.current = setTimeout(flush, 50)
     }
   }, [])
@@ -319,7 +320,7 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
       document.removeEventListener('visibilitychange', away)
       cloud.current?.stop()
     }
-  }, [app, startCloud, flush])
+  }, [app, startCloud, flush, setDb])
 
   useEffect(() => {
     if (db) document.documentElement.classList.toggle('dark', !!db.settings.darkMode)
@@ -343,6 +344,7 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
   const cloudApi = {
     status: cloudStatus,
     cfg: loadCfg(),
+    // eslint-disable-next-line react-hooks/refs -- the cloud screens get the engine of this draw; a new one makes a new draw (its status changes)
     engine: cloud.current,
     connect: async (cfg, replaceDb) => {
       saveCfg({ ...loadCfg(), ...cfg, ...(replaceDb ? { damagedSent: true } : {}) })

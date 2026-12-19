@@ -5,6 +5,8 @@ import { createElement, useEffect, useRef, useState } from 'react'
 export function useMore(list, resetKey, step = 100) {
   const [n, setN] = useState(step)
   useEffect(() => {
+    // a new search or filter starts again from the first rows
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the reset is the point of this effect
     setN(step)
   }, [resetKey, step])
   const ref = useRef(null)
@@ -24,6 +26,7 @@ export function useMore(list, resetKey, step = 100) {
   const footer = more
     ? createElement(
         'div',
+        // eslint-disable-next-line react-hooks/refs -- the ref is handed to the row, not read here
         { key: 'more', ref, className: 'more-row', style: { gridColumn: '1 / -1' } },
         createElement(
           'button',

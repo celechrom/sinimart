@@ -75,6 +75,7 @@ export default function BoApp() {
   useEffect(() => {
     if (!assignedShop || readText('sinimart-bo-assigned') === assignedShop) return
     writeText('sinimart-bo-assigned', assignedShop)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the shop set for this device arrives with the data
     setStoreId(assignedShop)
   }, [assignedShop]) // eslint-disable-line react-hooks/exhaustive-deps
   useCameraScanning(db)

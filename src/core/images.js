@@ -67,6 +67,7 @@ export function useImage(key) {
   useEffect(() => {
     let alive = true
     if (!key) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the picture was taken off the item
       setUrl(null)
       return
     }

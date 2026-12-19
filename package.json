@@ -7,7 +7,7 @@
     "dev": "vite --open /pos.html",
     "build": "node scripts/build.mjs",
     "build:demo": "SINIMART_DEMO=1 npm run build",
-    "lint": "oxlint && prettier --check \"src/**/*.{js,jsx}\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\" vite.config.js && node scripts/dev/graph.mjs --check",
+    "lint": "oxlint --deny-warnings && prettier --check \"src/**/*.{js,jsx}\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\" vite.config.js && node scripts/dev/graph.mjs --check",
     "format": "prettier --write \"src/**/*.{js,jsx}\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\" vite.config.js",
     "preview": "vite preview",
     "test": "node --test tests/unit/*.test.mjs tests/sql/*.test.mjs",

@@ -20,10 +20,7 @@ export function unionPayments(a, b) {
 // Take part of the money for a saved ticket. `rec` is the saved-ticket record to keep (as saveTicket builds it);
 // `payments` are what the customer paid now. Writes the payment receipt (number(d) gives its number) and puts the
 // payment on the ticket. No stock, points, customer visits or hutang change: that all happens when the ticket is paid in full.
-export function recordPartPayment(
-  d,
-  { rec, payments, rounding = 0, change = 0, storeId, user, number, shiftId = null },
-) {
+export function recordPartPayment(d, { rec, payments, change = 0, storeId, user, number, shiftId = null }) {
   const old = d.openTickets.find((t) => t.id === rec.id)
   const paid = r2(payments.reduce((a, p) => a + p.amount, 0))
   // total 0 and no lines: every sum of sales (net, total, cost, items) stays as it was; the money is in `payments` and `paid`

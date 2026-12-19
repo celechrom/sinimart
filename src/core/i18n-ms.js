@@ -395,7 +395,6 @@ export const MS = {
   'Paid now': 'Dibayar sekarang',
   'PAY PART': 'BAYAR SEBAHAGIAN',
   'PAYMENT ON TICKET': 'BAYARAN ATAS TIKET',
-  Paid: 'Dibayar',
   'Paid earlier': 'Dibayar awal',
   'Balance left on the ticket': 'Baki pada tiket',
 

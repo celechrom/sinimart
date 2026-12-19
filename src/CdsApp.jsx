@@ -1,6 +1,7 @@
 // Customer display: shown on the second screen (iMin Swan 2 Pro via the Sini Mart
 // Android app, or a second monitor on a PC). Read-only; follows the POS.
 import { useEffect, useRef, useState } from 'react'
+import { rightNow } from './core/format'
 import { Tag, Undo2 } from 'lucide-react'
 import { cdsListen } from './sales/cds'
 import Mascot3D from './core/Mascot3D'
@@ -55,9 +56,9 @@ const SLEEP_MS = 5 * 60000
 const fmt = (n, cur = 'RM') => `${cur} ${Number(n || 0).toFixed(2)}`
 export default function CdsApp() {
   const [msg, setMsg] = useState({ type: 'idle' })
-  const [now, setNow] = useState(new Date())
+  const [now, setNow] = useState(new Date(rightNow()))
   const [sleeping, setSleeping] = useState(false)
-  const last = useRef(Date.now()) // when something last happened on the till (an item, a payment, a touch)
+  const last = useRef(rightNow()) // when something last happened on the till (an item, a payment, a touch)
   const wake = () => {
     last.current = Date.now()
     setSleeping(false)

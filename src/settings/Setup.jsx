@@ -20,7 +20,7 @@ import {
   Link,
 } from 'lucide-react'
 import jsQR from 'jsqr'
-import { uid, fmtDT, openExternal } from '../core/format'
+import { uid, fmtDT, openExternal, rightNow } from '../core/format'
 import { Modal, Field, SwitchRow, toast, askConfirm, rowButton } from '../core/ui'
 import { storeName, nameCase } from '../core/model'
 import { deviceCode } from '../core/cloud'
@@ -454,7 +454,7 @@ export function DevicesPage({ db, setDb, cloud }) {
   const list = [...(db.devices || [])].sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0))
   const ago = (t) => {
     if (!t) return '—'
-    const m = Math.round((Date.now() - t) / 60000)
+    const m = Math.round((rightNow() - t) / 60000)
     return m < 2 ? 'online now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : fmtDT(t)
   }
   if (!cloud?.cfg?.orgId)

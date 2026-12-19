@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Download, Copy, Send } from 'lucide-react'
 import { logAudit } from '../core/audit'
-import { money, r2, fmtDT, fmtDate, downloadFile, toCsv } from '../core/format'
+import { money, r2, fmtDT, fmtDate, downloadFile, toCsv, rightNow } from '../core/format'
 import { useStore } from '../core/store'
 import { Toolbar, Modal, toast, askConfirm, rowButton } from '../core/ui'
 import { balanceOf, addCredit } from './credit'
@@ -37,7 +37,7 @@ export function CreditAccounts({ db, setDb, user }) {
         c,
         bal,
         last: Math.max(0, ...tx.map((t) => t.at)),
-        days: oldest ? Math.floor((Date.now() - oldest) / 86400000) : 0,
+        days: oldest ? Math.floor((rightNow() - oldest) / 86400000) : 0,
       }
     })
     .filter((r) => r.bal !== 0 || r.c.creditLimit > 0)
