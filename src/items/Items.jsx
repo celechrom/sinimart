@@ -1,7 +1,6 @@
 // Back Office → Item list and the item editor.
 import { useState, useRef } from 'react'
 import { ChevronDown, ChevronRight, ScanLine, Sparkles, Plus, Upload, ClipboardPaste, Download } from 'lucide-react'
-import { NewItemFromPhoto } from '../ai/AiAssistant'
 import { autoSkus } from '../core/data'
 import { money, downloadFile, toCsv, parseTable, uid, r2 } from '../core/format'
 import { useImage, deleteImage } from '../core/images'
@@ -19,6 +18,7 @@ import { baseUnit, fmtQty } from './units'
 import { lowLevel } from '../stock/stockRules'
 import { ItemModal } from './ItemModal'
 import { PackSizes } from './PackSizes'
+import { NewItemFromPhoto } from '../ai/NewItemFromPhoto'
 
 export function ItemThumb({ db, item, size = 32 }) {
   const img = useImage(item.image)

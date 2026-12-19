@@ -48,17 +48,6 @@ import {
   ChevronDown,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { AiHome, AskAi, MorningReport, ItemCheckup } from './ai/AiAssistant'
-import {
-  MonthEnd,
-  HelpBox,
-  AiPromo,
-  PhotoMatch,
-  AiReorder,
-  StatementCheck,
-  ShelfCheck,
-  ExpiryPhoto,
-} from './ai/AiTools'
 import { versionText } from './core/channel'
 import { readJson, writeJson } from './core/device'
 import { can } from './core/model'
@@ -95,6 +84,18 @@ import { Transfers } from './stock/Transfers'
 import ReceiveStock from './stock/Receive'
 import { Suppliers } from './stock/Suppliers'
 import { PurchaseOrders } from './stock/PurchaseOrders'
+import { AiReorder } from './ai/AiReorder'
+import { AiPromo } from './ai/AiPromo'
+import { MonthEnd } from './ai/MonthEnd'
+import { StatementCheck } from './ai/StatementCheck'
+import { ShelfCheck } from './ai/ShelfCheck'
+import { ExpiryPhoto } from './ai/ExpiryPhoto'
+import { HelpBox } from './ai/HelpBox'
+import { PhotoMatch } from './ai/PhotoMatch'
+import { AiHome } from './ai/AiHome'
+import { AskAi } from './ai/AskAi'
+import { MorningReport } from './ai/MorningReport'
+import { ItemCheckup } from './ai/ItemCheckup'
 
 // [key, label, icon, permission, page] — the menu and the pages come from this one list
 const TicketsPage = (p) => <PastTickets db={p.db} setDb={p.setDb} user={p.user} storeId={useStore().storeId} />

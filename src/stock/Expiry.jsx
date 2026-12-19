@@ -2,7 +2,7 @@
 import { useState, useMemo } from 'react'
 import { Sparkles, CalendarClock, Percent, PackageX } from 'lucide-react'
 import { aiReady } from '../ai/ai'
-import { suggestClearance } from '../ai/AiAssistant'
+import { suggestClearance } from '../ai/ai'
 import { money, uid, isoDay, fmtDate } from '../core/format'
 import { ALL, addStock, nameCase } from '../core/model'
 import { useStore } from '../core/store'

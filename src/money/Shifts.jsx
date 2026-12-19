@@ -1,7 +1,6 @@
 // Shifts: open, pay in / out, close with the cash count.
 import { useState } from 'react'
 import { Printer, AlertTriangle } from 'lucide-react'
-import { ShiftCashAi } from '../ai/AiAssistant'
 import { notify } from '../core/alerts'
 import { logAudit } from '../core/audit'
 import { money, fmtDT, r2, fmtTime, uid, rightNow } from '../core/format'
@@ -15,6 +14,7 @@ import { payInOut } from './money'
 import { summarizeShift, DENOMS, shiftText, usualFloat, floatDiffers } from './shiftSummary'
 import { minus, signed } from '../reports/Dashboard'
 import { isManagerUser, askManagerPin, bigMoneyOk, askReason } from '../staff/ManagerPin'
+import { ShiftCashAi } from '../ai/ShiftCashAi'
 
 // Shifts / cash management
 // printed shift slip (X report while open, Z report when closed)

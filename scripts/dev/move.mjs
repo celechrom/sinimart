@@ -212,6 +212,7 @@ if (toExists) {
     for (const s of i.specs) tImp.set(s.local, { ...s, file: resolveImport(to, i.source) || i.source })
   for (const n of movedAll) {
     const src = importOf.get(n)
+    if (src && resolveImport(from, src.source) === to) continue // imported from <to>: it is <to>'s own name
     if (src && tNames.has(n))
       fail(`${short(to)} declares its own ${n}; the moved code means the one from ${src.source}`)
     if (src && tImp.has(n)) {

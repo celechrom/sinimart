@@ -1,5 +1,6 @@
 // AI assistant (Claude) — calls the "ai" Supabase Edge Function. The Claude key
 // lives only in Supabase; the app never sees it. Needs internet and cloud sign-in.
+import { r2 } from '../core/format'
 import { decodePhoto } from '../core/images'
 
 export function aiReady(cloud) {
@@ -48,7 +49,31 @@ export async function photoForAi(file, max = 1600) {
 }
 
 // Malaysia time helpers for reports
-const TZ = 8 * 3600000,
-  DAY = 86400000
+export const DAY = 86400000
+const TZ = 8 * 3600000
 export const myDayStart = (ms = Date.now()) => Math.floor((ms + TZ) / DAY) * DAY - TZ
 export const ymd = (ms) => new Date(ms + TZ).toISOString().slice(0, 10)
+
+// Expiry: clearance discounts
+export async function suggestClearance(db, cloud, rows) {
+  const since = Date.now() - 28 * DAY
+  const sold = {}
+  for (const r of db.receipts)
+    if (r.date >= since && r.type === 'sale')
+      for (const l of r.lines) {
+        const k = l.itemId + '|' + r.storeId
+        sold[k] = (sold[k] || 0) + l.qty * (l.unitQty || 1)
+      }
+  const payload = rows.map((r) => ({
+    key: r.b.id + r.st.id,
+    item: r.it.name,
+    shop: r.st.name,
+    daysToExpiry: r.d,
+    unitsLeft: r.b.left,
+    soldPerDay: r2((sold[r.it.id + '|' + r.st.id] || 0) / 28),
+    price: r.price,
+    cost: Number(r.it.cost) || 0,
+  }))
+  const res = await aiCall(cloud, 'clearance', { rows: payload })
+  return Object.fromEntries((res.rows || []).map((x) => [x.key, x]))
+}
