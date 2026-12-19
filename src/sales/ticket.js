@@ -217,3 +217,6 @@ export function buildReceipt({
     ...extra,
   }
 }
+
+export const MAX_QTY = 9999,
+  BIG_QTY = 100

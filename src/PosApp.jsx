@@ -35,7 +35,7 @@ import { ToastHost, PrintHost, ConfirmHost, toast } from './core/ui'
 import { trapTab } from './core/focus'
 import { useSharedDb } from './core/useSharedDb'
 import Login from './core/Login'
-import POS, { loadDraft, saveDraft, emptyTicket } from './sales/POS'
+import POS from './sales/POS'
 import { Shifts } from './money/Shifts'
 import { Receipts } from './sales/Receipts'
 import ReceiveStock from './stock/Receive'
@@ -66,6 +66,7 @@ import { useDeviceHeartbeat, deviceShop, wasRemoved, RemovedScreen } from './set
 import { useSessionUser } from './core/session'
 import { recordSale, mustOpenShift } from './money/money'
 import { openShiftOf } from './core/shifts'
+import { loadDraft, saveDraft, emptyTicket } from './sales/ticketDraft'
 
 const TRAIN = 'sinimart-training'
 
