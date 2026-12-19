@@ -213,6 +213,38 @@ export function shopData({ days = 7, items = 5400, perDay = 400, seed = 7 } = {}
       tiles: Object.fromEntries(Array.from({ length: 30 }, (_, k) => [k, { kind: 'item', id: db.items[k * 150].id }])),
     },
   ]
+  // promotions as a shop runs them: this week's price on some items, a percentage on two categories, a multi-buy,
+  // and an old one that has ended. (With any promotion on the list the till asks for each tile's promotion price.)
+  db.promotions = [
+    {
+      id: 'pr_1',
+      name: 'HARGA MINGGU INI',
+      type: 'price',
+      price: 1.5,
+      itemIds: db.items.slice(0, 40).map((i) => i.id),
+      categoryIds: [],
+    },
+    { id: 'pr_2', name: 'JIMAT 10%', type: 'percent', percent: 10, itemIds: [], categoryIds: ['c_3', 'c_17'] },
+    {
+      id: 'pr_3',
+      name: '2 FOR RM5',
+      type: 'multibuy',
+      qty: 2,
+      price: 5,
+      itemIds: db.items.slice(100, 160).map((i) => i.id),
+      categoryIds: [],
+    },
+    {
+      id: 'pr_4',
+      name: 'RAYA LAMA',
+      type: 'percent',
+      percent: 20,
+      itemIds: [],
+      categoryIds: ['c_5'],
+      start: '2026-10-01',
+      end: '2026-10-31',
+    },
+  ]
   db.settings.demo = false
   db._stamp = 's_bench'
   return db

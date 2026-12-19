@@ -162,12 +162,18 @@ const held = await A.page.evaluate(
 console.log(
   `shop made by the old build: ${held.db.items.length} items, ${held.db.receipts.length} receipts, ${held.db.stockMoves.length} stock moves, ${Object.keys(held.local).length} device settings`,
 )
+// two promotions on the practice shop's own items, so tiles, price tags and totals with a promotion are compared too
+held.db.promotions = [
+  ...(held.db.promotions || []),
+  { id: 'pr_walk_1', name: 'DRINKS 10% OFF', type: 'percent', percent: 10, itemIds: [], categoryIds: ['c_drink'] },
+  { id: 'pr_walk_2', name: '2 FOR RM5', type: 'multibuy', qty: 2, price: 5, itemIds: ['i_1008'], categoryIds: [] },
+]
 // BIG=1: a shop the size of the real ones laid into it (5,400 items and a week of sales, from the benchmarks)
 if (process.env.BIG) {
   const { shopData } = await import('../../tests/bench/shopdata.mjs')
   const big = shopData({ days: 7 })
   held.db.items = [...held.db.items, ...big.items]
-  for (const k of ['receipts', 'stockMoves', 'auditLog', 'activityLog', 'tagQueue'])
+  for (const k of ['receipts', 'stockMoves', 'auditLog', 'activityLog', 'tagQueue', 'promotions'])
     held.db[k] = [...(held.db[k] || []), ...big[k]]
   console.log(
     `with the big shop: ${held.db.items.length} items, ${held.db.receipts.length} receipts, ${held.db.stockMoves.length} stock moves`,

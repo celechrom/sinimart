@@ -20,6 +20,7 @@ const body = JSON.stringify({
   auditLog: big.auditLog,
   activityLog: big.activityLog,
   tagQueue: big.tagQueue,
+  promotions: big.promotions,
 })
 const server = await serve(process.env.BENCH_BUILD || builds.demo),
   browser = await launch()
@@ -56,7 +57,7 @@ await page.evaluate(async () => {
     q.onsuccess = () => r(q.result)
   })
   db.items = [...db.items, ...add.items]
-  for (const k of ['receipts', 'stockMoves', 'auditLog', 'activityLog', 'tagQueue']) db[k] = add[k]
+  for (const k of ['receipts', 'stockMoves', 'auditLog', 'activityLog', 'tagQueue', 'promotions']) db[k] = add[k]
   db.shifts = []
   db._stamp = 'bench' + Math.random()
   await new Promise((r) => {

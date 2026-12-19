@@ -93,6 +93,13 @@ const view = viewItems(next, store)
 const sellable = () => view.filter((i) => !i.hasVariants && i.available !== false)
 time('SEARCH the first letter after the app starts ("m")', () => searchItems(sellable(), 'm'), 1)
 for (const q of ['a', 'mi', 'milo', 'milo ais']) time(`SEARCH typing "${q}"`, () => searchItems(sellable(), q))
+// with any promotion on the shop's list the till asks for each tile's promotion price the first time it is drawn,
+// and the price-tag page asks for every tag
+const { promoPriceFor } = await import('../../src/sales/promotions.js')
+time('TILES the promotion price of 100 items, drawn the first time', (k) => {
+  const d = afterSale[k % afterSale.length]
+  for (let n = 0; n < 100; n++) promoPriceFor(d, d.items[n * 50], store, d.items[n * 50].price)
+})
 
 // rows arriving from the other shops
 const row = (k) => ({
