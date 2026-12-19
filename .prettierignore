@@ -1,2 +1,4 @@
 dist
 tests/e2e/.build
+# the stylesheet is not laid out by the formatter: its rules are kept as they were written (one file, order matters)
+src/index.css
