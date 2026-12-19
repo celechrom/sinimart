@@ -79,3 +79,67 @@ test('loading the database does it, and doing it twice changes nothing', async (
   const again = migrateMulti(migrateMulti(mk()))
   assert.deepEqual(again.salePages, once)
 })
+
+// "Fill empty squares…" on a shelf
+const { shelfFill } = await import('../../src/sales/shelf.js')
+const DAY = 86400000,
+  NOW = Date.UTC(2026, 11, 19, 4)
+const fillShop = () => ({
+  categories: [
+    { id: 'c_drinks', name: 'DRINKS' },
+    { id: 'c_food', name: 'FOOD' },
+  ],
+  items: [
+    { id: 'tea', name: 'TEH', categoryId: 'c_drinks' },
+    { id: 'cola', name: 'COLA', categoryId: 'c_drinks' },
+    { id: 'air', name: 'AIR 1.5L', categoryId: 'c_drinks', available: false }, // hidden from the sales screen
+    { id: 'shirt', name: 'BAJU', categoryId: 'c_drinks', hasVariants: true },
+    { id: 'shirt-s', name: 'BAJU S', parentId: 'shirt', categoryId: 'c_drinks' },
+    { id: 'shirt-m', name: 'BAJU M', parentId: 'shirt' },
+    { id: 'rice', name: 'BERAS', categoryId: 'c_food' },
+  ],
+  receipts: [
+    // (qty sold, item) — at this shop, in the last 30 days, unless said otherwise
+    sold(NOW - DAY, 'st_1', [
+      [2, 'tea'],
+      [1, 'shirt-s'],
+      [3, 'gone'], // an item that is no longer listed
+    ]),
+    sold(NOW - 2 * DAY, 'st_1', [
+      [3, 'shirt-m'],
+      [3, 'cola'],
+      [-5, 'cola'], // brought back in an exchange: taken off nothing
+      [4, null], // a line typed by hand
+    ]),
+    sold(NOW - 3 * DAY, 'st_2', [[50, 'rice']]), // another shop
+    sold(NOW - 31 * DAY, 'st_1', [[50, 'rice']]), // too long ago
+    { ...sold(NOW - DAY, 'st_1', [[50, 'rice']]), type: 'refund' },
+  ],
+})
+function sold(date, storeId, lines) {
+  return { type: 'sale', date, storeId, lines: lines.map(([qty, itemId]) => ({ qty, itemId })) }
+}
+const tiles = (list) => list.map((t) => t.kind + ':' + t.id)
+
+test('fill with best sellers: most sold first at this shop in the last 30 days, sizes counted for their item', () => {
+  const db = fillShop()
+  // BAJU 1 + 3 = 4, COLA 3, TEH 2; the item no longer listed, the other shop, the old sale and the refund count for nothing
+  assert.deepEqual(tiles(shelfFill(db, 'best', 'st_1', NOW)), ['item:shirt', 'item:cola', 'item:tea'])
+  assert.deepEqual(tiles(shelfFill(db, 'best', 'st_2', NOW)), ['item:rice'])
+  assert.deepEqual(shelfFill(db, 'best', 'st_3', NOW), [])
+  assert.deepEqual(shelfFill({ ...db, receipts: [] }, 'best', 'st_1', NOW), [])
+})
+
+test('fill with a category: its items A–Z, not their sizes and not hidden ones; or one tile per category', () => {
+  const db = fillShop()
+  assert.deepEqual(tiles(shelfFill(db, 'cat:c_drinks', 'st_1', NOW)), ['item:shirt', 'item:cola', 'item:tea'])
+  assert.deepEqual(tiles(shelfFill(db, 'cat:c_food', 'st_1', NOW)), ['item:rice'])
+  assert.deepEqual(shelfFill(db, 'cat:nope', 'st_1', NOW), [])
+  assert.deepEqual(tiles(shelfFill(db, 'cats', 'st_1', NOW)), ['category:c_drinks', 'category:c_food'])
+  assert.deepEqual(shelfFill(db, '', 'st_1', NOW), [])
+  // the lists it reads are left as they are
+  assert.deepEqual(
+    db.items.map((i) => i.id),
+    fillShop().items.map((i) => i.id),
+  )
+})

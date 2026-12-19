@@ -7,9 +7,7 @@ import {
   UserPlus,
   UserCheck,
   MoreVertical,
-  Trash2,
   Percent,
-  Minus,
   Plus,
   ScanBarcode,
   ShoppingCart,
@@ -20,16 +18,13 @@ import {
   Check,
   ChevronLeft,
   ChevronDown,
-  ChevronUp,
   Layers,
   MessageSquare,
-  Rows3,
-  Columns3,
   Settings2,
 } from 'lucide-react'
 import { money, r2, uid, TILE_COLORS, rightNow } from '../core/format'
 import { calcTicket, isVariableDisc, discLabel, costPctOf, MAX_QTY } from './ticket'
-import { Modal, Field, toast, askConfirm, rowButton } from '../core/ui'
+import { Modal, toast, askConfirm, rowButton } from '../core/ui'
 import Payment from './Payment'
 import { useStore } from '../core/store'
 import { logAudit } from '../core/audit'
@@ -49,7 +44,7 @@ import { archiveTicket } from './ticketArchive'
 import { paidOf, unionPayments } from './ticketPayments'
 import { PartPayModal } from './PartPayModal'
 import { TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
-import { pagesFor, shelfSize, resizeTiles, NEW_SHELF, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS } from './shelf'
+import { pagesFor, shelfSize, resizeTiles, shelfFill, NEW_SHELF, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS } from './shelf'
 import { printBill } from '../devices/printer'
 import { ScanButton } from '../devices/Scanner'
 import { askReason, askManagerPin, isManagerUser } from '../staff/ManagerPin'
@@ -66,6 +61,7 @@ import { CustomerModal } from './CustomerModal'
 import { OpenTicketsModal } from './OpenTicketsModal'
 import { ItemTile, ItemRow } from './ItemTile'
 import { TicketLines } from './TicketLines'
+import { ShelfSettings } from './ShelfSettings'
 import { can, roleOf } from '../core/perms'
 
 export default function POS({
@@ -720,31 +716,10 @@ export default function POS({
   // fill every empty square at once instead of two taps per item
   const fillShelf = (how) => {
     if (!how || !shelf) return
-    let picks = []
-    if (how === 'best') {
-      const since = rightNow() - 30 * 86400000,
-        n = {}
-      for (const r of db.receipts)
-        if (r.date >= since && r.type === 'sale' && r.storeId === storeId)
-          for (const l of r.lines) if (l.qty > 0 && l.itemId) n[l.itemId] = (n[l.itemId] || 0) + l.qty
-      const byParent = (id) => db.items.find((x) => x.id === id)?.parentId || id
-      const tot = {}
-      for (const [id, q] of Object.entries(n)) tot[byParent(id)] = (tot[byParent(id)] || 0) + q
-      picks = Object.entries(tot)
-        .sort((a, b) => b[1] - a[1])
-        .map(([id]) => ({ kind: 'item', id }))
-        .filter((t) => db.items.some((x) => x.id === t.id && !x.parentId))
-      if (!picks.length) {
-        toast('No sales in the last 30 days yet — fill by category instead')
-        return
-      }
-    } else if (how === 'cats') picks = db.categories.map((c) => ({ kind: 'category', id: c.id }))
-    else if (how.startsWith('cat:')) {
-      const cid = how.slice(4)
-      picks = db.items
-        .filter((x) => !x.parentId && x.categoryId === cid && x.available !== false)
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((x) => ({ kind: 'item', id: x.id }))
+    let picks = shelfFill(db, how, storeId, rightNow())
+    if (how === 'best' && !picks.length) {
+      toast('No sales in the last 30 days yet — fill by category instead')
+      return
     }
     const have = new Set(Object.values(shelf.tiles || {}).map((t) => t.kind + ':' + t.id))
     picks = picks.filter((t) => !have.has(t.kind + ':' + t.id))
@@ -1828,160 +1803,26 @@ export default function POS({
         />
       )}
       {modal?.type === 'shelfset' && shelf && (
-        <Modal
-          title="Shelf settings"
-          onClose={() => {
-            if (!shelf.name.trim())
-              editShelf(shelf.id, (p) => {
-                p.name = 'FAVOURITES'
-              })
+        <ShelfSettings
+          shelf={shelf}
+          shelves={shelves}
+          cols={cols}
+          rows={rows}
+          stores={db.stores}
+          onEdit={(fn) => editShelf(shelf.id, fn)}
+          onResize={resize}
+          onMove={moveShelf}
+          onDelete={() => {
+            setDb((d) => {
+              d.salePages = d.salePages.filter((x) => x.id !== shelf.id)
+              return d
+            })
             setModal(null)
+            setEditing(false)
+            setSelSlot(null)
           }}
-          footer={
-            <button
-              className="btn primary"
-              onClick={() => {
-                if (!shelf.name.trim())
-                  editShelf(shelf.id, (p) => {
-                    p.name = 'FAVOURITES'
-                  })
-                setModal(null)
-              }}
-            >
-              DONE
-            </button>
-          }
-        >
-          <Field label="Shelf name">
-            <input
-              className="input caps"
-              style={{ borderColor: shelf.name.trim() ? undefined : 'var(--danger)' }}
-              placeholder="Shelf name"
-              value={shelf.name}
-              onChange={(e) =>
-                editShelf(shelf.id, (p) => {
-                  p.name = e.target.value.toUpperCase()
-                })
-              }
-            />
-          </Field>
-          <Field label="Show at">
-            <select
-              className="input"
-              value={shelf.storeId || ''}
-              onChange={(e) =>
-                editShelf(shelf.id, (p) => {
-                  p.storeId = e.target.value || null
-                })
-              }
-            >
-              <option value="">All shops</option>
-              {db.stores.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name} only
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="field">
-            <label>Size — the shelf always fills the screen</label>
-            <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
-              <span className="stepper">
-                <Columns3 size={15} /> Across
-                <button
-                  className="btn sm"
-                  aria-label="Fewer columns"
-                  disabled={cols <= MIN_COLS}
-                  onClick={() => resize(-1, 0)}
-                >
-                  <Minus size={14} />
-                </button>
-                <b className="tnum">{cols}</b>
-                <button
-                  className="btn sm"
-                  aria-label="More columns"
-                  disabled={cols >= MAX_COLS}
-                  onClick={() => resize(1, 0)}
-                >
-                  <Plus size={14} />
-                </button>
-              </span>
-              <span className="stepper">
-                <Rows3 size={15} /> Down
-                <button
-                  className="btn sm"
-                  aria-label="Fewer rows"
-                  disabled={rows <= MIN_ROWS}
-                  onClick={() => resize(0, -1)}
-                >
-                  <Minus size={14} />
-                </button>
-                <b className="tnum">{rows}</b>
-                <button
-                  className="btn sm"
-                  aria-label="More rows"
-                  disabled={rows >= MAX_ROWS}
-                  onClick={() => resize(0, 1)}
-                >
-                  <Plus size={14} />
-                </button>
-              </span>
-            </div>
-            <div className="small muted" style={{ marginTop: 4 }}>
-              {cols * rows} squares. Every till shows the same {cols} × {rows} grid, stretched to its screen.
-            </div>
-          </div>
-          {shelves.length > 1 && (
-            <div className="field">
-              <label>Place in the shelf list</label>
-              <div className="row" style={{ gap: 8 }}>
-                <button
-                  className="btn sm"
-                  aria-label="Move shelf up the list"
-                  disabled={shelves[0]?.id === shelf.id}
-                  onClick={() => moveShelf(-1)}
-                >
-                  <ChevronUp size={14} />
-                  Up
-                </button>
-                <button
-                  className="btn sm"
-                  aria-label="Move shelf down the list"
-                  disabled={shelves[shelves.length - 1]?.id === shelf.id}
-                  onClick={() => moveShelf(1)}
-                >
-                  <ChevronDown size={14} />
-                  Down
-                </button>
-                <span className="small muted">
-                  {shelves.findIndex((x) => x.id === shelf.id) + 1} of {shelves.length}
-                </span>
-              </div>
-            </div>
-          )}
-          <button
-            className="btn danger"
-            style={{ marginTop: 6 }}
-            onClick={async () => {
-              if (
-                await askConfirm(`Delete shelf ${shelf.name}? Items themselves are not deleted.`, {
-                  ok: 'Delete shelf',
-                })
-              ) {
-                setDb((d) => {
-                  d.salePages = d.salePages.filter((x) => x.id !== shelf.id)
-                  return d
-                })
-                setModal(null)
-                setEditing(false)
-                setSelSlot(null)
-              }
-            }}
-          >
-            <Trash2 size={14} />
-            Delete this shelf
-          </button>
-        </Modal>
+          onClose={() => setModal(null)}
+        />
       )}
       {modal?.type === 'tilepick' && shelf && (
         <TilePicker
