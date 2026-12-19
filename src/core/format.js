@@ -23,11 +23,14 @@ export const r2 = (n) => {
   const a = Math.round(parseFloat((Math.abs(v) * 100).toPrecision(12))) / 100
   return v < 0 && a ? -a : a
 }
+// A formatter is slow to make and quick to use. toLocaleString makes one at every call, and every price and every
+// time on every list was written that way (a list of 400 rows: a tenth of a second on a shop tablet for the
+// formatters alone). Each is made once here and writes exactly the same text.
+const amountText = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export function money(n, settings) {
   const cur = settings?.currency ?? 'RM'
   const v = Number(n || 0)
-  const s = Math.abs(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  return (v < 0 ? '-' : '') + cur + ' ' + s
+  return (v < 0 ? '-' : '') + cur + ' ' + amountText.format(Math.abs(v))
 }
 // Contact checks: a phone needs 7–15 digits and only + - ( ) and spaces; email needs name@domain.tld
 export const phoneOk = (v) =>
@@ -66,9 +69,24 @@ export const addDays = (d, n) => {
   x.setDate(x.getDate() + n)
   return x
 }
-export const fmtDate = (d) =>
-  new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-export const fmtTime = (d) => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+// (a date formatter keeps the time zone of the moment it was made: when the device's zone changes, new ones are made)
+let dateText, timeText, madeAtOffset
+function dateFormatters() {
+  const offset = new Date().getTimezoneOffset()
+  if (offset !== madeAtOffset) {
+    madeAtOffset = offset
+    dateText = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    timeText = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+  }
+}
+const written = (d, which) => {
+  const x = new Date(d)
+  if (isNaN(x)) return 'Invalid Date' // what toLocaleDateString says; a formatter would stop with an error
+  dateFormatters()
+  return (which === 'time' ? timeText : dateText).format(x)
+}
+export const fmtDate = (d) => written(d, 'date')
+export const fmtTime = (d) => written(d, 'time')
 export const fmtDT = (d) => fmtDate(d) + ', ' + fmtTime(d)
 export const isoDay = (d) => {
   const x = new Date(d)
