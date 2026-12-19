@@ -1,5 +1,6 @@
 // The till's search box, letter by letter, and tapping a found item: time from the key or tap to the screen being
-// drawn again, on English and on Malay screens (the Malay words are put in after each draw).
+// drawn again, on English and on Malay screens (the Malay words are put in after each draw). Four rounds: the first
+// one (everything drawn for the first time after signing in) and the middle of the other three.
 //   node tests/e2e/build.mjs                    (once, to build the app)
 //   npm run bench:typing                        today's size, at the speed of a shop tablet
 //   npm run bench:typing 90 1                   90 days of sales, computer speed
@@ -102,7 +103,7 @@ for (const lang of ['en', 'ms']) {
     const r = await take()
     ;(out[name] ||= []).push(r)
   }
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < 4; k++) {
     await run('open search', () => page.locator('.search-btn').click())
     const box = page.locator('input.search')
     for (const ch of ['m', 'i', 'l', 'o']) await run('type ' + ch, () => box.press(ch))
@@ -114,16 +115,23 @@ for (const lang of ['en', 'ms']) {
       for (const k of Object.keys(localStorage)) if (k.includes('draft')) localStorage.removeItem(k)
     })
   }
+  // The first round is told apart from the later ones: what a tile shows is worked out the first time it is drawn
+  // (its promotion price, its search text), and that first time is what a cashier meets after signing in.
   console.log(
-    `\n${lang === 'ms' ? 'Malay' : 'English'} screens — ${big.items.length} items, ${days} days, slowed ${slow}×   (input-to-paint ms | long-task ms)`,
+    `\n${lang === 'ms' ? 'Malay' : 'English'} screens — ${big.items.length} items, ${days} days, slowed ${slow}×   (key or tap to the next picture ms | freeze over 50 ms)   first time after signing in  ·  after that`,
   )
+  const n = (v) => String(Math.round(v)).padStart(5)
   for (const [name, rs] of Object.entries(out))
     console.log(
       '  ',
       name.padEnd(20),
-      String(Math.round(mid(rs.map((r) => r.evt)))).padStart(5),
+      n(rs[0].evt),
       '|',
-      String(Math.round(mid(rs.map((r) => r.busy)))).padStart(5),
+      n(rs[0].busy),
+      '   ·',
+      n(mid(rs.slice(1).map((r) => r.evt))),
+      '|',
+      n(mid(rs.slice(1).map((r) => r.busy))),
     )
   await context.close()
 }
