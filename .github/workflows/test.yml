@@ -23,8 +23,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      # The tests below run even when the line above fails (a warning, a file not laid out, a file grown too big):
+      # the run is still red, but it never hides whether a sale still adds up.
       - name: Money, sync, AI function and database rules
+        if: ${{ !cancelled() }}
         run: npm test
       - run: npx playwright install --with-deps chromium
+        if: ${{ !cancelled() }}
       - name: Every screen and a first day of selling, on phone and computer
+        if: ${{ !cancelled() }}
         run: npm run test:browser
