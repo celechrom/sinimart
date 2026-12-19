@@ -2,12 +2,11 @@
 // discounts) on named shelves. Shelves sync to every POS (all shops or one shop).
 import { useState } from 'react'
 import { discLabel } from './ticket'
-import { matchOrder } from '../core/sorted'
 import { Search, Tag, Layers, Package } from 'lucide-react'
 import { Modal, rowButton } from '../core/ui'
 import { money } from '../core/format'
 import { readText, writeText } from '../core/device'
-import { matchesText } from '../items/catalog'
+import { matchesText, bestFirst } from '../items/catalog'
 
 const LAYOUT = 'sinimart-item-layout',
   TAB = 'sinimart-pos-tab'
@@ -24,9 +23,10 @@ export function TilePicker({ db, items, onPick, onClose }) {
   const ql = q.trim().toLowerCase()
   const list =
     tab === 'items'
-      ? items
-          .filter((i) => !i.parentId && i.available !== false && matchesText(i, ql))
-          .sort(matchOrder(ql))
+      ? bestFirst(
+          items.filter((i) => !i.parentId && i.available !== false && matchesText(i, ql)),
+          ql,
+        )
           .slice(0, 60)
           .map((i) => ({
             kind: 'item',

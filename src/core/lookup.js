@@ -1,17 +1,22 @@
-// Finding records by id (or by another field) without reading the whole list every time.
+// What is worked out from a list (a Map by id, a grouping, an order, a view) is kept for as long as the list is in use.
 // For screens and reports that look things up inside a loop: one pass over the list instead of one per look-up.
 import { isDraft } from 'immer'
 
-// A list in the shop data is never changed in place: a change makes a new list. So what is worked out from a list
+// A list in the shop data is never changed in place: a change makes a new list. So what was worked out from a list
 // stays right for as long as that list is in use, and is dropped together with it. The count is kept beside it
 // for the few places that do add to a plain list (the practice data, bringing saved data up to date).
 // Inside a change (an immer draft) records are added, replaced and removed in place: nothing is kept there.
-const kept = new WeakMap() // list → { n: its length when read, id: Map, by: { field: Map } }
+const kept = new WeakMap() // list → { n: its length when read, made: Map(name → what was worked out) }
 const NONE = new Map()
-const keptOf = (list) => {
+
+// ofList(db.items, 'A–Z', sort): sort(db.items) the first time, the same result every time after.
+// Read only: everyone who asks gets the same object.
+export function ofList(list, name, make) {
+  if (isDraft(list)) return make(list)
   let k = kept.get(list)
-  if (!k || k.n !== list.length) kept.set(list, (k = { n: list.length, id: null, by: {} }))
-  return k
+  if (!k || k.n !== list.length) kept.set(list, (k = { n: list.length, made: new Map() }))
+  if (!k.made.has(name)) k.made.set(name, make(list))
+  return k.made.get(name)
 }
 function mapById(list) {
   const m = new Map()
@@ -29,19 +34,8 @@ function mapByField(list, field) {
   return m
 }
 
-// byId(db.items).get(id) is db.items.find((i) => i.id === id). Read only: do not add to the Map.
-export function byId(list) {
-  if (!list) return NONE
-  if (isDraft(list)) return mapById(list)
-  const k = keptOf(list)
-  return (k.id ??= mapById(list))
-}
+// byId(db.items).get(id) is db.items.find((i) => i.id === id)
+export const byId = (list) => (list ? ofList(list, 'id', mapById) : NONE)
 
-// groupBy(db.items, 'parentId').get(id) is db.items.filter((i) => i.parentId === id), or undefined when there is
-// none. Read only: the lists it gives are shared by everyone who asks.
-export function groupBy(list, field) {
-  if (!list) return NONE
-  if (isDraft(list)) return mapByField(list, field)
-  const k = keptOf(list)
-  return (k.by[field] ??= mapByField(list, field))
-}
+// groupBy(db.items, 'parentId').get(id) is db.items.filter((i) => i.parentId === id), or undefined when there is none
+export const groupBy = (list, field) => (list ? ofList(list, 'by ' + field, (l) => mapByField(l, field)) : NONE)

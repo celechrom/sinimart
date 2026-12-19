@@ -33,7 +33,8 @@ import { Modal, Field, toast, askConfirm, rowButton } from '../core/ui'
 import Payment from './Payment'
 import { useStore } from '../core/store'
 import { logAudit } from '../core/audit'
-import { findCode, viewItems } from '../items/catalog'
+import { findCode, viewItems, variantsOf } from '../items/catalog'
+import { byId } from '../core/lookup'
 import { unitsOf, fmtQty } from '../items/units'
 import { promoPriceFor } from './promotions'
 import { lowLevel } from '../stock/stockRules'
@@ -189,8 +190,9 @@ export default function POS({
       currency: s.currency,
     })
   }, [calc, customer, storeId, paying]) // eslint-disable-line
-  // items as this shop sees them (shop price + shop stock)
-  const shopItems = useMemo(() => viewItems(db, storeId), [db, storeId])
+  // items as this shop sees them (shop price + shop stock): the same list until an item changes, and an item that
+  // did not change is the same object in the next list
+  const shopItems = viewItems(db, storeId)
   const discounts = db.discounts.filter((d) => !d.restricted || can(db, user, 'pos.restrictedDiscounts'))
   // every saved ticket of this shop is visible to every staff member (hutang tickets, a colleague's open tables…)
   // the category chips take at most two rows; when some do not fit, MORE shows them all (a phone has room for few)
@@ -222,7 +224,7 @@ export default function POS({
     return list
   }, [shopItems, cat, q, db.categories])
   const [shownItems, moreItems] = useMore(items, [cat, q, storeId, searching ? 1 : 0].join('|'))
-  const kidsOf = (id) => shopItems.filter((i) => i.parentId === id && i.available !== false)
+  const kidsOf = (id) => (variantsOf(shopItems).get(id) || []).filter((i) => i.available !== false)
   const promoCache = useMemo(() => new Map(), [db.promotions, storeId]) // eslint-disable-line
   const promoOf = (it) => {
     if (!db.promotions?.length || it.price == null) return null
@@ -910,7 +912,7 @@ export default function POS({
   }
   const shelfTile = (t, i) => {
     if (t.kind === 'item') {
-      const it = shopItems.find((x) => x.id === t.id)
+      const it = byId(shopItems).get(t.id)
       return it ? (
         itemTile(it, i, editing ? () => slotTap(i) : null)
       ) : (

@@ -2,24 +2,18 @@
 // The data itself keeps its order; screens get a sorted view of it, so nothing is rewritten or re-synced.
 // Not sorted: shops (the owner's order; screens use the first one as the default), roles (Owner → Cashier),
 // shelves (arranged by the owner), and the sizes of a variant item (S, M, L stay as entered).
+import { ofList } from './lookup'
+
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 export const byName = (a, b) => collator.compare(String(a?.name ?? '').trim(), String(b?.name ?? '').trim())
 const LISTS = ['categories', 'customers', 'suppliers', 'discounts', 'taxes', 'employees', 'promotions']
-const cache = new WeakMap()
-const sortList = (list, fn) => {
-  if (!Array.isArray(list)) return list
-  let s = cache.get(list)
-  if (!s) {
-    s = fn(list)
-    cache.set(list, s)
-  }
-  return s
-}
+// (a list is put in order once and that order kept for as long as the list is in use)
+const sortList = (list, fn) => (Array.isArray(list) ? ofList(list, 'A–Z', fn) : list)
 // items: A–Z by name; a variant stays with its siblings in the order it was entered
-function sortItems(items) {
+// → the places of the list in that order
+function orderOf(items) {
   const name = new Map(items.map((i) => [i.id, i.name]))
   const key = items.map((i, k) => ({
-    i,
     k,
     n: i.parentId ? (name.get(i.parentId) ?? i.name) : i.name,
     child: i.parentId ? 1 : 0,
@@ -27,7 +21,19 @@ function sortItems(items) {
   key.sort(
     (a, b) => collator.compare(String(a.n ?? '').trim(), String(b.n ?? '').trim()) || a.child - b.child || a.k - b.k,
   )
-  return key.map((x) => x.i)
+  return key.map((x) => x.k)
+}
+// A sale or a delivery makes a new item list in which every record still has the id, the name and the parent it
+// had, in the same place. The order is then the one worked out last time: it is used again, not worked out again
+// (comparing 5,400 names at every sale is what the till waited for).
+let lastItems = null // { list, order } of the item list put in order last
+const sameOrder = (a, b) =>
+  a.length === b.length &&
+  a.every((x, k) => x === b[k] || (x.id === b[k].id && x.name === b[k].name && x.parentId === b[k].parentId))
+function sortItems(items) {
+  const order = lastItems && sameOrder(lastItems.list, items) ? lastItems.order : orderOf(items)
+  lastItems = { list: items, order }
+  return order.map((k) => items[k])
 }
 const viewCache = new WeakMap()
 export function sortedView(db) {
@@ -39,16 +45,4 @@ export function sortedView(db) {
     v.settings = sortList(db.settings, (s) => ({ ...s, priceLevels: [...s.priceLevels].sort(byName) }))
   viewCache.set(db, v)
   return v
-}
-// search results: names that start with what was typed first, then names with a word that starts
-// with it, then the rest — each group A–Z (the list is already A–Z and the sort keeps that order)
-export const matchOrder = (q) => {
-  const t = String(q || '')
-    .trim()
-    .toLowerCase()
-  const rank = (x) => {
-    const n = String(x?.name || '').toLowerCase()
-    return !t ? 0 : n.startsWith(t) ? 0 : n.split(/[^a-z0-9]+/).some((w) => w.startsWith(t)) ? 1 : 2
-  }
-  return (a, b) => rank(a) - rank(b)
 }

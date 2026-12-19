@@ -19,10 +19,8 @@ export function DocEditor({ db, doc0, onClose, onSave }) {
   const [find, setFind] = useState('')
   const [who, setWho] = useState('')
   const [newCust, setNewCust] = useState(!doc0.customerId && !!doc0.to?.name)
-  const shop = useMemo(
-    () => viewItems(db, f.storeId).filter((i) => !i.hasVariants && i.available !== false),
-    [db, f.storeId],
-  )
+  const shopItems = viewItems(db, f.storeId)
+  const shop = useMemo(() => shopItems.filter((i) => !i.hasVariants && i.available !== false), [shopItems])
   const matches = searchItems(shop, find, 8)
   const custMatches = who.trim()
     ? db.customers

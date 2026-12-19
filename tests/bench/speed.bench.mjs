@@ -17,7 +17,9 @@ const applyAll = (d, rows) => {
 }
 const { activityOf } = await import('../../src/core/activity.js')
 const { sortedView } = await import('../../src/core/sorted.js')
-const { viewItems } = await import('../../src/items/catalog.js')
+// (versions before 19 Dec 2026 keep viewItems in core/model.js)
+const viewItems =
+  (await import('../../src/items/catalog.js')).viewItems || (await import('../../src/core/model.js')).viewItems
 const { migrate } = await import('../../src/core/data.js')
 const { searchItems } = await import('../../src/items/catalog.js')
 const { stockForLine } = await import('../../src/stock/stockRules.js')
@@ -80,22 +82,17 @@ time('SALE  what changed, for the activity log', () => activityOf(db, next))
 time('SALE  save: copy the whole shop data for the device storage', () => structuredClone(next), 5)
 if (changesBetween)
   time('SALE  save: copy only what changed (a change record)', () => structuredClone(changesBetween(db, next)))
-time('SCREEN items A–Z again after a stock change', (k) =>
-  sortedView(
-    produce(db, (d) => {
-      d.items[k].stockBy[store]--
-    }),
-  ),
-)
+// what the screens hold is worked out again after every sale: the shop after each of 7 different sales, made before
+// the clock starts, so each run sees an item list it has not seen (as the till does)
+const afterSale = Array.from({ length: 7 }, (_, k) => produce(db, (d) => sale(d, k + 1)))
+sortedView(db)
+viewItems(db, store)
+time('SCREEN items A–Z again after a sale', (k) => sortedView(afterSale[k]))
+time("SCREEN this shop's prices and stock after a sale", (k) => viewItems(afterSale[k], store))
 const view = viewItems(next, store)
-time("SCREEN this shop's prices and stock for every item", () => viewItems(next, store))
-for (const q of ['a', 'mi', 'milo', 'milo ais'])
-  time(`SEARCH typing "${q}"`, () =>
-    searchItems(
-      view.filter((i) => !i.hasVariants && i.available !== false),
-      q,
-    ),
-  )
+const sellable = () => view.filter((i) => !i.hasVariants && i.available !== false)
+time('SEARCH the first letter after the app starts ("m")', () => searchItems(sellable(), 'm'), 1)
+for (const q of ['a', 'mi', 'milo', 'milo ais']) time(`SEARCH typing "${q}"`, () => searchItems(sellable(), q))
 
 // rows arriving from the other shops
 const row = (k) => ({

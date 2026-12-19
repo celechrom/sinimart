@@ -1,6 +1,7 @@
 // Finding items and what they sell for. Every scan, search box and shop price goes through here,
 // so an extra barcode or a carton barcode works the same way everywhere.
-import { matchOrder } from '../core/sorted'
+import { isDraft } from 'immer'
+import { ofList, groupBy } from '../core/lookup'
 import { ALL } from '../core/shops'
 import { stockOf } from '../stock/levels'
 
@@ -31,24 +32,57 @@ export function findCode(items, code) {
   return bySku ? { item: bySku, unit: null } : null
 }
 
+// What a search reads from an item, worked out the first time the item is searched and kept with it (an item is
+// never changed in place): every letter typed used to lower-case 5,400 names and split them into words again.
+const searchText = new WeakMap()
+function textOf(item) {
+  let p = searchText.get(item)
+  if (!p) {
+    const name = String(item?.name || '').toLowerCase()
+    p = {
+      // the name, the SKU and every barcode, in small letters
+      fields: [item?.name, item?.sku, ...allCodes(item)].filter((f) => f != null).map((f) => String(f).toLowerCase()),
+      name,
+      words: name.split(/[^a-z0-9]+/),
+    }
+    if (item && typeof item === 'object') searchText.set(item, p)
+  }
+  return p
+}
 // search boxes look through the name, the SKU and every barcode
 export function matchesText(item, q) {
   const t = String(q ?? '')
     .trim()
     .toLowerCase()
   if (!t) return true
-  return [item?.name, item?.sku, ...allCodes(item)].some((f) => f != null && String(f).toLowerCase().includes(t))
+  return textOf(item).fields.some((f) => f.includes(t))
 }
-// the items that match, best first (names starting with the words typed come first)
+// best first: names that start with what was typed, then names with a word that starts with it, then the rest.
+// Each group keeps the order of the list (which is already A–Z).
+export function bestFirst(list, q) {
+  const t = String(q || '')
+    .trim()
+    .toLowerCase()
+  if (!t) return list
+  const groups = [[], [], []]
+  for (const x of list) {
+    const p = textOf(x)
+    groups[p.name.startsWith(t) ? 0 : p.words.some((w) => w.startsWith(t)) ? 1 : 2].push(x)
+  }
+  return groups.flat()
+}
+// the items that match, best first
 export function searchItems(items, q, limit = Infinity) {
   const t = String(q || '').trim()
   return t
-    ? items
-        .filter((i) => matchesText(i, t))
-        .sort(matchOrder(t))
-        .slice(0, limit)
+    ? bestFirst(
+        items.filter((i) => matchesText(i, t)),
+        t,
+      ).slice(0, limit)
     : []
 }
+// the sizes of each variant item: variantsOf(items).get(parent.id) → its sizes in list order (undefined when none)
+export const variantsOf = (items) => groupBy(items, 'parentId')
 
 // the price at one shop: its own price when it has one, else the item's price
 export function priceOf(item, storeId) {
@@ -76,16 +110,30 @@ export const levelsOf = (db) => db.settings.priceLevels || []
 
 // Items as one shop sees them: stock + price resolved for that shop.
 // Read-only view for display/selling; write stock through addStock().
-export function viewItems(db, storeId) {
+// An item that has not changed keeps the view it had (so a sale redraws the items sold, not all 5,400), and the
+// same item list gives the same list of views.
+function makeView(i, storeId) {
   // packs (e.g. BUNGKUS, PKT) can have their own price per shop too
-  const unitsFor = (i) =>
+  const units =
     storeId === ALL || !i.units?.some((u) => u.priceBy?.[storeId] != null)
       ? i.units
       : i.units.map((u) => (u.priceBy?.[storeId] != null ? { ...u, price: u.priceBy[storeId] } : u))
-  return db.items.map((i) => ({
+  return {
     ...i,
     stock: stockOf(i, storeId),
     price: storeId === ALL ? i.price : priceOf(i, storeId),
-    ...(i.units ? { units: unitsFor(i) } : {}),
-  }))
+    ...(i.units ? { units } : {}),
+  }
 }
+const views = new WeakMap() // item → { shop: the item as that shop sees it }
+function viewOf(i, storeId) {
+  let v = views.get(i)
+  if (!v) views.set(i, (v = {}))
+  // frozen: a screen that wrote to it would change what every other screen shows
+  return (v[storeId] ??= Object.freeze(makeView(i, storeId)))
+}
+export const viewItems = (db, storeId) =>
+  ofList(db.items, 'as seen at ' + storeId, (l) =>
+    // (inside a change the items are being written to: nothing is kept for them)
+    l.map(isDraft(l) ? (i) => makeView(i, storeId) : (i) => viewOf(i, storeId)),
+  )

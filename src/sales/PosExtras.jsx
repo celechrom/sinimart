@@ -21,7 +21,8 @@ export function PriceCheck({ db, storeId, user }) {
   const [q, setQ] = useState('')
   const [hit, setHit] = useState(null)
   const ref = useRef()
-  const items = useMemo(() => viewItems(db, storeId).filter((i) => !i.hasVariants), [db, storeId])
+  const shopItems = viewItems(db, storeId)
+  const items = useMemo(() => shopItems.filter((i) => !i.hasVariants), [shopItems])
   const matches = q.trim().length >= 2 && !/^\d{6,}$/.test(q.trim()) ? searchItems(items, q, 8) : []
   // keep the box focused so the scanner always types into it
   useEffect(() => {
