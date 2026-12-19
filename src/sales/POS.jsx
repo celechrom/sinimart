@@ -28,7 +28,7 @@ import {
   Settings2,
 } from 'lucide-react'
 import { money, r2, uid, TILE_COLORS, rightNow } from '../core/format'
-import { calcTicket, isVariableDisc, discValue, discLabel, costPctOf, MAX_QTY } from './ticket'
+import { calcTicket, isVariableDisc, discLabel, costPctOf, MAX_QTY } from './ticket'
 import { Modal, Field, toast, askConfirm, rowButton } from '../core/ui'
 import Payment from './Payment'
 import { useStore } from '../core/store'
@@ -52,12 +52,14 @@ import { TilePicker, getItemLayout, getLastTab, setLastTab } from './SalePages'
 import { pagesFor, shelfSize, resizeTiles, NEW_SHELF, MIN_COLS, MAX_COLS, MIN_ROWS, MAX_ROWS } from './shelf'
 import { printBill } from '../devices/printer'
 import { ScanButton } from '../devices/Scanner'
-import { askReason, askManagerPin, isManagerUser, bigMoneyOk, bigLimit } from '../staff/ManagerPin'
+import { askReason, askManagerPin, isManagerUser } from '../staff/ManagerPin'
 import { uniqueName, clip, TICKET_NAME_MAX } from '../core/valid'
 import { readText, writeText } from '../core/device'
 import { searchItems } from '../items/catalog'
 import { mustOpenShift, ownerWithoutShift } from '../money/money'
 import { loadDraft, emptyTicket, saveDraft } from './ticketDraft'
+import { useWedgeScanner } from './useWedgeScanner'
+import { chargeChecks } from './chargeChecks'
 import { PriceModal, WeightModal, ScanModal, DiscValueModal, NamePrompt, SaveTicketModal } from './TicketPrompts'
 import { LineModal } from './LineModal'
 import { CustomerModal } from './CustomerModal'
@@ -444,33 +446,7 @@ export default function POS({
       })
     })
 
-  // Barcode scanner (keyboard wedge)
-  const buf = useRef({ s: '', t: 0 })
-  useEffect(() => {
-    const onKey = (e) => {
-      if (paying || modal) return
-      const tag = document.activeElement?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      // when the key was pressed, not when this till got round to it: a busy moment (saving the last sale) must not cut a scan in two
-      const now = e.timeStamp || Date.now()
-      if (now - buf.current.t > 80) buf.current.s = ''
-      buf.current.t = now
-      if (e.key === 'Enter') {
-        const code = buf.current.s
-        buf.current.s = ''
-        // the Enter that ends a scan must not also press what has the focus (the tile just tapped would be added again, a
-        // ticket line would open). This listener runs first (capture), so it can stop the Enter before anything else sees it.
-        if (code.length >= 3) {
-          e.preventDefault()
-          e.stopPropagation()
-          // eslint-disable-next-line react-hooks/immutability -- scan is declared below and exists by the time a key is pressed
-          scan(code)
-        }
-      } else if (e.key.length === 1) buf.current.s += e.key
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  })
+  // What a scan (or a code typed in the search box) is: an item, a pack, a weighed item, a customer's card
   const scan = (code) => {
     const c = code.trim()
     // weight-embedded barcode: 2 + 5-digit PLU + 5-digit weight(g) + check
@@ -515,6 +491,8 @@ export default function POS({
     toast('Item not found: ' + c)
     return false
   }
+  // Barcode scanner (keyboard wedge): not while paying or with a pop-up open
+  useWedgeScanner(scan, paying || modal)
   const onSearchKey = (e) => {
     if (e.key === 'Enter' && q.trim()) {
       if (items.length === 1) {
@@ -633,76 +611,8 @@ export default function POS({
       goShift()
       return
     }
-    let t = ticket
-    // returns without a receipt: a reason always, and a manager's PIN above the limit
-    const noRec = ticket.lines.filter((l) => l.qty < 0 && !l.returnOf)
-    if (noRec.length && !ticket.returnReason) {
-      const value = r2(noRec.reduce((a, l) => a + Math.abs(l.price * l.qty), 0))
-      const reason = await askReason({
-        title: 'Return without a receipt',
-        why: `${noRec.length} item${noRec.length === 1 ? '' : 's'} worth ${m(value)} coming back. Why?`,
-        options: ['Faulty / damaged', 'Expired', 'Wrong item bought', 'Changed mind'],
-      })
-      if (!reason) return
-      const limit = Number(s.returnPinAbove ?? 50)
-      let by = user
-      if (value > limit && !isManagerUser(db, user)) {
-        by = await askManagerPin({
-          db,
-          title: 'Manager approval',
-          why: `Returns without a receipt above ${m(limit)} need a manager.`,
-        })
-        if (!by) return
-      }
-      // above the money limit (with earlier returns this shift) only the owner approves
-      const big = await bigMoneyOk(db, user, value, `A return without a receipt of ${m(value)}`, {
-        storeId,
-        owner: true,
-        out: true,
-      })
-      if (!big) return
-      if (big.id !== user.id) by = big
-      // faulty or expired items are kept apart (Stock & valuation → Damaged), never back on the shelf
-      const damaged = /faulty|damaged|expired|rosak|luput/i.test(reason)
-      t = {
-        ...t,
-        returnReason: reason,
-        returnApprovedBy: by.id,
-        lines: t.lines.map((l) => (l.qty < 0 && !l.returnOf ? { ...l, damaged } : l)),
-      }
-    }
-    // big manual discounts (more than the set % of the bill, more than the money limit, or 100 %)
-    // need a manager; they are written in the Void log and the owner is told
-    const plain = calcTicket(
-      { ...calcIn, discountIds: [], lines: t.lines.map((l) => ({ ...l, discountIds: [] })) },
-      db,
-      { storeId },
-    )
-    const manual = r2(plain.total - calc.total)
-    if (manual > 0.004 && !(t.discountOk >= manual - 0.004)) {
-      const used = [
-        ...(t.discountIds || []).map((id) => [id, t.discountVals]),
-        ...t.lines.flatMap((l) => (l.discountIds || []).map((id) => [id, l.discountVals])),
-      ]
-      const free = used.some(([id, vals]) => {
-        const d = db.discounts.find((x) => x.id === id)
-        return d && d.type === 'percent' && Number(discValue(d, vals)) >= 100
-      })
-      const pct = plain.total > 0 ? Math.round((manual / plain.total) * 100) : 100
-      const pctLim = Number(s.discountPinPct ?? 20)
-      if (free || pct > pctLim || manual > bigLimit(db)) {
-        let by = user
-        if (!isManagerUser(db, user)) {
-          by = await askManagerPin({
-            db,
-            title: 'Manager approval',
-            why: `Discount of ${m(manual)} (${pct}% of ${m(plain.total)}). Discounts above ${pctLim}% or ${m(bigLimit(db))} need a manager.`,
-          })
-          if (!by) return
-        }
-        t = { ...t, discountOk: manual, discountBy: by.id, discountPct: pct }
-      }
-    }
+    const t = await chargeChecks({ db, user, ticket, calc, calcIn, storeId })
+    if (!t) return
     if (t !== ticket) setTicket(t)
     setPaying(true)
   }
