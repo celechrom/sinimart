@@ -9,7 +9,8 @@ import assert from 'node:assert/strict'
 
 const { tillShopToKeep, fillOtherShops, applyHistoryRow, indexer } = await import('../../src/core/cloud.js')
 
-const DAY = 86400000, now = Date.parse('2026-12-14T08:00:00+08:00')
+const DAY = 86400000,
+  now = Date.parse('2026-12-14T08:00:00+08:00')
 
 test("a till keeps only its own shop's history, unless Back Office is used on the same device", () => {
   // Back Office never drops another shop
@@ -25,13 +26,53 @@ test("a till keeps only its own shop's history, unless Back Office is used on th
 
 test("Back Office gets back the other shops' history a till dropped, without moving stock again", async () => {
   const rows = [
-    { coll: 'receipts', id: 'r_rg1', data: { id: 'r_rg1', storeId: 'st_1', date: now - 5 * 3600e3, total: 24.7 }, deleted: false },
-    { coll: 'stockMoves', id: 'm_rg1', data: { id: 'm_rg1', storeId: 'st_1', itemId: 'i1', qty: -2, date: now - 5 * 3600e3 }, deleted: false },
-    { coll: 'receipts', id: 'r_kept', data: { id: 'r_kept', storeId: 'st_1', date: now - 3600e3, total: 9 }, deleted: false },
+    {
+      coll: 'receipts',
+      id: 'r_rg1',
+      data: { id: 'r_rg1', storeId: 'st_1', date: now - 5 * 3600e3, total: 24.7 },
+      deleted: false,
+    },
+    {
+      coll: 'stockMoves',
+      id: 'm_rg1',
+      data: { id: 'm_rg1', storeId: 'st_1', itemId: 'i1', qty: -2, date: now - 5 * 3600e3 },
+      deleted: false,
+    },
+    {
+      coll: 'receipts',
+      id: 'r_kept',
+      data: { id: 'r_kept', storeId: 'st_1', date: now - 3600e3, total: 9 },
+      deleted: false,
+    },
   ]
   const asked = []
-  const query = (calls) => { const q = new Proxy({}, { get: (_, k) => (k === 'then' ? (ok) => ok({ data: rows, error: null }) : (...a) => { calls.push([k, ...a]); return q }) }); return q }
-  const client = { from: (t) => ({ select: (cols) => { const calls = [['from', t], ['select', cols]]; asked.push(calls); return query(calls) } }) }
+  const query = (calls) => {
+    const q = new Proxy(
+      {},
+      {
+        get: (_, k) =>
+          k === 'then'
+            ? (ok) => ok({ data: rows, error: null })
+            : (...a) => {
+                calls.push([k, ...a])
+                return q
+              },
+      },
+    )
+    return q
+  }
+  const client = {
+    from: (t) => ({
+      select: (cols) => {
+        const calls = [
+          ['from', t],
+          ['select', cols],
+        ]
+        asked.push(calls)
+        return query(calls)
+      },
+    }),
+  }
   const got = []
   const n = await fillOtherShops(client, 'o1', 90, 'st_2', (r) => got.push(...r), now)
   assert.equal(n, 3)
@@ -45,7 +86,12 @@ test("Back Office gets back the other shops' history a till dropped, without mov
 
   // applied: missing records come in, a record already here stays as it is, and stock is not moved again
   // (the stock levels from the cloud already count every move)
-  const d = { receipts: [{ id: 'r_kept', storeId: 'st_1', date: now - 3600e3, total: 9, note: 'mine' }], stockMoves: [], ticketHistory: [], items: [{ id: 'i1', stockBy: { st_1: 10 } }] }
+  const d = {
+    receipts: [{ id: 'r_kept', storeId: 'st_1', date: now - 3600e3, total: 9, note: 'mine' }],
+    stockMoves: [],
+    ticketHistory: [],
+    items: [{ id: 'i1', stockBy: { st_1: 10 } }],
+  }
   const at = indexer()
   for (const r of got) applyHistoryRow(d, r, at)
   assert.deepEqual(d.receipts.map((r) => r.id).sort(), ['r_kept', 'r_rg1'])

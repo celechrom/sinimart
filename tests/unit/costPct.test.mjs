@@ -46,28 +46,36 @@ test('earlier top-up sales that were saved with no cost get the cost; sales that
     receipts: [
       { id: 'a', lines: [line({ qty: 5, price: 18.5 })], costTotal: 0 },
       { id: 'b', lines: [line({ price: 10 }), { itemId: 'i_other', price: 4, qty: 2, cost: 1.5 }], costTotal: 3 },
-      { id: 'c', lines: [line({ price: 20, cost: 15 })], costTotal: 15 },                  // somebody already fixed this one by hand
+      { id: 'c', lines: [line({ price: 20, cost: 15 })], costTotal: 15 }, // somebody already fixed this one by hand
       { id: 'd', lines: [line({ price: 20, costPct: 98, cost: 19.6 })], costTotal: 19.6 }, // already has its own %
-      { id: 'e', lines: [line({ qty: -1, price: 10 })], costTotal: 0 },                    // an earlier refund
+      { id: 'e', lines: [line({ qty: -1, price: 10 })], costTotal: 0 }, // an earlier refund
     ],
   }
   assert.equal(fixPastCost(d, 'i_top', 97.5), 3)
   const [a, b, c, dd, e] = d.receipts
-  assert.equal(a.lines[0].cost, 18.0375); assert.equal(a.costTotal, 90.19)
-  assert.equal(b.lines[0].cost, 9.75); assert.equal(b.costTotal, r2(9.75 + 3))
-  assert.equal(c.costTotal, 15); assert.equal(c.lines[0].cost, 15)
-  assert.equal(dd.lines[0].costPct, 98); assert.equal(dd.costTotal, 19.6)
-  assert.equal(e.lines[0].cost, 9.75); assert.equal(e.costTotal, -9.75)
+  assert.equal(a.lines[0].cost, 18.0375)
+  assert.equal(a.costTotal, 90.19)
+  assert.equal(b.lines[0].cost, 9.75)
+  assert.equal(b.costTotal, r2(9.75 + 3))
+  assert.equal(c.costTotal, 15)
+  assert.equal(c.lines[0].cost, 15)
+  assert.equal(dd.lines[0].costPct, 98)
+  assert.equal(dd.costTotal, 19.6)
+  assert.equal(e.lines[0].cost, 9.75)
+  assert.equal(e.costTotal, -9.75)
   assert.equal(fixPastCost(d, 'i_top', 97.5), 0, 'running it again changes nothing')
   assert.equal(fixPastCost(d, 'i_top', 0), 0, 'no percentage, nothing to fix')
 })
 
 test('the sales summary shows about 2.5% profit on top-ups once they have the cost', () => {
   const recs = [make([line({ price: 18.5, qty: 5, gross: 92.5, net: 92.5, costPct: 97.5 })])]
-  recs[0].subtotal = 92.5; recs[0].total = 92.5
+  recs[0].subtotal = 92.5
+  recs[0].total = 92.5
   const k = kpis(recs)
   assert.equal(k.net, 92.5)
   assert.equal(k.cost, 90.19)
   assert.equal(Math.round((k.net - k.cost) * 100) / 100, 2.31)
 })
-function r2(n) { return Math.round(n * 100) / 100 }
+function r2(n) {
+  return Math.round(n * 100) / 100
+}

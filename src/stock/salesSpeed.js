@@ -11,7 +11,11 @@ function movesOf(db, itemId) {
   let g = grouped.get(all)
   if (!g || g.n !== all.length) {
     g = { n: all.length, by: new Map() }
-    for (const m of all) { const l = g.by.get(m.itemId); if (l) l.push(m); else g.by.set(m.itemId, [m]) }
+    for (const m of all) {
+      const l = g.by.get(m.itemId)
+      if (l) l.push(m)
+      else g.by.set(m.itemId, [m])
+    }
     grouped.set(all, g)
   }
   return g.by.get(itemId) || NONE
@@ -30,7 +34,14 @@ export function soldQty(db, itemId, storeId, days) {
 }
 export function lastSold(db, itemId, storeId) {
   let t = 0
-  for (const m of movesOf(db, itemId)) if (m.qty < 0 && /^Sale/.test(m.reason || '') && (!storeId || storeId === 'all' || m.storeId === storeId) && m.date > t) t = m.date
+  for (const m of movesOf(db, itemId))
+    if (
+      m.qty < 0 &&
+      /^Sale/.test(m.reason || '') &&
+      (!storeId || storeId === 'all' || m.storeId === storeId) &&
+      m.date > t
+    )
+      t = m.date
   return t || null
 }
 // days of stock left at the current selling speed (null = not selling)

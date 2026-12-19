@@ -6,8 +6,14 @@ import { builds, launch, device } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser
-before(async () => { server = await serve(builds.demo); browser = await launch() })
-after(async () => { await browser?.close(); await server?.close() })
+before(async () => {
+  server = await serve(builds.demo)
+  browser = await launch()
+})
+after(async () => {
+  await browser?.close()
+  await server?.close()
+})
 
 const CODES = { cola: '9556001000028', isotonic: '9556001000035', rice: '9556001000127', sugar: '9556001000141' }
 
@@ -15,14 +21,29 @@ function till(page) {
   const button = (n, o = {}) => page.getByRole('button', { name: n, ...o })
   const dialog = () => page.locator('.modal').last()
   return {
-    button, dialog,
-    scan: async (code) => { await page.keyboard.type(code); await page.keyboard.press('Enter'); await page.waitForTimeout(200) },
-    menu: async (view) => { await button('Menu', { exact: true }).click(); await page.locator('aside.drawer nav').getByRole('button', { name: view }).click() },
-    ticketMenu: async (item) => { await page.locator('.ticket-head > div > button.iconbtn').click(); await page.locator('.ticket-head .card').getByRole('button', { name: item }).click() },
+    button,
+    dialog,
+    scan: async (code) => {
+      await page.keyboard.type(code)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(200)
+    },
+    menu: async (view) => {
+      await button('Menu', { exact: true }).click()
+      await page.locator('aside.drawer nav').getByRole('button', { name: view }).click()
+    },
+    ticketMenu: async (item) => {
+      await page.locator('.ticket-head > div > button.iconbtn').click()
+      await page.locator('.ticket-head .card').getByRole('button', { name: item }).click()
+    },
     signIn: async (pin) => {
-      await page.waitForSelector('.login'); await page.keyboard.type(pin)
+      await page.waitForSelector('.login')
+      await page.keyboard.type(pin)
       await button('Menu', { exact: true }).waitFor()
-      if (await button('OPEN SHIFT').count()) { await page.getByLabel(/starting cash/i).fill('0'); await button('OPEN SHIFT').click() }
+      if (await button('OPEN SHIFT').count()) {
+        await page.getByLabel(/starting cash/i).fill('0')
+        await button('OPEN SHIFT').click()
+      }
     },
   }
 }
@@ -41,7 +62,13 @@ test('the customer screen keeps the thank-you until the next item', { timeout: 6
   await t.signIn('1111')
   await t.scan(CODES.isotonic)
   await t.scan(CODES.rice)
-  await assert.doesNotReject(cds.locator('.cds-main').getByText(/isotonic/i).waitFor(), 'the customer sees the ticket')
+  await assert.doesNotReject(
+    cds
+      .locator('.cds-main')
+      .getByText(/isotonic/i)
+      .waitFor(),
+    'the customer sees the ticket',
+  )
 
   await t.button(/^CHARGE/).click()
   await t.button(/^PAY CASH/).click()
@@ -63,7 +90,7 @@ test('the customer screen keeps the thank-you until the next item', { timeout: 6
   assert.match(await shown(), /amount to pay|jumlah/i)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(300)
-  if (!await t.button(/^CHARGE/).count()) await page.locator('button[aria-label="Back"], .pay-back').first().click()
+  if (!(await t.button(/^CHARGE/).count())) await page.locator('button[aria-label="Back"], .pay-back').first().click()
   await page.waitForTimeout(400)
   assert.match(await shown(), /isotonic/i, 'cancelled payment shows the ticket again')
   assert.deepEqual(d.errors, [])
@@ -83,7 +110,9 @@ test('the ticket history shows who added and changed each item', { timeout: 6000
   await page.goto(server.url + '/pos.html')
   await t.button('Sini Mart Riana Green').click()
   await t.signIn('1111')
-  await t.scan(CODES.cola); await t.scan(CODES.cola); await t.scan(CODES.sugar)
+  await t.scan(CODES.cola)
+  await t.scan(CODES.cola)
+  await t.scan(CODES.sugar)
   await page.locator('.ticket-actions').getByRole('button', { name: 'SAVE', exact: true }).click()
   await t.dialog().locator('input').first().fill('FARIDDY')
   await t.dialog().locator('.modal-foot').getByRole('button', { name: 'SAVE', exact: true }).click()
@@ -95,8 +124,18 @@ test('the ticket history shows who added and changed each item', { timeout: 6000
   await page.locator('.ticket-actions').getByRole('button', { name: 'OPEN TICKETS' }).click()
   await t.dialog().locator('.list-item, tr').filter({ hasText: 'FARIDDY' }).first().click()
   await t.scan(CODES.rice)
-  await page.locator('.tline').filter({ hasText: /cola can/i }).first().click()
-  await t.dialog().locator('.field').filter({ has: page.locator('label', { hasText: /^Quantity$/ }) }).locator('input').first().fill('1')
+  await page
+    .locator('.tline')
+    .filter({ hasText: /cola can/i })
+    .first()
+    .click()
+  await t
+    .dialog()
+    .locator('.field')
+    .filter({ has: page.locator('label', { hasText: /^Quantity$/ }) })
+    .locator('input')
+    .first()
+    .fill('1')
   await t.dialog().locator('.modal-foot').getByRole('button', { name: 'SAVE', exact: true }).click()
 
   const history = async () => {
@@ -111,8 +150,11 @@ test('the ticket history shows who added and changed each item', { timeout: 6000
   assert.match(h.of('cola'), /Quantity 2 → 1 · Manager · today/)
   assert.match(h.of('sugar'), /Added by Cashier 1 · yesterday/)
   assert.match(h.of('rice'), /Added by Manager · today/)
-  await t.dialog().getByRole('tab', { name: /Everything/ }).click()
-  assert.ok(await t.dialog().locator('table.tbl tbody tr').count() >= 6, 'the full timeline is one tap away')
+  await t
+    .dialog()
+    .getByRole('tab', { name: /Everything/ })
+    .click()
+  assert.ok((await t.dialog().locator('table.tbl tbody tr').count()) >= 6, 'the full timeline is one tap away')
   await page.keyboard.press('Escape')
 
   // the ticket itself can show who added each line
@@ -123,7 +165,11 @@ test('the ticket history shows who added and changed each item', { timeout: 6000
 
   // a removed item stays in the history, with who removed it
   await page.locator('.tline').filter({ hasText: /sugar/i }).first().click()
-  await t.dialog().getByRole('button', { name: /^remove/i }).first().click()
+  await t
+    .dialog()
+    .getByRole('button', { name: /^remove/i })
+    .first()
+    .click()
   if (await page.locator('.modal .keypad').count()) await page.keyboard.type('2222')
   h = await history()
   assert.match(h.of('sugar'), /removed/)

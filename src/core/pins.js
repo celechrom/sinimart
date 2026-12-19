@@ -10,9 +10,14 @@ const memo = new Map()
 export async function hashPin(pin, empId) {
   const k = empId + '\u0000' + pin
   if (memo.has(k)) return memo.get(k)
-  if (!globalThis.crypto?.subtle) throw new Error('This browser cannot check PINs safely — open the app from its https:// link')
+  if (!globalThis.crypto?.subtle)
+    throw new Error('This browser cannot check PINs safely — open the app from its https:// link')
   const key = await crypto.subtle.importKey('raw', enc.encode(String(pin)), 'PBKDF2', false, ['deriveBits'])
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('sinimart-pin:' + empId), iterations: ITER }, key, 256)
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('sinimart-pin:' + empId), iterations: ITER },
+    key,
+    256,
+  )
   const h = 'p1$' + b64(bits)
   if (memo.size > 200) memo.clear()
   memo.set(k, h)
@@ -35,7 +40,10 @@ export async function findByPin(employees, pin) {
 }
 
 export async function pinInUse(employees, pin, exceptId) {
-  return !!(await findByPin((employees || []).filter((e) => e.id !== exceptId), pin))
+  return !!(await findByPin(
+    (employees || []).filter((e) => e.id !== exceptId),
+    pin,
+  ))
 }
 
 // Employees whose PIN is still readable -> { id: { pin, hash } }
@@ -46,8 +54,31 @@ export async function plainPins(employees) {
 }
 // Use inside setDb: swap readable PINs for their scrambled form (only if the PIN didn't change meanwhile)
 export function applyPinHashes(d, map) {
-  for (const e of d.employees) { const m = map[e.id]; if (m && e.pin === m.pin) { e.pinHash = m.hash; delete e.pin } }
+  for (const e of d.employees) {
+    const m = map[e.id]
+    if (m && e.pin === m.pin) {
+      e.pinHash = m.hash
+      delete e.pin
+    }
+  }
   return d
 }
 
-export const WEAK_PINS = ['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '1234', '4321', '1212', '0123', '2580', '1122']
+export const WEAK_PINS = [
+  '0000',
+  '1111',
+  '2222',
+  '3333',
+  '4444',
+  '5555',
+  '6666',
+  '7777',
+  '8888',
+  '9999',
+  '1234',
+  '4321',
+  '1212',
+  '0123',
+  '2580',
+  '1122',
+]

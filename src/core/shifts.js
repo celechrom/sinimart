@@ -5,10 +5,13 @@ import { ALL } from './model'
 
 let tillId = null
 // the POS app says which device it is when it starts; Back Office never does
-export const setTill = (id) => { tillId = id || null }
+export const setTill = (id) => {
+  tillId = id || null
+}
 export const thisTill = () => tillId
 
-export const openShiftsOf = (db, storeId) => (storeId && storeId !== ALL ? (db.shifts || []).filter((x) => !x.closedAt && x.storeId === storeId) : [])
+export const openShiftsOf = (db, storeId) =>
+  storeId && storeId !== ALL ? (db.shifts || []).filter((x) => !x.closedAt && x.storeId === storeId) : []
 // A till: its own open shift. Shifts opened before tills had their own (nothing says which device) are shared
 // by every till of the shop until they are closed. Back Office: the only open shift, or none when there are two or more.
 export function openShiftOf(db, storeId, till = tillId) {
@@ -27,4 +30,5 @@ export function refundShiftOf(db, orig) {
 // a till's name as the owner gave it in Back Office → Devices
 export const tillName = (db, id) => (id ? (db.devices || []).find((x) => x.id === id)?.name || 'Till ' + id : '')
 // the sentence for "no drawer to use", when Back Office could not choose between tills
-export const manyTills = (db, storeId) => `${openShiftsOf(db, storeId).length} tills are open here — do this on the till whose drawer it is`
+export const manyTills = (db, storeId) =>
+  `${openShiftsOf(db, storeId).length} tills are open here — do this on the till whose drawer it is`

@@ -7,10 +7,18 @@ export function cashOptions(due) {
   const d = r2(due)
   if (!(d > 0)) return []
   const out = [d]
-  const add = (v) => { v = r2(v); if (v > d + 1e-9 && !out.includes(v)) out.push(v) }
+  const add = (v) => {
+    v = r2(v)
+    if (v > d + 1e-9 && !out.includes(v)) out.push(v)
+  }
   const up = (n) => Math.ceil(d / n - 1e-9) * n
-  add(up(1)); add(up(5)); add(up(10))
+  add(up(1))
+  add(up(5))
+  add(up(10))
   if (d <= 100) for (const n of [5, 10, 20, 50, 100]) add(n)
-  else { add(up(50)); add(up(100)) }
+  else {
+    add(up(50))
+    add(up(100))
+  }
   return out.sort((a, b) => a - b)
 }

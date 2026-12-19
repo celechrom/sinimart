@@ -9,7 +9,8 @@ export const allCodes = (item) => [...codesOf(item), ...(item?.units || []).map(
 
 // a scanned code: { item, unit } — unit is the carton / pack when its barcode was scanned, else null
 export function findBarcode(items, code) {
-  const c = String(code || '').trim(); if (!c) return null
+  const c = String(code || '').trim()
+  if (!c) return null
   for (const it of items) {
     if (codesOf(it).includes(c)) return { item: it, unit: null }
     for (const u of it.units || []) if (u.barcode && u.barcode === c) return { item: it, unit: u }
@@ -18,22 +19,33 @@ export function findBarcode(items, code) {
 }
 // a scanned or typed code: any barcode first, then the SKU
 export function findCode(items, code) {
-  const hit = findBarcode(items, code); if (hit) return hit
-  const lc = String(code || '').trim().toLowerCase(); if (!lc) return null
+  const hit = findBarcode(items, code)
+  if (hit) return hit
+  const lc = String(code || '')
+    .trim()
+    .toLowerCase()
+  if (!lc) return null
   const bySku = items.find((i) => i.sku && String(i.sku).toLowerCase() === lc)
   return bySku ? { item: bySku, unit: null } : null
 }
 
 // search boxes look through the name, the SKU and every barcode
 export function matchesText(item, q) {
-  const t = String(q ?? '').trim().toLowerCase()
+  const t = String(q ?? '')
+    .trim()
+    .toLowerCase()
   if (!t) return true
   return [item?.name, item?.sku, ...allCodes(item)].some((f) => f != null && String(f).toLowerCase().includes(t))
 }
 // the items that match, best first (names starting with the words typed come first)
 export function searchItems(items, q, limit = Infinity) {
   const t = String(q || '').trim()
-  return t ? items.filter((i) => matchesText(i, t)).sort(matchOrder(t)).slice(0, limit) : []
+  return t
+    ? items
+        .filter((i) => matchesText(i, t))
+        .sort(matchOrder(t))
+        .slice(0, limit)
+    : []
 }
 
 // the price at one shop: its own price when it has one, else the item's price
@@ -49,6 +61,13 @@ export function levelPrice(item, levelId) {
   return v === undefined || v === null || v === '' ? null : Number(v)
 }
 
-export const parseCodes = (text) => [...new Set(String(text || '').split(/[\s,;|]+/).map((x) => x.trim()).filter(Boolean))]
+export const parseCodes = (text) => [
+  ...new Set(
+    String(text || '')
+      .split(/[\s,;|]+/)
+      .map((x) => x.trim())
+      .filter(Boolean),
+  ),
+]
 // Price levels (e.g. WHOLESALE): customers or a ticket can use their own price list
 export const levelsOf = (db) => db.settings.priceLevels || []

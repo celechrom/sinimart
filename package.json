@@ -7,7 +7,8 @@
     "dev": "vite --open /pos.html",
     "build": "node scripts/build.mjs",
     "build:demo": "SINIMART_DEMO=1 npm run build",
-    "lint": "oxlint",
+    "lint": "oxlint && prettier --check \"src/**/*.{js,jsx}\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\" vite.config.js",
+    "format": "prettier --write \"src/**/*.{js,jsx}\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\" vite.config.js",
     "preview": "vite preview",
     "test": "node --test tests/unit/*.test.mjs tests/sql/*.test.mjs",
     "test:browser": "node tests/e2e/build.mjs && node --test --test-concurrency=1 tests/e2e/*.test.mjs",
@@ -37,6 +38,7 @@
     "axe-core": "^4.14.1",
     "oxlint": "^1.94.0",
     "playwright": "^1.63.0",
+    "prettier": "^3.10.3",
     "vite": "^8.4.0",
     "vite-plugin-singlefile": "^2.3.4"
   }

@@ -7,7 +7,10 @@ import { stockOf, addStock } from '../core/model'
 export function showForSale(d, it) {
   if (!it) return
   for (const x of [it, it.parentId ? d.items.find((i) => i.id === it.parentId) : null]) {
-    if (x && (x.available === false || x.autoHidden)) { x.available = true; delete x.autoHidden }
+    if (x && (x.available === false || x.autoHidden)) {
+      x.available = true
+      delete x.autoHidden
+    }
   }
 }
 
@@ -19,13 +22,20 @@ export function hideNonMoving(d, now = Date.now(), days = 30) {
   const since = now - days * 86400000
   const root = new Map(d.items.map((i) => [i.id, i.parentId || i.id]))
   const live = new Set()
-  for (const m of d.stockMoves || []) if (m.date >= since && ACTIVE.test(m.reason || '')) live.add(root.get(m.itemId) || m.itemId)
+  for (const m of d.stockMoves || [])
+    if (m.date >= since && ACTIVE.test(m.reason || '')) live.add(root.get(m.itemId) || m.itemId)
   let n = 0
   for (const i of d.items) {
     const r = i.parentId || i.id
     if (i.available === false || live.has(r) || i.bundle?.length || (i.addedAt && i.addedAt >= since)) continue
-    if (i.hasVariants && d.items.some((v) => v.parentId === i.id && (live.has(v.id) || (v.addedAt && v.addedAt >= since)))) continue
-    i.available = false; i.autoHidden = isoDate(now); n++
+    if (
+      i.hasVariants &&
+      d.items.some((v) => v.parentId === i.id && (live.has(v.id) || (v.addedAt && v.addedAt >= since)))
+    )
+      continue
+    i.available = false
+    i.autoHidden = isoDate(now)
+    n++
   }
   return n
 }
@@ -44,7 +54,12 @@ export function bundleAvail(db, item, storeId) {
   return n === Infinity ? null : Math.max(0, n)
 }
 export function bundleCost(db, item) {
-  return r2((item.bundle || []).reduce((a, c) => a + (db.items.find((i) => i.id === c.itemId)?.cost || 0) * (Number(c.qty) || 1), 0))
+  return r2(
+    (item.bundle || []).reduce(
+      (a, c) => a + (db.items.find((i) => i.id === c.itemId)?.cost || 0) * (Number(c.qty) || 1),
+      0,
+    ),
+  )
 }
 export const lineCost = (db, l) => {
   const it = db.items.find((i) => i.id === l.itemId)
@@ -54,7 +69,12 @@ export const lineCost = (db, l) => {
 // Stock change for one sold / returned line. qty > 0 sold, qty < 0 returned.
 // sign = -1 for a sale (stock goes down by qty), +1 for a refund of qty.
 // Returns the ids of items whose stock changed.
-export function stockForLine(d, l, storeId, { date = Date.now(), note = '', by = null, sign = -1, reason = 'Sale' } = {}) {
+export function stockForLine(
+  d,
+  l,
+  storeId,
+  { date = Date.now(), note = '', by = null, sign = -1, reason = 'Sale' } = {},
+) {
   const it = d.items.find((i) => i.id === l.itemId)
   if (!it) return []
   const base = r2(l.qty * (l.unitQty || 1))
@@ -74,4 +94,7 @@ export function stockForLine(d, l, storeId, { date = Date.now(), note = '', by =
   return out
 }
 // Low stock per shop
-export const lowLevel = (item, storeId) => (item.lowBy?.[storeId] ?? '') !== '' && item.lowBy?.[storeId] != null ? Number(item.lowBy[storeId]) : Number(item.lowStock) || 0
+export const lowLevel = (item, storeId) =>
+  (item.lowBy?.[storeId] ?? '') !== '' && item.lowBy?.[storeId] != null
+    ? Number(item.lowBy[storeId])
+    : Number(item.lowStock) || 0

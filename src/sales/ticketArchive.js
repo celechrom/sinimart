@@ -25,9 +25,15 @@ export const WHY = {
 const EVENTS = new Set(['delete', 'merged', 'clear', 'paid', 'part_paid'])
 
 function totalOf(t, d, storeId) {
-  try { const c = calcTicket(t, d, { storeId }); return { total: r2(c.total), n: c.qty } } catch {
+  try {
+    const c = calcTicket(t, d, { storeId })
+    return { total: r2(c.total), n: c.qty }
+  } catch {
     const ls = t.lines || []
-    return { total: r2(ls.reduce((a, l) => a + (Number(l.price) || 0) * (Number(l.qty) || 0), 0)), n: ls.reduce((a, l) => a + (Number(l.qty) || 0), 0) }
+    return {
+      total: r2(ls.reduce((a, l) => a + (Number(l.price) || 0) * (Number(l.qty) || 0), 0)),
+      n: ls.reduce((a, l) => a + (Number(l.qty) || 0), 0),
+    }
   }
 }
 
@@ -39,7 +45,8 @@ export function archiveTicket(d, t, why, opts = {}) {
   const storeId = t.storeId || opts.storeId || null
   const ticketId = t.openId || t.id || null
   const savedAt = t.updatedAt || null
-  if (!EVENTS.has(why) && ticketId && d.ticketHistory.some((h) => h.ticketId === ticketId && h.savedAt === savedAt)) return null
+  if (!EVENTS.has(why) && ticketId && d.ticketHistory.some((h) => h.ticketId === ticketId && h.savedAt === savedAt))
+    return null
   const log = copy(t.log || [])
   // what happened on the ticket since the copy before this one
   let prev = null
@@ -47,13 +54,28 @@ export function archiveTicket(d, t, why, opts = {}) {
   const from = prev && prev.logLen <= log.length ? prev.logLen : 0
   const { total, n } = totalOf(t, d, storeId)
   const rec = {
-    id: uid('th_'), at: Date.now(), ticketId, storeId, name: t.name || '', why, by: opts.by || null,
+    id: uid('th_'),
+    at: Date.now(),
+    ticketId,
+    storeId,
+    name: t.name || '',
+    why,
+    by: opts.by || null,
     owner: t.employeeId || log.find((e) => e.type === 'create')?.by || null,
-    createdAt: t.createdAt || log[0]?.at || null, savedAt, comment: t.comment || '',
-    customerId: t.customerId || null, discountIds: copy(t.discountIds || []), discountVals: copy(t.discountVals || {}),
-    priceLevelId: t.priceLevelId || null, ageOk: !!t.ageOk,
-    lines: copy(t.lines), payments: copy(t.payments || []), n, total: opts.total != null ? r2(opts.total) : total,
-    logLen: log.length, changes: log.slice(from),
+    createdAt: t.createdAt || log[0]?.at || null,
+    savedAt,
+    comment: t.comment || '',
+    customerId: t.customerId || null,
+    discountIds: copy(t.discountIds || []),
+    discountVals: copy(t.discountVals || {}),
+    priceLevelId: t.priceLevelId || null,
+    ageOk: !!t.ageOk,
+    lines: copy(t.lines),
+    payments: copy(t.payments || []),
+    n,
+    total: opts.total != null ? r2(opts.total) : total,
+    logLen: log.length,
+    changes: log.slice(from),
   }
   if (opts.receiptNo) rec.receiptNo = opts.receiptNo
   if (opts.into) rec.into = opts.into
@@ -62,7 +84,8 @@ export function archiveTicket(d, t, why, opts = {}) {
 }
 
 // the copies of one ticket, oldest first
-export const copiesOf = (db, ticketId) => (db.ticketHistory || []).filter((h) => h.ticketId === ticketId).sort((a, b) => a.at - b.at)
+export const copiesOf = (db, ticketId) =>
+  (db.ticketHistory || []).filter((h) => h.ticketId === ticketId).sort((a, b) => a.at - b.at)
 
 // the copy kept just before h (for "was 12 items, now 1")
 export function copyBefore(db, h) {
@@ -90,15 +113,39 @@ export function restoreTicket(d, h, user, storeId) {
   if (!h || h.why === 'paid') return null
   const sid = h.storeId || storeId
   const now = Date.now()
-  const name = uniqueName(clip(h.name || 'Restored ticket', TICKET_NAME_MAX), d.openTickets.filter((t) => (t.storeId || sid) === sid).map((t) => t.name))
+  const name = uniqueName(
+    clip(h.name || 'Restored ticket', TICKET_NAME_MAX),
+    d.openTickets.filter((t) => (t.storeId || sid) === sid).map((t) => t.name),
+  )
   const rec = {
-    storeId: sid, id: uid('ot_'), name, comment: h.comment || '', lines: copy(h.lines), discountIds: copy(h.discountIds || []), discountVals: copy(h.discountVals || {}),
-    customerId: h.customerId || null, pointsRedeemedPts: 0, createdAt: now, employeeId: user.id, priceLevelId: h.priceLevelId || null, ageOk: !!h.ageOk,
+    storeId: sid,
+    id: uid('ot_'),
+    name,
+    comment: h.comment || '',
+    lines: copy(h.lines),
+    discountIds: copy(h.discountIds || []),
+    discountVals: copy(h.discountVals || {}),
+    customerId: h.customerId || null,
+    pointsRedeemedPts: 0,
+    createdAt: now,
+    employeeId: user.id,
+    priceLevelId: h.priceLevelId || null,
+    ageOk: !!h.ageOk,
     payments: copy(h.payments || []),
-    log: [{ at: now, by: user.id, type: 'restore', name: h.name || '', from: h.at }], updatedAt: now, updatedBy: user.id, restoredFrom: h.id,
+    log: [{ at: now, by: user.id, type: 'restore', name: h.name || '', from: h.at }],
+    updatedAt: now,
+    updatedBy: user.id,
+    restoredFrom: h.id,
   }
   d.openTickets.push(rec)
-  logAudit(d, { type: 'restore_ticket', storeId: sid, employeeId: user.id, detail: `${h.name || 'Ticket'} brought back as ${name}: ${h.n} item${h.n === 1 ? '' : 's'}`, amount: h.total, ticket: name })
+  logAudit(d, {
+    type: 'restore_ticket',
+    storeId: sid,
+    employeeId: user.id,
+    detail: `${h.name || 'Ticket'} brought back as ${name}: ${h.n} item${h.n === 1 ? '' : 's'}`,
+    amount: h.total,
+    ticket: name,
+  })
   archiveTicket(d, rec, 'save', { by: user.id, storeId: sid })
   return rec
 }

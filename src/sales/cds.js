@@ -6,21 +6,46 @@ import { getCdsCfg } from './cdsThemes'
 // Same device: BroadcastChannel (+ last message in localStorage for late joiners).
 // Sini Mart Android app: forwarded to the second screen by the native bridge.
 let chan = null
-try { chan = new BroadcastChannel('sinimart-cds') } catch { /* old browser */ }
+try {
+  chan = new BroadcastChannel('sinimart-cds')
+} catch {
+  /* old browser */
+}
 export function cdsSend(msg) {
   const m = { ...msg, at: Date.now(), look: getCdsCfg() } // look = festive theme + promo line chosen on this till
   writeJson('sinimart-cds-last', m)
-  try { chan?.postMessage(m) } catch { /* */ }
+  try {
+    chan?.postMessage(m)
+  } catch {
+    /* */
+  }
   tell('sendToDisplay', JSON.stringify(m))
 }
 export function cdsListen(cb) {
-  const last = readJson('sinimart-cds-last'); if (last) cb(last)
+  const last = readJson('sinimart-cds-last')
+  if (last) cb(last)
   const h = (e) => cb(e.data)
   chan?.addEventListener('message', h)
-  window.__cds = (json) => { try { cb(typeof json === 'string' ? JSON.parse(json) : json) } catch { /* */ } }
-  const st = (e) => { if (e.key === skey('sinimart-cds-last') && e.newValue) try { cb(JSON.parse(e.newValue)) } catch { /* */ } }
+  window.__cds = (json) => {
+    try {
+      cb(typeof json === 'string' ? JSON.parse(json) : json)
+    } catch {
+      /* */
+    }
+  }
+  const st = (e) => {
+    if (e.key === skey('sinimart-cds-last') && e.newValue)
+      try {
+        cb(JSON.parse(e.newValue))
+      } catch {
+        /* */
+      }
+  }
   window.addEventListener('storage', st)
-  return () => { chan?.removeEventListener('message', h); window.removeEventListener('storage', st) }
+  return () => {
+    chan?.removeEventListener('message', h)
+    window.removeEventListener('storage', st)
+  }
 }
 export const hasNativeDisplay = () => !!tell('hasSecondScreen')
 // PC with two monitors (Chrome/Edge): open the display full-size on the other screen
@@ -32,6 +57,8 @@ export async function openCdsWindow() {
       const other = sd.screens.find((x) => x !== sd.currentScreen) || sd.currentScreen
       feat = `left=${other.availLeft},top=${other.availTop},width=${other.availWidth},height=${other.availHeight}`
     }
-  } catch { /* permission refused: open normally */ }
+  } catch {
+    /* permission refused: open normally */
+  }
   return window.open('./cds.html', 'sinimart-cds', feat)
 }

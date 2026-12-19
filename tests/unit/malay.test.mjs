@@ -7,12 +7,19 @@ import { readFileSync, readdirSync } from 'node:fs'
 
 const { MS } = await import('../../src/core/i18n-ms.js')
 const dir = new URL('../../src/', import.meta.url)
-const code = readdirSync(dir, { recursive: true }).filter((f) => /\.jsx?$/.test(f) && !/i18n/.test(f)).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n').replace(/\s+/g, ' ')
+const code = readdirSync(dir, { recursive: true })
+  .filter((f) => /\.jsx?$/.test(f) && !/i18n/.test(f))
+  .map((f) => readFileSync(new URL(f, dir), 'utf8'))
+  .join('\n')
+  .replace(/\s+/g, ' ')
 // English put together from pieces in the code
 const BUILT = new Set(['Price (not allowed for your role)'])
 
 test('every Malay line still has its English in the app', () => {
   const lower = code.toLowerCase()
-  const gone = Object.keys(MS).filter((k) => !BUILT.has(k) && !code.includes(k) && !code.includes(k.replace(/'/g, "\\'")) && !lower.includes(k.toLowerCase()))
+  const gone = Object.keys(MS).filter(
+    (k) =>
+      !BUILT.has(k) && !code.includes(k) && !code.includes(k.replace(/'/g, "\\'")) && !lower.includes(k.toLowerCase()),
+  )
   assert.deepEqual(gone, [], 'reword the Malay key to the new English, or remove it')
 })

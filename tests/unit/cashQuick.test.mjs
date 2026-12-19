@@ -14,5 +14,11 @@ test('quick cash buttons', () => {
   assert.deepEqual(cashOptions(-3), [])
 })
 test('every option covers the amount due and the first is the exact amount', () => {
-  for (let c = 5; c <= 30000; c += 5) { const due = c / 100, o = cashOptions(due); assert.equal(o[0], due); assert.ok(o.every((v) => v >= due)); assert.equal(new Set(o).size, o.length) }
+  for (let c = 5; c <= 30000; c += 5) {
+    const due = c / 100,
+      o = cashOptions(due)
+    assert.equal(o[0], due)
+    assert.ok(o.every((v) => v >= due))
+    assert.equal(new Set(o).size, o.length)
+  }
 })

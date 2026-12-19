@@ -12,17 +12,28 @@ import { lowLevel } from '../stock/stockRules'
 const TGQ = 'sinimart-tg-queue'
 const tgOn = (s) => !!(s?.telegram?.token && s?.telegram?.chatId)
 const waOn = (s) => !!(s?.whatsapp?.phone && s?.whatsapp?.apikey)
-export function alertsOn(db, kind) { const s = db?.settings; return !!((tgOn(s) || waOn(s)) && (kind === 'test' || s.telegram?.[kind] !== false)) }
+export function alertsOn(db, kind) {
+  const s = db?.settings
+  return !!((tgOn(s) || waOn(s)) && (kind === 'test' || s.telegram?.[kind] !== false))
+}
 export async function sendTelegram(token, chatId, text) {
   const url = `https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`
-  const body = new URLSearchParams({ chat_id: String(chatId), text: String(text).slice(0, 4000), disable_web_page_preview: 'true' })
+  const body = new URLSearchParams({
+    chat_id: String(chatId),
+    text: String(text).slice(0, 4000),
+    disable_web_page_preview: 'true',
+  })
   try {
     const r = await fetchT(url, { method: 'POST', body })
     const j = await r.json().catch(() => null)
     if (j && j.ok === false) throw new Error(j.description || 'Telegram refused the message')
     return true
   } catch (e) {
-    if (e.name === 'TimedOut' || /refused|chat not found|unauthorized|bot was blocked|Bad Request/i.test(e.message || '')) throw e
+    if (
+      e.name === 'TimedOut' ||
+      /refused|chat not found|unauthorized|bot was blocked|Bad Request/i.test(e.message || '')
+    )
+      throw e
     // the browser may hide the answer; send anyway (fire and forget)
     await fetchT(url, { method: 'POST', body, mode: 'no-cors' })
     return true
@@ -35,30 +46,47 @@ export async function sendWhatsApp(phone, apikey, text) {
   return true
 }
 async function sendOne(s, item) {
-  const ch = typeof item === 'string' ? 'tg' : item.ch, msg = typeof item === 'string' ? item : item.msg
-  if (ch === 'wa') { if (waOn(s)) await sendWhatsApp(s.whatsapp.phone, s.whatsapp.apikey, msg) } else if (tgOn(s)) await sendTelegram(s.telegram.token, s.telegram.chatId, msg)
+  const ch = typeof item === 'string' ? 'tg' : item.ch,
+    msg = typeof item === 'string' ? item : item.msg
+  if (ch === 'wa') {
+    if (waOn(s)) await sendWhatsApp(s.whatsapp.phone, s.whatsapp.apikey, msg)
+  } else if (tgOn(s)) await sendTelegram(s.telegram.token, s.telegram.chatId, msg)
 }
 const queue = () => readJson(TGQ, [])
 const saveQueue = (q) => writeJson(TGQ, q.slice(-50))
 let flushingAlerts = false
 export async function flushAlerts(db) {
-  const s = db?.settings; if (flushingAlerts || (!tgOn(s) && !waOn(s))) return
-  const q = queue(); if (!q.length || navigator.onLine === false) return
+  const s = db?.settings
+  if (flushingAlerts || (!tgOn(s) && !waOn(s))) return
+  const q = queue()
+  if (!q.length || navigator.onLine === false) return
   flushingAlerts = true
   try {
     for (const it of q) {
-      try { await sendOne(s, it) } catch { continue } // stays queued for the next try
+      try {
+        await sendOne(s, it)
+      } catch {
+        continue
+      } // stays queued for the next try
       // take out only what was sent: new alerts may have joined the queue meanwhile
-      const now = queue(), sent = JSON.stringify(it), i = now.findIndex((x) => JSON.stringify(x) === sent)
-      if (i >= 0) { now.splice(i, 1); saveQueue(now) }
+      const now = queue(),
+        sent = JSON.stringify(it),
+        i = now.findIndex((x) => JSON.stringify(x) === sent)
+      if (i >= 0) {
+        now.splice(i, 1)
+        saveQueue(now)
+      }
     }
-  } finally { flushingAlerts = false }
+  } finally {
+    flushingAlerts = false
+  }
 }
 // the data store could not reach the cloud for a while: what happened, and what to do about it
 export function stalledText(app, { pending, minutes, why, device, shop }) {
   const head = `☁️ ${app === 'pos' ? 'Till' : 'Back Office'} ${device}${shop ? ' at ' + shop : ''}: ${pending} change${pending > 1 ? 's' : ''} not saved to the cloud for ${minutes} minutes${why ? ` (${why})` : ''}. They are safe on the device.`
   // the device lost its cloud sign-in: only signing in again helps (Disconnect would throw the waiting changes away)
-  if (/signed out/.test(why || '')) return `${head} Sign in again on that device with the owner's cloud password (the till shows SIGN IN AGAIN). Don't press Disconnect: it throws the waiting changes away.`
+  if (/signed out/.test(why || ''))
+    return `${head} Sign in again on that device with the owner's cloud password (the till shows SIGN IN AGAIN). Don't press Disconnect: it throws the waiting changes away.`
   return `${head} Open it and check the internet, then Settings → Cloud sync.`
 }
 export function tellSyncStalled(app, { db, pending, minutes, why, device, shopId }) {
@@ -70,12 +98,22 @@ export function notify(db, kind, text) {
   const s = db.settings
   const msg = `🟠 ${s.storeName || 'Sini Mart'}\n${text}`
   const items = [...(tgOn(s) ? [{ ch: 'tg', msg }] : []), ...(waOn(s) ? [{ ch: 'wa', msg }] : [])]
-  if (navigator.onLine === false) { saveQueue([...queue(), ...items]); return }
+  if (navigator.onLine === false) {
+    saveQueue([...queue(), ...items])
+    return
+  }
   for (const it of items) sendOne(s, it).catch(() => saveQueue([...queue(), it]))
 }
 // retry waiting alerts when the internet returns, and every few minutes (a send can fail while "online")
 if (typeof window !== 'undefined') {
-  const retry = () => { try { const db = latestDb(); if (db) flushAlerts(db) } catch { /* */ } }
+  const retry = () => {
+    try {
+      const db = latestDb()
+      if (db) flushAlerts(db)
+    } catch {
+      /* */
+    }
+  }
   window.addEventListener('online', retry)
   setInterval(retry, 5 * 60000)
 }
@@ -99,15 +137,19 @@ export function lowStockAlert(db, itemIds, storeId) {
   notify(db, 'lowStock', `📦 Low stock at ${storeName(db, storeId)}\n${rows.join('\n')}`)
 }
 export function daySummaryText(db, storeIds, day = Date.now()) {
-  const s = db.settings, m = (n) => money(n, s)
-  const a = startOfDay(day).getTime(), b = addDays(a, 1).getTime()
+  const s = db.settings,
+    m = (n) => money(n, s)
+  const a = startOfDay(day).getTime(),
+    b = addDays(a, 1).getTime()
   const L = [`📊 Sales ${fmtDate(a)}`]
-  let tot = 0, totN = 0
+  let tot = 0,
+    totN = 0
   for (const id of storeIds) {
     const rec = db.receipts.filter((r) => r.storeId === id && r.date >= a && r.date < b)
     const net = r2(rec.reduce((x, r) => x + r.subtotal - r.discountTotal, 0))
     const n = rec.filter((r) => r.type === 'sale').length
-    tot += net; totN += n
+    tot += net
+    totN += n
     L.push(`${storeName(db, id)}: ${m(net)} · ${n} receipts`)
   }
   if (storeIds.length > 1) L.push(`TOTAL: ${m(tot)} · ${totN} receipts`)

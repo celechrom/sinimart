@@ -9,13 +9,24 @@ const { soldQty, lastSold, daysLeft } = await import('../../src/stock/salesSpeed
 
 const DAY = 86400000
 const now = Date.now()
-const mv = (itemId, storeId, qty, reason, daysAgo) => ({ id: `${itemId}${storeId}${daysAgo}${reason}`, itemId, storeId, qty, reason, date: now - daysAgo * DAY })
+const mv = (itemId, storeId, qty, reason, daysAgo) => ({
+  id: `${itemId}${storeId}${daysAgo}${reason}`,
+  itemId,
+  storeId,
+  qty,
+  reason,
+  date: now - daysAgo * DAY,
+})
 const shop = (...moves) => ({ stockMoves: moves })
 
 test('counts sales and returns for the item and shop asked about, inside the days asked', () => {
   const d = shop(
-    mv('a', 's1', -5, 'Sale #1', 2), mv('a', 's1', -3, 'Sale #2', 40), mv('a', 's2', -7, 'Sale #3', 1),
-    mv('a', 's1', 1, 'Refund #1', 3), mv('a', 's1', 50, 'Received from supplier', 1), mv('b', 's1', -9, 'Sale #4', 1),
+    mv('a', 's1', -5, 'Sale #1', 2),
+    mv('a', 's1', -3, 'Sale #2', 40),
+    mv('a', 's2', -7, 'Sale #3', 1),
+    mv('a', 's1', 1, 'Refund #1', 3),
+    mv('a', 's1', 50, 'Received from supplier', 1),
+    mv('b', 's1', -9, 'Sale #4', 1),
   )
   assert.equal(soldQty(d, 'a', 's1', 30), 4)
   assert.equal(soldQty(d, 'a', 's1', 90), 7)
@@ -25,7 +36,12 @@ test('counts sales and returns for the item and shop asked about, inside the day
 })
 
 test('last sold is the newest sale, not a refund or a delivery', () => {
-  const d = shop(mv('a', 's1', -1, 'Sale #1', 10), mv('a', 's1', -1, 'Sale #2', 4), mv('a', 's1', 1, 'Refund #1', 1), mv('a', 's2', -1, 'Sale #3', 2))
+  const d = shop(
+    mv('a', 's1', -1, 'Sale #1', 10),
+    mv('a', 's1', -1, 'Sale #2', 4),
+    mv('a', 's1', 1, 'Refund #1', 1),
+    mv('a', 's2', -1, 'Sale #3', 2),
+  )
   assert.equal(lastSold(d, 'a', 's1'), now - 4 * DAY)
   assert.equal(lastSold(d, 'a', 'all'), now - 2 * DAY)
   assert.equal(lastSold(d, 'b', 's1'), null)

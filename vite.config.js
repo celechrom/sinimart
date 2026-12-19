@@ -5,13 +5,24 @@ import { readFileSync } from 'node:fs'
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 // channel: shops | beta | preview (set by the Web apps workflow)
-const build = { channel: process.env.SINIMART_CHANNEL || 'preview', version: pkg.version, commit: process.env.SINIMART_COMMIT || '', release: process.env.SINIMART_RELEASE || '', time: Number(process.env.SINIMART_STAMP) || 0 }
+const build = {
+  channel: process.env.SINIMART_CHANNEL || 'preview',
+  version: pkg.version,
+  commit: process.env.SINIMART_COMMIT || '',
+  release: process.env.SINIMART_RELEASE || '',
+  time: Number(process.env.SINIMART_STAMP) || 0,
+}
 
 // Two separate apps from one codebase:
 //   vite build --mode pos         -> dist/pos.html
 //   vite build --mode backoffice  -> dist/backoffice.html
 // version.json next to the apps: an open till compares it with its own build and offers "Update ready"
-const versionFile = { name: 'sm-version', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(build) }) } }
+const versionFile = {
+  name: 'sm-version',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify(build) })
+  },
+}
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), viteSingleFile({ removeViteModuleLoader: true }), versionFile],

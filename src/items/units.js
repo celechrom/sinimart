@@ -12,6 +12,8 @@ export function fmtQty(item, qty) {
   const big = [...(item?.units || [])].filter((u) => u.qty > 1).sort((a, b) => b.qty - a.qty)[0]
   if (!big || Math.abs(q) < big.qty) return `${r2(q)} ${baseUnit(item)}`
   const sign = q < 0 ? '-' : ''
-  const a = Math.abs(q), n = Math.floor(a / big.qty), rest = r2(a - n * big.qty)
+  const a = Math.abs(q),
+    n = Math.floor(a / big.qty),
+    rest = r2(a - n * big.qty)
   return `${sign}${n} ${big.name}${rest ? ` + ${rest} ${baseUnit(item)}` : ''}`
 }

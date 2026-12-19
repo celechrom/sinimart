@@ -13,7 +13,10 @@ export function fixPastCost(d, itemId, pct) {
     let hit = false
     for (const l of r.lines || []) {
       if (l.itemId !== itemId || costPctOf(l.costPct) || (Number(l.cost) || 0) !== 0) continue
-      l.costPct = p; l.cost = lineCost({ price: l.price, costPct: p }); hit = true; fixed++
+      l.costPct = p
+      l.cost = lineCost({ price: l.price, costPct: p })
+      hit = true
+      fixed++
     }
     if (hit) r.costTotal = r2(r.lines.reduce((s, l) => s + (Number(l.cost) || 0) * l.qty, 0))
   }

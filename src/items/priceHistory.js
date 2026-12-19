@@ -5,7 +5,17 @@ import { uid, r2 } from '../core/format'
 export function recordPrice(d, { itemId, field, old, value, by, source, storeId }) {
   if (old === value || (old == null && value == null)) return
   d.priceHistory = d.priceHistory || []
-  d.priceHistory.push({ id: uid('ph_'), at: Date.now(), itemId, field, old: old ?? null, value: value ?? null, by: by || null, source: source || '', storeId: storeId || null })
+  d.priceHistory.push({
+    id: uid('ph_'),
+    at: Date.now(),
+    itemId,
+    field,
+    old: old ?? null,
+    value: value ?? null,
+    by: by || null,
+    source: source || '',
+    storeId: storeId || null,
+  })
   if (field === 'price') queueTag(d, itemId)
 }
 export function queueTag(d, itemId) {
@@ -26,7 +36,12 @@ export function costAlert(d, item, oldCost, newCost) {
 }
 export function roundPrice(v, mode = '0.10') {
   if (mode === 'none') return r2(v)
-  if (mode === '.90' || mode === '.99' || mode === '.50') { const f = Number('0' + mode); const n = Math.floor(v); const c = n + f; return r2(c >= v ? c : c + 1) }
+  if (mode === '.90' || mode === '.99' || mode === '.50') {
+    const f = Number('0' + mode)
+    const n = Math.floor(v)
+    const c = n + f
+    return r2(c >= v ? c : c + 1)
+  }
   const step = Number(mode) || 0.1
   return r2(Math.ceil(v / step - 1e-9) * step)
 }

@@ -15,7 +15,11 @@ let pg, org
 // run one statement as a signed-in account (row-level security applies)
 async function as(user, sql, params = []) {
   await pg.exec(`set test.uid = '${user}'; set role authenticated;`)
-  try { return (await pg.query(sql, params)).rows } finally { await pg.exec('reset role; reset test.uid;') }
+  try {
+    return (await pg.query(sql, params)).rows
+  } finally {
+    await pg.exec('reset role; reset test.uid;')
+  }
 }
 
 before(async () => {
@@ -47,9 +51,14 @@ test('a stranger who signs up cannot start a business on this cloud', async () =
 })
 
 test('a stranger cannot read or write the shop data', async () => {
-  await as(OWNER, `insert into public.docs (org_id, coll, id, data) values ($1, 'items', 'i1', '{"name":"MILO"}')`, [org])
+  await as(OWNER, `insert into public.docs (org_id, coll, id, data) values ($1, 'items', 'i1', '{"name":"MILO"}')`, [
+    org,
+  ])
   assert.equal((await as(STRANGER, 'select * from public.docs')).length, 0)
-  await assert.rejects(as(STRANGER, `insert into public.docs (org_id, coll, id, data) values ($1, 'items', 'i2', '{}')`, [org]), /row-level security/)
+  await assert.rejects(
+    as(STRANGER, `insert into public.docs (org_id, coll, id, data) values ($1, 'items', 'i2', '{}')`, [org]),
+    /row-level security/,
+  )
   assert.equal((await as(STRANGER, 'select public.ai_allowed($1, null) as ok', [org]))[0].ok, false)
 })
 
@@ -60,7 +69,9 @@ test('an account the owner adds can use the data and the AI', async () => {
 })
 
 test('a business that a stranger made before this rule gets no AI, by hand or on a schedule', async () => {
-  const other = (await pg.query(`insert into public.orgs (name, created_at) values ('Stray', now() + interval '1 day') returning id`)).rows[0].id
+  const other = (
+    await pg.query(`insert into public.orgs (name, created_at) values ('Stray', now() + interval '1 day') returning id`)
+  ).rows[0].id
   await pg.query(`insert into public.members (org_id, user_id, role) values ($1, $2, 'owner')`, [other, STRANGER])
   assert.equal((await as(STRANGER, 'select public.ai_allowed($1, null) as ok', [other]))[0].ok, false)
   await assert.rejects(as(STRANGER, 'select public.ai_report_data($1, 0, 1)', [other]), /Not allowed/)
@@ -70,7 +81,8 @@ test('a business that a stranger made before this rule gets no AI, by hand or on
 })
 
 test('the database refuses badly formed records', async () => {
-  const put = (coll, id, data) => as(OWNER, 'insert into public.docs (org_id, coll, id, data) values ($1, $2, $3, $4::jsonb)', [org, coll, id, data])
+  const put = (coll, id, data) =>
+    as(OWNER, 'insert into public.docs (org_id, coll, id, data) values ($1, $2, $3, $4::jsonb)', [org, coll, id, data])
   await assert.rejects(put('items', 'x1', '[1,2]'), /docs_data_is_object/)
   await assert.rejects(put('bad name!', 'x2', '{}'), /docs_coll_name/)
   await assert.rejects(put('items', 'x'.repeat(201), '{}'), /docs_id_length/)
@@ -80,8 +92,14 @@ test('the lookups the app makes can use an index', async () => {
   // the app's own questions: changes since the last sync, one kind of record by date, my shops, AI use this month
   // [question, the column the index must narrow down]
   const lookups = [
-    [`select * from public.docs where org_id = '${org}' and updated_at > now() - interval '1 day' order by updated_at`, 'updated_at'],
-    [`select * from public.docs where org_id = '${org}' and coll = 'receipts' and ts >= 0 and ts < 9000000000000`, 'ts'],
+    [
+      `select * from public.docs where org_id = '${org}' and updated_at > now() - interval '1 day' order by updated_at`,
+      'updated_at',
+    ],
+    [
+      `select * from public.docs where org_id = '${org}' and coll = 'receipts' and ts >= 0 and ts < 9000000000000`,
+      'ts',
+    ],
     [`select org_id from public.members where user_id = '${OWNER}'`, 'user_id'],
     [`select count(*) from public.ai_usage where org_id = '${org}' and at > 0`, 'at'],
   ]
@@ -91,5 +109,7 @@ test('the lookups the app makes can use an index', async () => {
       const plan = (await pg.query('explain ' + sql)).rows.map((r) => r['QUERY PLAN']).join(' ')
       assert.match(plan, new RegExp(`Index Cond: .*\\b${col}\\b`), sql + '\n' + plan)
     }
-  } finally { await pg.exec('set enable_seqscan = on') }
+  } finally {
+    await pg.exec('set enable_seqscan = on')
+  }
 })

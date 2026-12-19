@@ -5,18 +5,33 @@ import { RotateCw } from 'lucide-react'
 import { reportError } from './crash'
 
 export class CrashGuard extends Component {
-  constructor(props) { super(props); this.state = { err: null } }
-  static getDerivedStateFromError(err) { return { err } }
-  componentDidCatch(err, info) { reportError(err, info?.componentStack) }
+  constructor(props) {
+    super(props)
+    this.state = { err: null }
+  }
+  static getDerivedStateFromError(err) {
+    return { err }
+  }
+  componentDidCatch(err, info) {
+    reportError(err, info?.componentStack)
+  }
   render() {
     if (!this.state.err) return this.props.children
     return (
       <div className="crash" role="alert">
         <div className="crash-card">
           <h2>Something went wrong on this screen</h2>
-          <p>The ticket you were working on, your sales and your settings are saved on this device. Reload to carry on.</p>
-          <button className="btn primary big" autoFocus onClick={() => location.reload()}><RotateCw size={18} />RELOAD</button>
-          <details><summary>Details for support</summary><pre>{String(this.state.err?.message || this.state.err)}</pre></details>
+          <p>
+            The ticket you were working on, your sales and your settings are saved on this device. Reload to carry on.
+          </p>
+          <button className="btn primary big" autoFocus onClick={() => location.reload()}>
+            <RotateCw size={18} />
+            RELOAD
+          </button>
+          <details>
+            <summary>Details for support</summary>
+            <pre>{String(this.state.err?.message || this.state.err)}</pre>
+          </details>
         </div>
       </div>
     )

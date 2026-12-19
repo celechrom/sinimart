@@ -10,7 +10,16 @@ const { planRefund, pointsFor, refundableLeft } = await import('../../src/sales/
 const { withAmount, crcOk, crc16, describeQr } = await import('../../src/money/duitnow.js')
 const { parseNum, runItemImport } = await import('../../src/items/itemImport.js')
 
-const line = (price, qty, extra = {}) => ({ key: 'k' + price + qty, itemId: 'i1', name: 'MILO', price, qty, discountIds: [], taxIds: [], ...extra })
+const line = (price, qty, extra = {}) => ({
+  key: 'k' + price + qty,
+  itemId: 'i1',
+  name: 'MILO',
+  price,
+  qty,
+  discountIds: [],
+  taxIds: [],
+  ...extra,
+})
 const shop = (patch = {}) => ({ ...seedDb(), ...patch })
 
 test('cash is rounded to 5 sen, both ways, including refunds', () => {
@@ -32,7 +41,13 @@ test('ticket totals add up to the sen', () => {
 })
 
 test('a discount with no value in Back Office uses the value typed at the POS', () => {
-  const db = shop({ discounts: [{ id: 'staff', name: 'STAFF', type: 'percent', value: null }, { id: 'off', name: 'LESS', type: 'amount', value: null }, { id: 'old', name: 'OLD', type: 'amount' }] })
+  const db = shop({
+    discounts: [
+      { id: 'staff', name: 'STAFF', type: 'percent', value: null },
+      { id: 'off', name: 'LESS', type: 'amount', value: null },
+      { id: 'old', name: 'OLD', type: 'amount' },
+    ],
+  })
   assert.ok(isVariableDisc(db.discounts[0]) && isVariableDisc(db.discounts[2]))
   // nothing typed yet → no discount
   assert.equal(calcTicket({ lines: [line(10, 2)], discountIds: ['staff'] }, db).total, 20)
@@ -43,7 +58,10 @@ test('a discount with no value in Back Office uses the value typed at the POS', 
   assert.equal(calcTicket({ lines: [line(2, 1)], discountIds: ['off'], discountVals: { off: 50 } }, db).total, 0)
   assert.equal(calcTicket({ lines: [line(2, 1)], discountIds: ['staff'], discountVals: { staff: 300 } }, db).total, 0)
   // line: the value typed on that line only (amount is per piece, like fixed discounts)
-  const c = calcTicket({ lines: [line(10, 2, { discountIds: ['off'], discountVals: { off: 1.5 } }), line(5, 1, { key: 'b' })] }, db)
+  const c = calcTicket(
+    { lines: [line(10, 2, { discountIds: ['off'], discountVals: { off: 1.5 } }), line(5, 1, { key: 'b' })] },
+    db,
+  )
   assert.equal(c.total, 22)
   assert.equal(r2(c.subtotal - c.discountTotal), c.total)
   // two tickets with the same discount and different values
@@ -55,7 +73,15 @@ test('a discount with no value in Back Office uses the value typed at the POS', 
   assert.equal(discLabel(db.discounts[0], { staff: 15 }, rm), '15%')
   assert.equal(discLabel(db.discounts[1], { off: 3 }, rm), 'RM 3.00')
   const t = calcTicket({ lines: [line(10, 2)], discountIds: ['staff'], discountVals: { staff: 15 } }, db)
-  const r = buildReceipt({ no: 1, date: 0, lines: t.lines, calc: t, discountIds: ['staff'], discountVals: { staff: 15 }, payments: [] })
+  const r = buildReceipt({
+    no: 1,
+    date: 0,
+    lines: t.lines,
+    calc: t,
+    discountIds: ['staff'],
+    discountVals: { staff: 15 },
+    payments: [],
+  })
   assert.deepEqual(r.discountVals, { staff: 15 })
   // a fixed discount still uses its own value
   const fixed = shop({ discounts: [{ id: 'd10', name: '10%', type: 'percent', value: 10 }] })
@@ -63,7 +89,12 @@ test('a discount with no value in Back Office uses the value typed at the POS', 
 })
 
 test('a discount can never take a ticket below zero', () => {
-  const db = shop({ discounts: [{ id: 'big', name: 'RM 50', type: 'amount', value: 50 }, { id: 'crazy', name: '300%', type: 'percent', value: 300 }] })
+  const db = shop({
+    discounts: [
+      { id: 'big', name: 'RM 50', type: 'amount', value: 50 },
+      { id: 'crazy', name: '300%', type: 'percent', value: 300 },
+    ],
+  })
   assert.equal(calcTicket({ lines: [line(2, 1)], discountIds: ['big'] }, db).total, 0)
   assert.equal(calcTicket({ lines: [line(2, 1)], discountIds: ['crazy'] }, db).total, 0)
   assert.equal(calcTicket({ lines: [line(2, 1, { discountIds: ['big'] })] }, db).total, 0)
@@ -87,14 +118,34 @@ test('receipt numbers are never reused', () => {
 })
 
 test('a refund never gives back more than was paid, split by how it was paid', () => {
-  const sale = { id: 's1', total: 20, payments: [{ type: 'Cash', amount: 5 }, { type: 'Card', amount: 15 }] }
+  const sale = {
+    id: 's1',
+    total: 20,
+    payments: [
+      { type: 'Cash', amount: 5 },
+      { type: 'Card', amount: 15 },
+    ],
+  }
   const db = { receipts: [sale] }
   const all = planRefund(db, sale, 999, false, 0.05)
   assert.equal(all.amount, 20)
   const half = planRefund(db, sale, 10, false, 0.05)
   assert.equal(half.amount, 10)
   for (const p of half.split) assert.ok(p.amount <= p.left)
-  const after = { receipts: [sale, { id: 'x', refundOf: 's1', total: -20, payments: [{ type: 'Cash', amount: -5 }, { type: 'Card', amount: -15 }] }] }
+  const after = {
+    receipts: [
+      sale,
+      {
+        id: 'x',
+        refundOf: 's1',
+        total: -20,
+        payments: [
+          { type: 'Cash', amount: -5 },
+          { type: 'Card', amount: -15 },
+        ],
+      },
+    ],
+  }
   assert.equal(refundableLeft(after, sale), 0)
   assert.equal(planRefund(after, sale, 5, false, 0.05).amount, 0)
 })
@@ -106,7 +157,14 @@ test('loyalty points are counted in whole sen', () => {
 
 test('the DuitNow QR gets the sale amount and a correct checksum', () => {
   const tlv = (id, v) => id + String(v.length).padStart(2, '0') + v
-  const body = tlv('00', '01') + tlv('01', '11') + tlv('26', tlv('00', 'A0000006150001') + tlv('01', '123456')) + tlv('53', '458') + tlv('58', 'MY') + tlv('59', 'SINI MART') + '6304'
+  const body =
+    tlv('00', '01') +
+    tlv('01', '11') +
+    tlv('26', tlv('00', 'A0000006150001') + tlv('01', '123456')) +
+    tlv('53', '458') +
+    tlv('58', 'MY') +
+    tlv('59', 'SINI MART') +
+    '6304'
   const qr = body + crc16(body)
   assert.ok(describeQr(qr).ok)
   const paid = withAmount(qr, 12.5)
@@ -123,8 +181,15 @@ test('exported files cannot run formulas in Excel', () => {
 
 test('item import skips unusable rows and says which', () => {
   const d = shop()
-  const out = runItemImport(d, parseTable('Name\tPrice\tBarcode\nmilo\t3.50\t111\n\t2.00\t222\nroti\t-1\t333'), d.stores[0].id)
-  assert.ok(d.items.some((i) => i.name === 'MILO' && i.price === 3.5), 'names are saved in capitals')
+  const out = runItemImport(
+    d,
+    parseTable('Name\tPrice\tBarcode\nmilo\t3.50\t111\n\t2.00\t222\nroti\t-1\t333'),
+    d.stores[0].id,
+  )
+  assert.ok(
+    d.items.some((i) => i.name === 'MILO' && i.price === 3.5),
+    'names are saved in capitals',
+  )
   assert.ok(!d.items.some((i) => i.price < 0), 'no negative prices')
   assert.ok(out.problems.length >= 1)
   assert.match(runItemImport(shop(), parseTable('Colour\nred'), 'st_1').error, /Need a column called Name/)
@@ -134,11 +199,32 @@ test('only payment types of the cash kind are counted in the cash drawer', async
   const { summarizeShift } = await import('../../src/money/shiftSummary.js')
   const { payKind, CREDIT, VOUCHER } = await import('../../src/money/payKinds.js')
   // a type without a kind is judged by its name, as before kinds existed
-  assert.equal(payKind({}, 'Cash'), 'cash'); assert.equal(payKind({}, 'Tunai'), 'cash'); assert.equal(payKind({}, 'DuitNow QR'), 'qr')
-  assert.equal(payKind({}, CREDIT), 'credit'); assert.equal(payKind({}, VOUCHER), 'voucher')
+  assert.equal(payKind({}, 'Cash'), 'cash')
+  assert.equal(payKind({}, 'Tunai'), 'cash')
+  assert.equal(payKind({}, 'DuitNow QR'), 'qr')
+  assert.equal(payKind({}, CREDIT), 'credit')
+  assert.equal(payKind({}, VOUCHER), 'voucher')
   const sh = { id: 'sh1', startCash: 100, moves: [] }
-  const sale = (amount, type) => ({ shiftId: 'sh1', type: 'sale', total: amount, subtotal: amount, discountTotal: 0, taxAdded: 0, taxIncluded: 0, lines: [line(amount, 1, { gross: amount })], payments: [{ type, amount }] })
+  const sale = (amount, type) => ({
+    shiftId: 'sh1',
+    type: 'sale',
+    total: amount,
+    subtotal: amount,
+    discountTotal: 0,
+    taxAdded: 0,
+    taxIncluded: 0,
+    lines: [line(amount, 1, { gross: amount })],
+    payments: [{ type, amount }],
+  })
   const receipts = [sale(10, 'Cash'), sale(30, 'Cashless QR')]
-  assert.equal(summarizeShift({ settings: {}, receipts }, sh).expected, 140, 'by name alone "Cashless QR" looks like cash')
-  assert.equal(summarizeShift({ settings: { paymentKinds: { 'Cashless QR': 'qr' } }, receipts }, sh).expected, 110, 'the owner said it is a QR payment')
+  assert.equal(
+    summarizeShift({ settings: {}, receipts }, sh).expected,
+    140,
+    'by name alone "Cashless QR" looks like cash',
+  )
+  assert.equal(
+    summarizeShift({ settings: { paymentKinds: { 'Cashless QR': 'qr' } }, receipts }, sh).expected,
+    110,
+    'the owner said it is a QR payment',
+  )
 })

@@ -10,10 +10,11 @@ test('every shop sees the combined number', () => {
   const i = item()
   for (const s of ['st_1', 'st_2', 'st_3', ALL]) assert.equal(stockOf(i, s), 14)
 })
-test('a sale at one shop lowers it for all, even below that shop\'s own part', () => {
+test("a sale at one shop lowers it for all, even below that shop's own part", () => {
   const i = item()
   addStock(i, 'st_3', -6)
-  assert.equal(stockOf(i, 'st_1'), 8); assert.equal(stockOf(i, ALL), 8)
+  assert.equal(stockOf(i, 'st_1'), 8)
+  assert.equal(stockOf(i, ALL), 8)
 })
 test('setting the stock makes the TOTAL that number', () => {
   const i = item()
@@ -22,6 +23,10 @@ test('setting the stock makes the TOTAL that number', () => {
 })
 test('an ordinary item still keeps each shop on its own', () => {
   const i = { id: 'i2', stockBy: { st_1: 10, st_2: 4 } }
-  assert.equal(stockOf(i, 'st_1'), 10); assert.equal(stockOf(i, 'st_2'), 4); assert.equal(stockOf(i, ALL), 14)
-  setStock(i, 'st_2', 7); assert.equal(stockOf(i, 'st_1'), 10); assert.equal(stockOf(i, 'st_2'), 7)
+  assert.equal(stockOf(i, 'st_1'), 10)
+  assert.equal(stockOf(i, 'st_2'), 4)
+  assert.equal(stockOf(i, ALL), 14)
+  setStock(i, 'st_2', 7)
+  assert.equal(stockOf(i, 'st_1'), 10)
+  assert.equal(stockOf(i, 'st_2'), 7)
 })

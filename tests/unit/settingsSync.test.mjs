@@ -27,29 +27,65 @@ test('waiting settings changes add up, and are laid on what the cloud holds when
   const cloudNow = { targetMargin: 35, discountPinPct: 15, storeName: 'Sini Mart' } // the owner already changed these elsewhere
   const client = {
     from: () => ({
-      select: () => ({ eq: () => ({ eq: () => ({ eq: async () => ({ data: [{ coll: 'settings', id: 'main', data: cloudNow }], error: null }) }) }) }),
-      upsert: async (rows) => { sent.push(...rows); return { error: null } },
+      select: () => ({
+        eq: () => ({
+          eq: () => ({ eq: async () => ({ data: [{ coll: 'settings', id: 'main', data: cloudNow }], error: null }) }),
+        }),
+      }),
+      upsert: async (rows) => {
+        sent.push(...rows)
+        return { error: null }
+      },
     }),
   }
-  const me = { client, cfg: { orgId: 'o1' }, outbox: new Map(), refused: new Map(), saveOutbox() {}, setStatus() {}, schedule() {} }
+  const me = {
+    client,
+    cfg: { orgId: 'o1' },
+    outbox: new Map(),
+    refused: new Map(),
+    saveOutbox() {},
+    setStatus() {},
+    schedule() {},
+  }
   Cloud.prototype.enqueue.call(me, [{ coll: 'settings', id: 'main', data: { currency: 'RM' }, patch: true }])
   Cloud.prototype.enqueue.call(me, [{ coll: 'settings', id: 'main', data: { upperNames: false }, patch: true }])
   const waiting = [...me.outbox.values()]
-  assert.equal(waiting.length, 1); assert.deepEqual(waiting[0].data, { currency: 'RM', upperNames: false })
+  assert.equal(waiting.length, 1)
+  assert.deepEqual(waiting[0].data, { currency: 'RM', upperNames: false })
   await Cloud.prototype.push.call(me, waiting)
   assert.equal(sent.length, 1)
-  assert.deepEqual(sent[0].data, { targetMargin: 35, discountPinPct: 15, storeName: 'Sini Mart', currency: 'RM', upperNames: false }, "the owner's change is kept; only ours is added")
+  assert.deepEqual(
+    sent[0].data,
+    { targetMargin: 35, discountPinPct: 15, storeName: 'Sini Mart', currency: 'RM', upperNames: false },
+    "the owner's change is kept; only ours is added",
+  )
 })
 
 test('a till that missed the live update still gets the shop settings on its next sync, with its own waiting changes on top', async () => {
   const cloudNow = { targetMargin: 25, discountPinPct: 50, storeName: 'Sini Mart' }
-  const client = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ eq: async () => ({ data: [{ coll: 'settings', id: 'main', data: cloudNow, deleted: false }], error: null }) }) }) }) }) }
+  const client = {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          eq: () => ({
+            eq: async () => ({ data: [{ coll: 'settings', id: 'main', data: cloudNow, deleted: false }], error: null }),
+          }),
+        }),
+      }),
+    }),
+  }
   const applied = []
   const old = { targetMargin: 20, discountPinPct: 20, storeName: 'Sini Mart', nextReceiptNo: 7 }
-  const me = { client, cfg: { orgId: 'o1' }, outbox: new Map(), h: { getDb: () => ({ settings: old }), applyRows: (r) => applied.push(...r) } }
+  const me = {
+    client,
+    cfg: { orgId: 'o1' },
+    outbox: new Map(),
+    h: { getDb: () => ({ settings: old }), applyRows: (r) => applied.push(...r) },
+  }
   await Cloud.prototype.pullSettings.call(me)
   assert.equal(applied.length, 1)
-  assert.equal(applied[0].data.targetMargin, 25); assert.equal(applied[0].data.discountPinPct, 50)
+  assert.equal(applied[0].data.targetMargin, 25)
+  assert.equal(applied[0].data.discountPinPct, 50)
   // nothing to do when this till already agrees
   applied.length = 0
   me.h.getDb = () => ({ settings: { ...cloudNow, nextReceiptNo: 9 } })
@@ -59,5 +95,6 @@ test('a till that missed the live update still gets the shop settings on its nex
   me.h.getDb = () => ({ settings: old })
   me.outbox.set('settings/main', { coll: 'settings', id: 'main', patch: true, data: { discountPinPct: 30 } })
   await Cloud.prototype.pullSettings.call(me)
-  assert.equal(applied[0].data.discountPinPct, 30); assert.equal(applied[0].data.targetMargin, 25)
+  assert.equal(applied[0].data.discountPinPct, 30)
+  assert.equal(applied[0].data.targetMargin, 25)
 })

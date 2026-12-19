@@ -1,18 +1,36 @@
 // Shared limits and checks for names and numbers typed by staff.
-export const NAME_MAX = 40        // people, shops, discounts, categories, business name
-export const ITEM_NAME_MAX = 80   // product names can be long ("FERNLEAF MILK POWDER 500g (FULL CREAM / FAMILY)")
+export const NAME_MAX = 40 // people, shops, discounts, categories, business name
+export const ITEM_NAME_MAX = 80 // product names can be long ("FERNLEAF MILK POWDER 500g (FULL CREAM / FAMILY)")
 export const TICKET_NAME_MAX = 30
 
 // 'Counter 1' taken → 'Counter 1 (2)'
 export function uniqueName(name, taken) {
-  const t = new Set((taken || []).map((x) => String(x || '').trim().toLowerCase()))
+  const t = new Set(
+    (taken || []).map((x) =>
+      String(x || '')
+        .trim()
+        .toLowerCase(),
+    ),
+  )
   const base = String(name || '').trim()
   if (!t.has(base.toLowerCase())) return base
-  for (let i = 2; ; i++) { const n = `${base} (${i})`; if (!t.has(n.toLowerCase())) return n }
+  for (let i = 2; ; i++) {
+    const n = `${base} (${i})`
+    if (!t.has(n.toLowerCase())) return n
+  }
 }
-export const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+export const sameName = (a, b) =>
+  String(a || '')
+    .trim()
+    .toLowerCase() ===
+  String(b || '')
+    .trim()
+    .toLowerCase()
 // shorten for one line of a receipt / header
-export const clip = (s, n) => { const x = String(s ?? ''); return x.length > n ? x.slice(0, Math.max(1, n - 1)) + '…' : x }
+export const clip = (s, n) => {
+  const x = String(s ?? '')
+  return x.length > n ? x.slice(0, Math.max(1, n - 1)) + '…' : x
+}
 // money typed as cash: whole sen, and 5-sen steps when cash is rounded to 0.05
 export function cashOk(v, step = 0.05) {
   const n = Number(v)

@@ -2,17 +2,26 @@
 import { test, before } from 'node:test'
 import assert from 'node:assert/strict'
 
-let handler, allowed = true
+let handler,
+  allowed = true
 const calls = []
-const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const json = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 before(async () => {
-  globalThis.Deno = { env: { get: (k) => (k === 'ANTHROPIC_API_KEY' ? 'stand-in' : undefined) }, serve: (h) => { handler = h } }
+  globalThis.Deno = {
+    env: { get: (k) => (k === 'ANTHROPIC_API_KEY' ? 'stand-in' : undefined) },
+    serve: (h) => {
+      handler = h
+    },
+  }
   globalThis.fetch = async (url, opts = {}) => {
     calls.push({ url: String(url), signal: opts.signal })
     if (String(url).endsWith('/rpc/my_org')) return json([{ id: 'org-1', name: 'Sini Mart' }])
-    if (String(url).endsWith('/rpc/ai_allowed')) return allowed === 'missing' ? json({ message: 'function does not exist' }, 404) : json(allowed)
-    if (String(url).includes('api.anthropic.com')) return json({ content: [{ type: 'text', text: 'Press SHIFT.' }], usage: { input_tokens: 10, output_tokens: 5 } })
+    if (String(url).endsWith('/rpc/ai_allowed'))
+      return allowed === 'missing' ? json({ message: 'function does not exist' }, 404) : json(allowed)
+    if (String(url).includes('api.anthropic.com'))
+      return json({ content: [{ type: 'text', text: 'Press SHIFT.' }], usage: { input_tokens: 10, output_tokens: 5 } })
     return json(null)
   }
   await import('../../supabase/functions/ai/index.ts')
@@ -20,7 +29,13 @@ before(async () => {
 
 const ask = async (headers = { authorization: 'Bearer ey.stand-in' }) => {
   calls.length = 0
-  const r = await handler(new Request('http://local/ai', { method: 'POST', headers, body: JSON.stringify({ job: 'help', question: 'How do I open a shift?' }) }))
+  const r = await handler(
+    new Request('http://local/ai', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ job: 'help', question: 'How do I open a shift?' }),
+    }),
+  )
   return r.json()
 }
 const spent = () => calls.some((c) => c.url.includes('api.anthropic.com'))

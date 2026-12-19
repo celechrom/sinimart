@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 
 const { seedDb } = await import('../../src/core/data.js')
 const { summarizeShift } = await import('../../src/money/shiftSummary.js')
-const { receiveCreditPayment, reverseCreditPayment, sellVouchers, saveExpense, payInOut } = await import('../../src/money/money.js')
+const { receiveCreditPayment, reverseCreditPayment, sellVouchers, saveExpense, payInOut } =
+  await import('../../src/money/money.js')
 const { openShiftOf, setTill } = await import('../../src/core/shifts.js')
 const { balanceOf } = await import('../../src/customers/credit.js')
 
@@ -20,7 +21,8 @@ function shop() {
 const drawer = (d) => summarizeShift(d, openShiftOf(d, 'st_1')).expected
 
 test('a hutang payment in cash at the till goes into the drawer; one recorded in Back Office does not', () => {
-  const d = shop(), aisyah = d.customers[0]
+  const d = shop(),
+    aisyah = d.customers[0]
   receiveCreditPayment(d, { customer: aisyah, amount: 20, method: 'Cash', storeId: 'st_1', user })
   assert.equal(drawer(d), 120)
   assert.equal(balanceOf(d, 'c1'), 10)
@@ -31,7 +33,8 @@ test('a hutang payment in cash at the till goes into the drawer; one recorded in
 })
 
 test('reversing a cash payment takes it out of the drawer, once', () => {
-  const d = shop(), aisyah = d.customers[0]
+  const d = shop(),
+    aisyah = d.customers[0]
   receiveCreditPayment(d, { customer: aisyah, amount: 20, method: 'Cash', storeId: 'st_1', user })
   const tx = d.creditTx.at(-1)
   reverseCreditPayment(d, { tx, customer: aisyah, storeId: 'st_1', user })
@@ -66,7 +69,14 @@ test('a bill paid from the drawer is a pay out, and editing the bill keeps the d
 test('pay in and pay out', () => {
   const d = shop()
   payInOut(d, { shiftId: 'sh1', kind: 'in', amount: 10, note: 'Float', user })
-  payInOut(d, { shiftId: 'sh1', kind: 'out', amount: 4, note: 'Plastic bags', user, approvedBy: { id: 'e2', name: 'Fariddy' } })
+  payInOut(d, {
+    shiftId: 'sh1',
+    kind: 'out',
+    amount: 4,
+    note: 'Plastic bags',
+    user,
+    approvedBy: { id: 'e2', name: 'Fariddy' },
+  })
   assert.equal(drawer(d), 106)
   assert.equal(d.shifts[0].moves[1].approvedBy, 'e2')
   assert.match(d.auditLog.at(-1).detail, /approved by Fariddy/)

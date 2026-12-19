@@ -16,8 +16,17 @@ export function tr(text, lang = getLang()) {
   const key = raw.trim()
   if (!key) return raw
   let out = MS[key]
-  if (out === undefined && /[a-z]/.test(key) && key === key.toUpperCase()) { const v = MS[cap(key)]; if (v !== undefined) out = v.toUpperCase() }
-  if (out === undefined) for (const [re, rep] of MS_PATTERNS) { if (re.test(key)) { out = key.replace(re, rep); break } }
+  if (out === undefined && /[a-z]/.test(key) && key === key.toUpperCase()) {
+    const v = MS[cap(key)]
+    if (v !== undefined) out = v.toUpperCase()
+  }
+  if (out === undefined)
+    for (const [re, rep] of MS_PATTERNS) {
+      if (re.test(key)) {
+        out = key.replace(re, rep)
+        break
+      }
+    }
   if (out === undefined) return raw
   return raw.replace(key, out)
 }
@@ -26,29 +35,39 @@ const cap = (k) => k.charAt(0) + k.slice(1).toLowerCase()
 // Translate the page as React draws it. Only text nodes and a few attributes are
 // changed in place (never replaced), so React keeps working normally. The English
 // text is remembered, so the language can be switched back without reloading.
-const origText = new WeakMap(), setText = new WeakMap(), origAttr = new WeakMap()
+const origText = new WeakMap(),
+  setText = new WeakMap(),
+  origAttr = new WeakMap()
 const ATTRS = ['placeholder', 'title', 'aria-label']
 let running = null
 export function startTranslator(root = document.body) {
   if (getLang() !== 'ms' || typeof MutationObserver === 'undefined') return () => {}
   if (running) return running
-  const skip = (n) => { const el = n.nodeType === 3 ? n.parentElement : n; return !el || !!el.closest?.('[data-notr], input, textarea, script, style') }
+  const skip = (n) => {
+    const el = n.nodeType === 3 ? n.parentElement : n
+    return !el || !!el.closest?.('[data-notr], input, textarea, script, style')
+  }
   const doText = (n) => {
     if (skip(n)) return
     const v = n.nodeValue
     if (setText.get(n) === v) return // already ours
     const t = tr(v, 'ms')
     origText.set(n, v)
-    if (t !== v) { setText.set(n, t); n.nodeValue = t } else setText.delete(n)
+    if (t !== v) {
+      setText.set(n, t)
+      n.nodeValue = t
+    } else setText.delete(n)
   }
   const doAttrs = (el) => {
     if (el.closest?.('[data-notr]')) return
     for (const a of ATTRS) {
-      const v = el.getAttribute?.(a); if (!v) continue
+      const v = el.getAttribute?.(a)
+      if (!v) continue
       const mem = origAttr.get(el) || {}
       if (mem[a]?.set === v) continue
       const t = tr(v, 'ms')
-      mem[a] = { orig: v, set: t }; origAttr.set(el, mem)
+      mem[a] = { orig: v, set: t }
+      origAttr.set(el, mem)
       if (t !== v) el.setAttribute(a, t)
     }
   }
@@ -57,7 +76,10 @@ export function startTranslator(root = document.body) {
     if (n.nodeType !== 1) return
     doAttrs(n)
     const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
-    for (let x = w.nextNode(); x; x = w.nextNode()) { if (x.nodeType === 3) doText(x); else doAttrs(x) }
+    for (let x = w.nextNode(); x; x = w.nextNode()) {
+      if (x.nodeType === 3) doText(x)
+      else doAttrs(x)
+    }
   }
   walk(root)
   const obs = new MutationObserver((list) => {
@@ -70,12 +92,23 @@ export function startTranslator(root = document.body) {
   obs.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS })
   document.documentElement.lang = 'ms'
   running = () => {
-    obs.disconnect(); running = null
+    obs.disconnect()
+    running = null
     // put the English back
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
     for (let x = w.nextNode(); x; x = w.nextNode()) {
-      if (x.nodeType === 3) { if (setText.has(x) && setText.get(x) === x.nodeValue) { x.nodeValue = origText.get(x); setText.delete(x) } }
-      else { const mem = origAttr.get(x); if (mem) { for (const a of ATTRS) if (mem[a] && x.getAttribute(a) === mem[a].set) x.setAttribute(a, mem[a].orig); origAttr.delete(x) } }
+      if (x.nodeType === 3) {
+        if (setText.has(x) && setText.get(x) === x.nodeValue) {
+          x.nodeValue = origText.get(x)
+          setText.delete(x)
+        }
+      } else {
+        const mem = origAttr.get(x)
+        if (mem) {
+          for (const a of ATTRS) if (mem[a] && x.getAttribute(a) === mem[a].set) x.setAttribute(a, mem[a].orig)
+          origAttr.delete(x)
+        }
+      }
     }
     document.documentElement.lang = 'en-GB'
   }
@@ -85,11 +118,16 @@ export function startTranslator(root = document.body) {
 export function switchLang(l) {
   if (getLang() === l) return
   setLang(l)
-  if (l === 'ms') startTranslator(document.body); else running?.()
+  if (l === 'ms') startTranslator(document.body)
+  else running?.()
   window.dispatchEvent(new Event('sm-lang'))
 }
 export function useLang() {
   const [l, setL] = useState(getLang())
-  useEffect(() => { const f = () => setL(getLang()); window.addEventListener('sm-lang', f); return () => window.removeEventListener('sm-lang', f) }, [])
+  useEffect(() => {
+    const f = () => setL(getLang())
+    window.addEventListener('sm-lang', f)
+    return () => window.removeEventListener('sm-lang', f)
+  }, [])
   return l
 }

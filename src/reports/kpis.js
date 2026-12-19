@@ -11,12 +11,29 @@ export const netExVoucher = (r) => (r.subtotal - r.discountTotal) * (1 - voucher
 export function kpis(recs) {
   const sales = recs.filter((r) => r.type === 'sale')
   const gross = r2(sales.reduce((a, r) => a + r.lines.filter((l) => l.qty > 0).reduce((b, l) => b + l.gross, 0), 0))
-  const refunds = r2(-recs.reduce((a, r) => a + (r.type === 'refund' ? r.subtotal : r.lines.filter((l) => l.qty < 0).reduce((b, l) => b + l.gross, 0)), 0))
+  const refunds = r2(
+    -recs.reduce(
+      (a, r) =>
+        a + (r.type === 'refund' ? r.subtotal : r.lines.filter((l) => l.qty < 0).reduce((b, l) => b + l.gross, 0)),
+      0,
+    ),
+  )
   const netAll = r2(recs.reduce((a, r) => a + r.subtotal - r.discountTotal, 0))
   const net = r2(recs.reduce((a, r) => a + netExVoucher(r), 0))
   const voucher = r2(netAll - net)
   const cost = r2(recs.reduce((a, r) => a + r.costTotal * (1 - voucherShare(r)), 0))
   const rounding = r2(recs.reduce((a, r) => a + (Number(r.rounding) || 0), 0))
   const saleNet = r2(sales.reduce((a, r) => a + Math.max(0, r.subtotal - r.discountTotal), 0))
-  return { gross, refunds, discounts: r2(recs.reduce((a, r) => a + r.discountTotal, 0)), voucher, net, cost, profit: r2(net - cost), count: sales.length, rounding, avg: sales.length ? r2(saleNet / sales.length) : 0 }
+  return {
+    gross,
+    refunds,
+    discounts: r2(recs.reduce((a, r) => a + r.discountTotal, 0)),
+    voucher,
+    net,
+    cost,
+    profit: r2(net - cost),
+    count: sales.length,
+    rounding,
+    avg: sales.length ? r2(saleNet / sales.length) : 0,
+  }
 }

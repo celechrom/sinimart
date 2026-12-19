@@ -3,7 +3,13 @@
 // A type without a kind (older data, or a name on an old receipt) is judged by its name, as the app always did.
 export const CREDIT = 'Credit (hutang)'
 export const VOUCHER = 'Voucher'
-export const KINDS = [['cash', 'Cash'], ['card', 'Card'], ['qr', 'QR (DuitNow)'], ['ewallet', 'E-wallet'], ['other', 'Other']]
+export const KINDS = [
+  ['cash', 'Cash'],
+  ['card', 'Card'],
+  ['qr', 'QR (DuitNow)'],
+  ['ewallet', 'E-wallet'],
+  ['other', 'Other'],
+]
 
 export function guessKind(name) {
   const t = String(name || '')

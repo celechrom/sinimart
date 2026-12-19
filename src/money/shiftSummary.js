@@ -5,7 +5,11 @@ import { tillName } from '../core/shifts'
 import { isCashPay } from './payKinds'
 
 // The cash the owner leaves in the drawer for the next shift (Settings → "Usual starting cash"; RM 50 until it is set).
-export const usualFloat = (settings) => { const v = settings?.floatCash; const n = Number(v); return v != null && v !== '' && Number.isFinite(n) && n >= 0 ? n : 50 }
+export const usualFloat = (settings) => {
+  const v = settings?.floatCash
+  const n = Number(v)
+  return v != null && v !== '' && Number.isFinite(n) && n >= 0 ? n : 50
+}
 // Does a new shift's starting cash need a manager? The owner collects the takings after a shift, so starting with 0 or with the usual
 // float is normal and never questioned. Any other amount must match what the last shift counted (within RM 2), or a manager approves it.
 export function floatDiffers(start, lastCount, usual) {
@@ -28,19 +32,57 @@ export function summarizeShift(db, sh) {
   const byPay = {}
   for (const r of rec) for (const p of r.payments) byPay[p.type] = r2((byPay[p.type] || 0) + p.amount)
   const net = r2(rec.reduce((a, r) => a + r.subtotal - r.discountTotal, 0))
-  const gross = r2(rec.filter((r) => r.type === 'sale').reduce((a, r) => a + r.lines.filter((l) => l.qty > 0).reduce((b, l) => b + l.gross, 0), 0))
-  const returns = r2(-rec.reduce((a, r) => a + (r.type === 'refund' ? r.subtotal : r.lines.filter((l) => l.qty < 0).reduce((b, l) => b + l.gross, 0)), 0))
+  const gross = r2(
+    rec
+      .filter((r) => r.type === 'sale')
+      .reduce((a, r) => a + r.lines.filter((l) => l.qty > 0).reduce((b, l) => b + l.gross, 0), 0),
+  )
+  const returns = r2(
+    -rec.reduce(
+      (a, r) =>
+        a + (r.type === 'refund' ? r.subtotal : r.lines.filter((l) => l.qty < 0).reduce((b, l) => b + l.gross, 0)),
+      0,
+    ),
+  )
   const disc = r2(rec.reduce((a, r) => a + r.discountTotal, 0))
   const tax = r2(rec.reduce((a, r) => a + r.taxAdded + r.taxIncluded, 0))
   const rounding = r2(rec.reduce((a, r) => a + (Number(r.rounding) || 0), 0))
-  return { cashSales, cashRefunds, payIn, payOut, expected, byPay, net, gross, returns, disc, tax, rounding, count: rec.filter((r) => r.type === 'sale').length }
+  return {
+    cashSales,
+    cashRefunds,
+    payIn,
+    payOut,
+    expected,
+    byPay,
+    net,
+    gross,
+    returns,
+    disc,
+    tax,
+    rounding,
+    count: rec.filter((r) => r.type === 'sale').length,
+  }
 }
 export function shiftText(db, sh) {
-  const s = db.settings, m = (n) => money(n, s), x = summarizeShift(db, sh)
+  const s = db.settings,
+    m = (n) => money(n, s),
+    x = summarizeShift(db, sh)
   const emp = (id) => db.employees.find((e) => e.id === id)?.name || '-'
-  const L = [`${storeName(db, sh.storeId)}${sh.deviceId ? ' · ' + tillName(db, sh.deviceId) : ''} — shift ${sh.closedAt ? 'closed' : 'report'}`, `${fmtDT(sh.openedAt)}${sh.closedAt ? ' → ' + fmtDT(sh.closedAt) : ''} · ${emp(sh.closedBy || sh.openedBy)}`, '',
-    `Net sales: ${m(x.net)} (${x.count} receipts)`, ...Object.entries(x.byPay).map(([k, v]) => `  ${k}: ${m(v)}`), '',
-    `Expected cash: ${m(x.expected)}`]
-  if (sh.closedAt) { const diff = r2(sh.actualCash - x.expected); L.push(`Counted cash: ${m(sh.actualCash)}`, `Difference: ${diff > 0 ? '+' : ''}${m(diff)}${Math.abs(diff) >= 0.01 ? ' ⚠️' : ' ✅'}`) }
+  const L = [
+    `${storeName(db, sh.storeId)}${sh.deviceId ? ' · ' + tillName(db, sh.deviceId) : ''} — shift ${sh.closedAt ? 'closed' : 'report'}`,
+    `${fmtDT(sh.openedAt)}${sh.closedAt ? ' → ' + fmtDT(sh.closedAt) : ''} · ${emp(sh.closedBy || sh.openedBy)}`,
+    '',
+    `Net sales: ${m(x.net)} (${x.count} receipts)`,
+    ...Object.entries(x.byPay).map(([k, v]) => `  ${k}: ${m(v)}`),
+    '',
+    `Expected cash: ${m(x.expected)}`,
+  ]
+  if (sh.closedAt) {
+    const diff = r2(sh.actualCash - x.expected)
+    L.push(
+      `Counted cash: ${m(sh.actualCash)}`,
+      `Difference: ${diff > 0 ? '+' : ''}${m(diff)}${Math.abs(diff) >= 0.01 ? ' ⚠️' : ' ✅'}`,
+    )
+  }
   return L.join('\n')
 }

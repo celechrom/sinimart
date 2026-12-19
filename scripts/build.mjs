@@ -3,7 +3,15 @@
 // refuses to sell until it updates (round 4, H1).
 import { execSync } from 'node:child_process'
 let stamp = process.env.SINIMART_STAMP
-if (!stamp) { try { stamp = execSync('git log -1 --format=%ct', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch { stamp = '0' } }
+if (!stamp) {
+  try {
+    stamp = execSync('git log -1 --format=%ct', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim()
+  } catch {
+    stamp = '0'
+  }
+}
 const env = { ...process.env, SINIMART_STAMP: stamp || '0' }
 const run = (c) => execSync(c, { stdio: 'inherit', env })
 run('rm -rf dist')

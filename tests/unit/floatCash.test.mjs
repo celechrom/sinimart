@@ -17,11 +17,11 @@ test('the usual starting cash is RM 50 until the owner sets another amount', () 
 })
 
 test('starting with 0 or the usual float needs no manager, however much the last shift counted', () => {
-  assert.equal(floatDiffers(50, 426, 50), false)   // the case at the till: counted RM 426, started with RM 50
+  assert.equal(floatDiffers(50, 426, 50), false) // the case at the till: counted RM 426, started with RM 50
   assert.equal(floatDiffers('50', 426, 50), false)
   assert.equal(floatDiffers(0, 426, 50), false)
-  assert.equal(floatDiffers('', 426, 50), false)    // an empty box is 0
-  assert.equal(floatDiffers(100, 426, 100), false)  // the owner's usual float is RM 100
+  assert.equal(floatDiffers('', 426, 50), false) // an empty box is 0
+  assert.equal(floatDiffers(100, 426, 100), false) // the owner's usual float is RM 100
 })
 
 test('any other starting cash must match the last count (within RM 2), or a manager approves it', () => {

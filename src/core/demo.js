@@ -4,7 +4,10 @@ import { migrateMulti } from './model'
 import { uid, r2, roundCash, startOfDay, addDays } from './format'
 import { calcTicket, buildReceipt } from '../sales/ticket'
 
-function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647 }
+function rng(seed) {
+  let s = seed
+  return () => (s = (s * 16807) % 2147483647) / 2147483647
+}
 
 export function demoDb() {
   const cats = [
@@ -17,8 +20,21 @@ export function demoDb() {
     { id: 'c_fresh', name: 'Fresh (by weight)', color: '#7cb342' },
   ]
   const I = (id, name, categoryId, price, cost, stock, barcode, extra = {}) => ({
-    id, name, categoryId, price, cost, sku: id.toUpperCase().replace('I_', 'SM-'), barcode,
-    trackStock: true, stock, lowStock: 10, soldBy: 'each', taxIds: [], color: null, available: true, ...extra,
+    id,
+    name,
+    categoryId,
+    price,
+    cost,
+    sku: id.toUpperCase().replace('I_', 'SM-'),
+    barcode,
+    trackStock: true,
+    stock,
+    lowStock: 10,
+    soldBy: 'each',
+    taxIds: [],
+    color: null,
+    available: true,
+    ...extra,
   })
   const items = [
     I('i_1001', 'Mineral Water 1.5L', 'c_drink', 1.9, 1.1, 120, '9556001000011'),
@@ -68,26 +84,85 @@ export function demoDb() {
     { id: 'e_cashier', name: 'Cashier 1', pin: '1111', role: 'cashier' },
   ]
   const customers = [
-    { id: 'cu_1', name: 'Aisyah Rahman', phone: '012-3456789', email: '', points: 42, visits: 0, spent: 0, note: '', createdAt: Date.now() },
-    { id: 'cu_2', name: 'Tan Wei Ming', phone: '017-2223344', email: '', points: 15, visits: 0, spent: 0, note: '', createdAt: Date.now() },
-    { id: 'cu_3', name: 'Ravi Kumar', phone: '019-8877665', email: '', points: 0, visits: 0, spent: 0, note: '', createdAt: Date.now() },
+    {
+      id: 'cu_1',
+      name: 'Aisyah Rahman',
+      phone: '012-3456789',
+      email: '',
+      points: 42,
+      visits: 0,
+      spent: 0,
+      note: '',
+      createdAt: Date.now(),
+    },
+    {
+      id: 'cu_2',
+      name: 'Tan Wei Ming',
+      phone: '017-2223344',
+      email: '',
+      points: 15,
+      visits: 0,
+      spent: 0,
+      note: '',
+      createdAt: Date.now(),
+    },
+    {
+      id: 'cu_3',
+      name: 'Ravi Kumar',
+      phone: '019-8877665',
+      email: '',
+      points: 0,
+      visits: 0,
+      spent: 0,
+      note: '',
+      createdAt: Date.now(),
+    },
   ]
   const db = {
     settings: {
-      storeName: 'Sini Mart', address: 'Your store address here', phone: '', currency: 'RM',
-      receiptHeader: 'Thank you for shopping with us!', receiptFooter: 'Goods sold are not returnable without receipt.',
-      cashRounding: 0.05, loyaltyEnabled: true, loyaltyPercent: 1, pointValue: 0.01,
-      paymentTypes: ['Cash', 'Card', 'DuitNow QR', 'E-wallet'], openTicketsEnabled: true,
+      storeName: 'Sini Mart',
+      address: 'Your store address here',
+      phone: '',
+      currency: 'RM',
+      receiptHeader: 'Thank you for shopping with us!',
+      receiptFooter: 'Goods sold are not returnable without receipt.',
+      cashRounding: 0.05,
+      loyaltyEnabled: true,
+      loyaltyPercent: 1,
+      pointValue: 0.01,
+      paymentTypes: ['Cash', 'Card', 'DuitNow QR', 'E-wallet'],
+      openTicketsEnabled: true,
       predefinedTickets: ['Counter 1', 'Counter 2', 'Delivery', 'Phone order'],
-      requireShift: false, shiftRuleV2: true, cashNeedsShift: false, nextReceiptNo: 1, darkMode: false, demo: true,
+      requireShift: false,
+      shiftRuleV2: true,
+      cashNeedsShift: false,
+      nextReceiptNo: 1,
+      darkMode: false,
+      demo: true,
     },
-    categories: cats, items, taxes, discounts, employees, customers, suppliers,
-    receipts: [], openTickets: [], shifts: [], stockMoves: [],
-    receivings: [], ocrAliases: {},
+    categories: cats,
+    items,
+    taxes,
+    discounts,
+    employees,
+    customers,
+    suppliers,
+    receipts: [],
+    openTickets: [],
+    shifts: [],
+    stockMoves: [],
+    receivings: [],
+    ocrAliases: {},
   }
   migrateMulti(db)
   // demo stock in the other two shops
-  db.items.forEach((i, k) => { if (i.trackStock) { const s1 = i.stockBy.st_1; i.stockBy.st_2 = Math.round(s1 * (0.5 + (k % 5) / 10)); i.stockBy.st_3 = Math.round(s1 * (0.3 + (k % 3) / 10)) } })
+  db.items.forEach((i, k) => {
+    if (i.trackStock) {
+      const s1 = i.stockBy.st_1
+      i.stockBy.st_2 = Math.round(s1 * (0.5 + (k % 5) / 10))
+      i.stockBy.st_3 = Math.round(s1 * (0.3 + (k % 3) / 10))
+    }
+  })
   seedSales(db)
   return db
 }
@@ -103,28 +178,51 @@ function seedSales(db) {
     const n = Math.floor((weekend ? 22 : 14) + rand() * 12)
     for (let k = 0; k < n; k++) {
       const hour = 8 + Math.floor(Math.pow(rand(), 0.8) * 14)
-      const when = new Date(day); when.setHours(hour, Math.floor(rand() * 60))
+      const when = new Date(day)
+      when.setHours(hour, Math.floor(rand() * 60))
       const cnt = 1 + Math.floor(rand() * 4)
       const lines = []
       for (let j = 0; j < cnt; j++) {
         const it = sellable[Math.floor(rand() * sellable.length)]
         if (lines.find((l) => l.itemId === it.id)) continue
         const qty = it.soldBy === 'weight' ? r2(0.3 + rand() * 1.5) : 1 + Math.floor(rand() * 2)
-        lines.push({ key: uid(), itemId: it.id, name: it.name, price: it.price, cost: it.cost, qty, discountIds: [], taxIds: [] })
+        lines.push({
+          key: uid(),
+          itemId: it.id,
+          name: it.name,
+          price: it.price,
+          cost: it.cost,
+          qty,
+          discountIds: [],
+          taxIds: [],
+        })
       }
       const discountIds = rand() < 0.08 ? ['d_5'] : []
       const customerId = rand() < 0.15 ? db.customers[Math.floor(rand() * db.customers.length)].id : null
       const t = calcTicket({ lines, discountIds }, db)
       const type = rand() < 0.55 ? 'Cash' : rand() < 0.6 ? 'DuitNow QR' : 'Card'
       const total = type === 'Cash' ? roundCash(t.total, 0.05) : t.total
-      db.receipts.push(buildReceipt({
-        no: no++, date: when.getTime(), lines: t.lines, calc: t, discountIds, customerId,
-        employeeId: rand() < 0.7 ? 'e_cashier' : 'e_owner', payments: [{ type, amount: total }],
-        rounding: r2(total - t.total), change: 0, pointsEarned: 0, pointsRedeemed: 0,
-        storeId: rand() < 0.45 ? 'st_1' : rand() < 0.6 ? 'st_2' : 'st_3',
-      }))
+      db.receipts.push(
+        buildReceipt({
+          no: no++,
+          date: when.getTime(),
+          lines: t.lines,
+          calc: t,
+          discountIds,
+          customerId,
+          employeeId: rand() < 0.7 ? 'e_cashier' : 'e_owner',
+          payments: [{ type, amount: total }],
+          rounding: r2(total - t.total),
+          change: 0,
+          pointsEarned: 0,
+          pointsRedeemed: 0,
+          storeId: rand() < 0.45 ? 'st_1' : rand() < 0.6 ? 'st_2' : 'st_3',
+        }),
+      )
       if (customerId) {
-        const c = db.customers.find((x) => x.id === customerId); c.visits++; c.spent = r2(c.spent + total)
+        const c = db.customers.find((x) => x.id === customerId)
+        c.visits++
+        c.spent = r2(c.spent + total)
       }
     }
   }

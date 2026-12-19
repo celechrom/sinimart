@@ -4,7 +4,10 @@ import { mkdirSync, rmSync, renameSync } from 'node:fs'
 import { builds } from './helpers.mjs'
 
 const root = new URL('../..', import.meta.url)
-for (const [name, script] of [['demo', 'build:demo'], ['real', 'build']]) {
+for (const [name, script] of [
+  ['demo', 'build:demo'],
+  ['real', 'build'],
+]) {
   execSync(`npm run ${script}`, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] })
   rmSync(builds[name], { recursive: true, force: true })
   mkdirSync(new URL('./.build', import.meta.url), { recursive: true })

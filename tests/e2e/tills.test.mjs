@@ -7,24 +7,53 @@ import { builds, launch, device, patchDb } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser
-before(async () => { server = await serve(builds.demo); browser = await launch() })
-after(async () => { await browser?.close(); await server?.close() })
+before(async () => {
+  server = await serve(builds.demo)
+  browser = await launch()
+})
+after(async () => {
+  await browser?.close()
+  await server?.close()
+})
 
 // the code this device calls itself (kept next to the cloud settings)
-const myCode = (page) => page.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage.getItem(k)); if (v && typeof v.device === 'string') return v.device } catch { /* */ } } return null })
+const myCode = (page) =>
+  page.evaluate(() => {
+    for (const k of Object.keys(localStorage)) {
+      try {
+        const v = JSON.parse(localStorage.getItem(k))
+        if (v && typeof v.device === 'string') return v.device
+      } catch {
+        /* */
+      }
+    }
+    return null
+  })
 
 function till(page) {
   const button = (n, o = {}) => page.getByRole('button', { name: n, ...o })
   const dialog = () => page.locator('.modal').last()
   return {
-    button, dialog,
-    scan: async (code) => { await page.keyboard.type(code); await page.keyboard.press('Enter'); await page.waitForTimeout(200) },
-    menu: async (view) => { await button('Menu', { exact: true }).click(); await page.locator('aside.drawer nav').getByRole('button', { name: view }).click() },
+    button,
+    dialog,
+    scan: async (code) => {
+      await page.keyboard.type(code)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(200)
+    },
+    menu: async (view) => {
+      await button('Menu', { exact: true }).click()
+      await page.locator('aside.drawer nav').getByRole('button', { name: view }).click()
+    },
     drawer: async () => {
       await till(page).menu('Shift')
       await page.getByText('Expected cash amount').waitFor()
       const text = await page.locator('body').innerText()
-      const read = (label) => { const m = text.match(new RegExp(label + '\\s*\\n\\s*(-?)RM ([\\d,.]+)')); assert.ok(m, `no "${label}" on the Shift screen`); return Number((m[1] + m[2]).replace(/,/g, '')) }
+      const read = (label) => {
+        const m = text.match(new RegExp(label + '\\s*\\n\\s*(-?)RM ([\\d,.]+)'))
+        assert.ok(m, `no "${label}" on the Shift screen`)
+        return Number((m[1] + m[2]).replace(/,/g, ''))
+      }
       return { start: read('Starting cash'), expected: read('Expected cash amount') }
     },
   }
@@ -36,10 +65,14 @@ test('two tills in one shop each have their own shift and drawer', { timeout: 12
   const t = till(page)
   await page.goto(server.url + '/pos.html')
   // another till of the same shop already has a shift open, with RM 50 in its drawer
-  await patchDb(page, `db.settings.requireShift = true; db.shifts = db.shifts.filter((x) => x.closedAt); db.shifts.push({ id: 'sh_other', storeId: 'st_1', deviceId: 'OTHER-TILL', openedAt: Date.now() - 3600e3, openedBy: 'e_owner', startCash: 50, moves: [] })`)
+  await patchDb(
+    page,
+    `db.settings.requireShift = true; db.shifts = db.shifts.filter((x) => x.closedAt); db.shifts.push({ id: 'sh_other', storeId: 'st_1', deviceId: 'OTHER-TILL', openedAt: Date.now() - 3600e3, openedBy: 'e_owner', startCash: 50, moves: [] })`,
+  )
   await page.reload()
   await t.button('Sini Mart Riana Green').click()
-  await page.waitForSelector('.login'); await page.keyboard.type('2222')
+  await page.waitForSelector('.login')
+  await page.keyboard.type('2222')
 
   // this till does not work in the other till's shift: it must open its own
   await page.getByText(/no shift is open on this till/i).waitFor()
@@ -59,19 +92,32 @@ test('two tills in one shop each have their own shift and drawer', { timeout: 12
 
   // Back Office sees both tills and each drawer
   await page.waitForTimeout(600)
-  const bo = await context.newPage(); bo.setDefaultTimeout(10000)
+  const bo = await context.newPage()
+  bo.setDefaultTimeout(10000)
   await bo.goto(server.url + '/backoffice.html')
-  await bo.waitForSelector('.login'); await bo.keyboard.type('1234'); await bo.waitForSelector('.bo-main')
+  await bo.waitForSelector('.login')
+  await bo.keyboard.type('1234')
+  await bo.waitForSelector('.bo-main')
   await bo.locator('select.store-switch').first().selectOption('st_1')
-  await bo.evaluate(() => { location.hash = 'shift' })
+  await bo.evaluate(() => {
+    location.hash = 'shift'
+  })
   await bo.getByText(/2 tills are open at Sini Mart Riana Green/).waitFor()
   await bo.locator('.list-item').filter({ hasText: 'Till OTHER-TILL' }).click()
   await bo.getByText('Expected cash amount').waitFor()
-  assert.match(await bo.locator('.bo-main').innerText(), /Expected cash amount\s*\n\s*RM 50\.00/, 'the other till drawer holds its own RM 50')
+  assert.match(
+    await bo.locator('.bo-main').innerText(),
+    /Expected cash amount\s*\n\s*RM 50\.00/,
+    'the other till drawer holds its own RM 50',
+  )
   await bo.getByRole('button', { name: 'All tills' }).click()
   await bo.locator('.list-item').filter({ hasNotText: 'Till OTHER-TILL' }).first().click()
   await bo.getByText('Expected cash amount').waitFor()
-  assert.match(await bo.locator('.bo-main').innerText(), /Expected cash amount\s*\n\s*RM 121\.90/, 'this till drawer holds its start and its sale')
+  assert.match(
+    await bo.locator('.bo-main').innerText(),
+    /Expected cash amount\s*\n\s*RM 121\.90/,
+    'this till drawer holds its start and its sale',
+  )
   // Back Office does not open shifts: that is done on the till
   assert.equal(await bo.getByRole('button', { name: 'OPEN SHIFT' }).count(), 0)
   assert.deepEqual(d.errors, [])
@@ -86,13 +132,15 @@ test('a shift opened on a till stays with that till when someone else signs in',
   await patchDb(page, `db.settings.requireShift = true; db.shifts = db.shifts.filter((x) => x.closedAt)`)
   await page.reload()
   await t.button('Sini Mart Riana Green').click()
-  await page.waitForSelector('.login'); await page.keyboard.type('1111')
+  await page.waitForSelector('.login')
+  await page.keyboard.type('1111')
   await page.getByLabel(/starting cash/i).fill('80')
   await t.button('OPEN SHIFT').click()
   await t.button('Menu', { exact: true }).waitFor()
   // the cashier locks the till; the manager signs in and finds the same shift, not a new one
   await t.menu('Lock')
-  await page.waitForSelector('.login'); await page.keyboard.type('2222')
+  await page.waitForSelector('.login')
+  await page.keyboard.type('2222')
   await t.button('Menu', { exact: true }).waitFor()
   assert.deepEqual(await t.drawer(), { start: 80, expected: 80 })
   await context.close()
@@ -120,7 +168,10 @@ test('the owner gives a device its shop in Devices and it uses it without asking
   await page.waitForFunction(() => /Hamilton/.test(document.body.innerText))
 
   // but not in the middle of a shift: it stays until the shift is closed and the till is locked
-  await patchDb(page, `db.settings.requireShift = true; db.devices = [${JSON.stringify({ ...device0, assignedStoreId: 'st_1' })}]; db.shifts.push({ id: 'sh_mine', storeId: 'st_3', deviceId: ${JSON.stringify(code)}, openedAt: Date.now() - 1000, openedBy: 'e_owner', startCash: 10, moves: [] })`)
+  await patchDb(
+    page,
+    `db.settings.requireShift = true; db.devices = [${JSON.stringify({ ...device0, assignedStoreId: 'st_1' })}]; db.shifts.push({ id: 'sh_mine', storeId: 'st_3', deviceId: ${JSON.stringify(code)}, openedAt: Date.now() - 1000, openedBy: 'e_owner', startCash: 10, moves: [] })`,
+  )
   await page.reload()
   await page.waitForSelector('.login')
   await page.waitForTimeout(800)
@@ -131,9 +182,12 @@ test('the owner gives a device its shop in Devices and it uses it without asking
   await page.waitForFunction(() => /Riana Green/.test(document.body.innerText))
 
   // Back Office on the same device starts on that shop too
-  const bo = await context.newPage(); bo.setDefaultTimeout(10000)
+  const bo = await context.newPage()
+  bo.setDefaultTimeout(10000)
   await bo.goto(server.url + '/backoffice.html')
-  await bo.waitForSelector('.login'); await bo.keyboard.type('1234'); await bo.waitForSelector('.bo-main')
+  await bo.waitForSelector('.login')
+  await bo.keyboard.type('1234')
+  await bo.waitForSelector('.bo-main')
   await bo.waitForFunction(() => document.querySelector('select.store-switch')?.value === 'st_1')
   assert.deepEqual(d.errors, [])
   await context.close()

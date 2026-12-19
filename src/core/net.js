@@ -11,7 +11,10 @@ export async function fetchT(url, opts = {}, ms = 15000) {
   const stop = new AbortController()
   const outer = opts.signal
   const pass = () => stop.abort(outer.reason)
-  if (outer) { if (outer.aborted) pass(); else outer.addEventListener('abort', pass, { once: true }) }
+  if (outer) {
+    if (outer.aborted) pass()
+    else outer.addEventListener('abort', pass, { once: true })
+  }
   const late = new TimedOut(ms)
   // left running after the answer starts, so a download that stalls half-way is cut off too
   const timer = setTimeout(() => stop.abort(late), ms)

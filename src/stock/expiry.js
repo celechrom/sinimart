@@ -6,9 +6,16 @@ import { stockOf } from '../core/model'
 export function batchesLeft(db, itemId, storeId) {
   const item = db.items.find((i) => i.id === itemId)
   let left = Math.max(0, stockOf(item, storeId))
-  const all = (db.batches || []).filter((b) => b.itemId === itemId && b.storeId === storeId).sort((a, b) => (b.expiry > a.expiry ? 1 : -1))
+  const all = (db.batches || [])
+    .filter((b) => b.itemId === itemId && b.storeId === storeId)
+    .sort((a, b) => (b.expiry > a.expiry ? 1 : -1))
   const out = []
-  for (const b of all) { if (left <= 0) break; const q = Math.min(left, b.qty); left -= q; out.push({ ...b, left: r2(q) }) }
+  for (const b of all) {
+    if (left <= 0) break
+    const q = Math.min(left, b.qty)
+    left -= q
+    out.push({ ...b, left: r2(q) })
+  }
   return out.sort((a, b) => (a.expiry > b.expiry ? 1 : -1))
 }
 export function addBatch(d, { itemId, storeId, expiry, qty, source }) {

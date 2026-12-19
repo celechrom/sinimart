@@ -13,7 +13,12 @@ function labelTable(t) {
       let c = 0
       for (const td of tr.cells) {
         const l = td.colSpan > 1 ? '' : cols[c] || ''
-        if (!td.hasAttribute('data-l') || td.dataset.auto) { if (td.getAttribute('data-l') !== l) { td.setAttribute('data-l', l); td.dataset.auto = '1' } }
+        if (!td.hasAttribute('data-l') || td.dataset.auto) {
+          if (td.getAttribute('data-l') !== l) {
+            td.setAttribute('data-l', l)
+            td.dataset.auto = '1'
+          }
+        }
         c += td.colSpan || 1
       }
     }
@@ -27,5 +32,7 @@ function run() {
 
 export function startFit(root = document.body) {
   run()
-  new MutationObserver(() => { if (!timer) timer = setTimeout(run, 60) }).observe(root, { childList: true, subtree: true, characterData: true })
+  new MutationObserver(() => {
+    if (!timer) timer = setTimeout(run, 60)
+  }).observe(root, { childList: true, subtree: true, characterData: true })
 }

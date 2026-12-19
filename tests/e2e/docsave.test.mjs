@@ -5,18 +5,30 @@ import { builds, launch, device } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 let server, browser
-before(async () => { server = await serve(builds.demo); browser = await launch() })
-after(async () => { await browser?.close(); await server?.close() })
+before(async () => {
+  server = await serve(builds.demo)
+  browser = await launch()
+})
+after(async () => {
+  await browser?.close()
+  await server?.close()
+})
 
 test('editing a saved quotation opens it again; its PDF is named after it', { timeout: 90000 }, async () => {
   const { page, context, errors } = await device(browser, { width: 1366, height: 860 })
-  await context.addInitScript(() => { window.__titles = []; window.print = () => window.__titles.push(document.title) })
+  await context.addInitScript(() => {
+    window.__titles = []
+    window.print = () => window.__titles.push(document.title)
+  })
   const button = (n) => page.getByRole('button', { name: n })
   const dialog = () => page.locator('.modal').last()
   await page.goto(server.url + '/backoffice.html')
-  await page.waitForSelector('.login'); await page.keyboard.type('2222')
+  await page.waitForSelector('.login')
+  await page.keyboard.type('2222')
   await page.waitForSelector('.bo-main')
-  await page.evaluate(() => { location.hash = 'quotes' })
+  await page.evaluate(() => {
+    location.hash = 'quotes'
+  })
   await button('NEW QUOTATION').click()
   await dialog().getByRole('button', { name: 'Someone not in the list' }).click()
   await dialog().getByLabel('Name', { exact: true }).fill('Satria Group Sdn Bhd')

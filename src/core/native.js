@@ -8,9 +8,12 @@ const waiting = new Map()
 let next = 0
 if (typeof window !== 'undefined') {
   window.__smReply = (id, ok, value) => {
-    const w = waiting.get(id); if (!w) return
-    waiting.delete(id); clearTimeout(w.timer)
-    if (ok) w.resolve(value); else w.reject(new Error(value || 'The app could not do that'))
+    const w = waiting.get(id)
+    if (!w) return
+    waiting.delete(id)
+    clearTimeout(w.timer)
+    if (ok) w.resolve(value)
+    else w.reject(new Error(value || 'The app could not do that'))
   }
 }
 const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
@@ -21,8 +24,11 @@ export async function ask(method, ...args) {
   if (!a) throw new Error('This needs the Sini Mart Android app')
   if (a.call) {
     return new Promise((resolve, reject) => {
-      const id = 'c' + (++next)
-      const timer = setTimeout(() => { waiting.delete(id); reject(new Error('The app did not answer in time')) }, 60000)
+      const id = 'c' + ++next
+      const timer = setTimeout(() => {
+        waiting.delete(id)
+        reject(new Error('The app did not answer in time'))
+      }, 60000)
       waiting.set(id, { resolve, reject, timer })
       a.call(id, method, JSON.stringify(args))
     })
@@ -34,6 +40,11 @@ export async function ask(method, ...args) {
 }
 // quick things answered at once; undefined when the app (or this part of it) is not there
 export function tell(method, ...args) {
-  try { const a = app(); return typeof a?.[method] === 'function' ? a[method](...args) : undefined } catch { return undefined }
+  try {
+    const a = app()
+    return typeof a?.[method] === 'function' ? a[method](...args) : undefined
+  } catch {
+    return undefined
+  }
 }
 export const appHas = (method) => typeof app()?.[method] === 'function'
