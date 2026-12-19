@@ -1,0 +1,126 @@
+Sini Mart POS — speed before the untangle-and-speed work (commit e4e4057, 19 Dec 2026)
+Machine: the session's cloud workspace (2 cores), Chrome for Testing 158. 'slowed 4×' stands in for a shop tablet; it is not a measurement on one.
+
+== npm run bench (7 days)
+Shop data: 5400 items, 2800 receipts, 9499 stock moves (7 days), 6.8 MB as text
+
+SALE  record a 3-line sale (stock, receipt)                          2.3 ms
+SALE  receipt number on a till without the cloud                     2.0 ms
+SALE  what changed, for the cloud (diffDb)                           0.2 ms
+SALE  what changed, for the activity log                             1.0 ms
+SALE  save: copy the whole shop data for the device storage         52.2 ms
+SALE  save: copy only what changed (a change record)                 0.5 ms
+SCREEN items A–Z again after a stock change                          6.7 ms
+SCREEN this shop's prices and stock for every item                   1.5 ms
+SEARCH typing "a"                                                   10.8 ms
+SEARCH typing "mi"                                                   3.3 ms
+SEARCH typing "milo"                                                 2.1 ms
+SEARCH typing "milo ais"                                             1.3 ms
+SYNC  one row from another shop                                      0.2 ms
+SYNC  1,000 rows after being offline (one pull)                     10.2 ms
+SYNC  stock check every 5 minutes, nothing new                       2.4 ms
+      (data left untouched by that check: yes)
+SYNC  first download on a new device (every record)                 15.0 ms
+START bring saved data up to date (migrate)                         52.6 ms
+START the copy alone (to take off the line above)                   53.7 ms
+START drop history older than 90 days (prune)                        0.8 ms
+REPORT sales by item, every receipt                                  1.4 ms
+
+== npm run bench 90
+Shop data: 5400 items, 36000 receipts, 122163 stock moves (90 days), 63.4 MB as text
+
+SALE  record a 3-line sale (stock, receipt)                          3.5 ms
+SALE  receipt number on a till without the cloud                    43.6 ms
+SALE  what changed, for the cloud (diffDb)                           2.6 ms
+SALE  what changed, for the activity log                             1.1 ms
+SALE  save: copy the whole shop data for the device storage        672.1 ms
+SALE  save: copy only what changed (a change record)                 1.0 ms
+SCREEN items A–Z again after a stock change                          6.8 ms
+SCREEN this shop's prices and stock for every item                   0.8 ms
+SEARCH typing "a"                                                   12.0 ms
+SEARCH typing "mi"                                                   3.6 ms
+SEARCH typing "milo"                                                 2.1 ms
+SEARCH typing "milo ais"                                             1.3 ms
+SYNC  one row from another shop                                      2.6 ms
+SYNC  1,000 rows after being offline (one pull)                     36.8 ms
+SYNC  stock check every 5 minutes, nothing new                       2.6 ms
+      (data left untouched by that check: yes)
+SYNC  first download on a new device (every record)                139.2 ms
+START bring saved data up to date (migrate)                        694.1 ms
+START the copy alone (to take off the line above)                  663.1 ms
+START drop history older than 90 days (prune)                       13.1 ms
+REPORT sales by item, every receipt                                  9.7 ms
+
+== npm run bench:browser (7 days, slowed 4×)
+START  app opens to the PIN screen                             699 ms
+SALE   last tap to "Sale complete"                             136 ms
+SALE   screen busy during and just after the sale               80 ms  (longest freeze 80 ms)
+SALE   of which: writing to the device storage                   0 ms  (0 writes)
+SEARCH typing "milo": wait beyond the typing itself            336 ms  (busy 210 ms)
+REPORT open Sales by item (30 days)                            229 ms  (busy 178 ms, 100 rows drawn)
+REPORT typing "milo" in its search box: screen busy            172 ms
+
+== npm run bench:browser 90
+START  app opens to the PIN screen                            2535 ms
+SALE   last tap to "Sale complete"                             255 ms
+SALE   screen busy during and just after the sale              199 ms  (longest freeze 199 ms)
+SALE   of which: writing to the device storage                   0 ms  (0 writes)
+SEARCH typing "milo": wait beyond the typing itself            338 ms  (busy 256 ms)
+REPORT open Sales by item (30 days)                            376 ms  (busy 288 ms, 100 rows drawn)
+REPORT typing "milo" in its search box: screen busy            482 ms
+
+== npm run bench:screens (7 days, slowed 4×) — screens with a freeze over 50 ms
+BO   salesbyitem                  busy    103 ms  longest    103 ms  quiet after    105 ms    1362 nodes
+BO   audit                        busy    127 ms  longest    127 ms  quiet after    129 ms    1815 nodes
+BO   activity                     busy    654 ms  longest    654 ms  quiet after      0 ms     442 nodes
+BO   items                        busy    130 ms  longest     68 ms  quiet after    139 ms    1791 nodes
+BO   pricing                      busy    142 ms  longest    142 ms  quiet after    144 ms    3363 nodes
+BO   labels                       busy    266 ms  longest    266 ms  quiet after    277 ms     377 nodes
+BO   posters                      busy     53 ms  longest     53 ms  quiet after     58 ms     416 nodes
+BO   promoai                      busy    106 ms  longest    106 ms  quiet after    109 ms     330 nodes
+BO   inventory                    busy    102 ms  longest    102 ms  quiet after    104 ms    1351 nodes
+BO   slow                         busy     78 ms  longest     78 ms  quiet after     85 ms     353 nodes
+POS  Item list                    busy    133 ms  longest    133 ms  quiet after    411 ms    1506 nodes
+POS  Price tags                   busy    245 ms  longest    245 ms  quiet after    492 ms      93 nodes
+POS  Void log                     busy     72 ms  longest     72 ms  quiet after    308 ms     359 nodes
+POS  open search (all items)      busy    121 ms  longest    121 ms  quiet after    153 ms     703 nodes
+POS  type "m"                     busy    183 ms  longest    183 ms  quiet after    194 ms     697 nodes
+POS  type "i"                     busy     84 ms  longest     84 ms  quiet after     95 ms     692 nodes
+
+== npm run bench:screens 90
+BO   monthly                      busy    103 ms  longest    103 ms  quiet after    105 ms     602 nodes
+BO   salesbyitem                  busy    211 ms  longest    211 ms  quiet after    213 ms    1362 nodes
+BO   audit                        busy    104 ms  longest    104 ms  quiet after    108 ms    1815 nodes
+BO   activity                     busy   6538 ms  longest   6538 ms  quiet after      0 ms     442 nodes
+BO   items                        busy     54 ms  longest     54 ms  quiet after     58 ms    1791 nodes
+BO   pricing                      busy    130 ms  longest    130 ms  quiet after    133 ms    3363 nodes
+BO   labels                       busy    254 ms  longest    254 ms  quiet after    263 ms     377 nodes
+BO   promoai                      busy    214 ms  longest    214 ms  quiet after    217 ms     330 nodes
+BO   inventory                    busy     87 ms  longest     87 ms  quiet after     89 ms    1351 nodes
+BO   slow                         busy    282 ms  longest    282 ms  quiet after    284 ms    1851 nodes
+POS  Item list                    busy    117 ms  longest    117 ms  quiet after    364 ms    1506 nodes
+POS  Price tags                   busy    228 ms  longest    228 ms  quiet after    489 ms      93 nodes
+POS  Void log                     busy     58 ms  longest     58 ms  quiet after    306 ms     359 nodes
+POS  open search (all items)      busy    100 ms  longest    100 ms  quiet after    122 ms     703 nodes
+POS  type "m"                     busy    106 ms  longest    106 ms  quiet after    119 ms     697 nodes
+POS  type "i"                     busy     73 ms  longest     73 ms  quiet after     82 ms     692 nodes
+
+== npm run bench:typing (7 days, slowed 4×): input-to-paint ms | long-task ms
+English screens — 5400 items, 7 days, slowed 4×   (input-to-paint ms | long-task ms)
+   open search             96 |    68
+   type m                 112 |    85
+   type i                  80 |    57
+   type l                  48 |     0
+   type o                  40 |     0
+   tap first result        48 |     0
+   tap it again            40 |     0
+   close search            32 |     0
+Malay screens — 5400 items, 7 days, slowed 4×   (input-to-paint ms | long-task ms)
+   open search             96 |    77
+   type m                 120 |    93
+   type i                  96 |    73
+   type l                  40 |     0
+   type o                  40 |     0
+   tap first result        48 |     0
+   tap it again            32 |     0
+   close search            24 |     0

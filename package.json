@@ -12,7 +12,9 @@
     "test": "node --test tests/unit/*.test.mjs tests/sql/*.test.mjs",
     "test:browser": "node tests/e2e/build.mjs && node --test --test-concurrency=1 tests/e2e/*.test.mjs",
     "bench": "node tests/bench/speed.bench.mjs",
-    "bench:browser": "node tests/bench/browser.bench.mjs"
+    "bench:browser": "node tests/bench/browser.bench.mjs",
+    "bench:screens": "node tests/bench/screens.bench.mjs",
+    "bench:typing": "node tests/bench/typing.bench.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
