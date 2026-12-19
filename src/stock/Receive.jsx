@@ -25,13 +25,13 @@ const FLAG = {
 // Stock update when a receiving is accepted
 export function applyReceiving(d, rec, user, updateCost) {
   const sup = rec.supplier.trim()
-  const rows = rec.rows.filter((r) => r.include && r.itemId && r.stockQty > 0)
+  const rows = rec.rows.filter((r) => r.include && r.itemId && Number.isFinite(r.stockQty) && r.stockQty !== 0) // a negative line is goods returned to the supplier
   // the supplier first, so every item bought here is tagged with it and its price is kept by supplier
   let sp = sup ? d.suppliers.find((s) => normText(s.name) === normText(sup)) : null
   if (sup && !sp) { sp = { id: uid('sp_'), name: sup, phone: '', note: '', contact: '', email: '', address: '', terms: '' }; d.suppliers.push(sp) }
   const po = rec.poId ? d.purchaseOrders.find((p) => p.id === rec.poId) : null
   // lines on the linked purchase order are received through the PO (updates its received qty)
-  const onPO = po ? rows.filter((r) => po.lines.some((l) => l.itemId === r.itemId)) : []
+  const onPO = po ? rows.filter((r) => r.stockQty > 0 && po.lines.some((l) => l.itemId === r.itemId)) : []
   if (po && onPO.length) {
     const q = {}; for (const r of onPO) q[r.itemId] = r2((q[r.itemId] || 0) + r.stockQty)
     // invoice price wins over PO price when updating cost
@@ -40,19 +40,19 @@ export function applyReceiving(d, rec, user, updateCost) {
   }
   for (const row of rows) {
     const it = d.items.find((i) => i.id === row.itemId); if (!it) continue
-    showForSale(d, it)
-    if (row.expiry) addBatch(d, { itemId: it.id, storeId: rec.storeId, expiry: row.expiry, qty: row.stockQty, source: [sup, rec.invoiceNo].filter(Boolean).join(' ') })
+    if (row.stockQty > 0) showForSale(d, it)
+    if (row.expiry && row.stockQty > 0) addBatch(d, { itemId: it.id, storeId: rec.storeId, expiry: row.expiry, qty: row.stockQty, source: [sup, rec.invoiceNo].filter(Boolean).join(' ') })
     if (!onPO.includes(row)) {
-      if (updateCost && row.unitCost > 0) {
+      if (updateCost && row.unitCost > 0 && row.stockQty > 0) { // returns never change the cost
         const have = Math.max(0, stockOf(it, ALL)), oldCost = it.cost
         it.cost = have + row.stockQty > 0 ? r2((have * it.cost + row.stockQty * row.unitCost) / (have + row.stockQty)) : row.unitCost
         recordPrice(d, { itemId: it.id, field: 'cost', old: oldCost, value: it.cost, by: user.id, source: 'Invoice ' + (rec.invoiceNo || '') })
         costAlert(d, it, it.lastCost ?? oldCost, row.unitCost); it.lastCost = row.unitCost
       }
-      recordPurchase(d, { itemId: it.id, supplier: sup, unitCost: row.unitCost, qty: row.stockQty, source: 'Invoice ' + (rec.invoiceNo || ''), by: user.id, storeId: rec.storeId })
+      if (row.stockQty > 0) recordPurchase(d, { itemId: it.id, supplier: sup, unitCost: row.unitCost, qty: row.stockQty, source: 'Invoice ' + (rec.invoiceNo || ''), by: user.id, storeId: rec.storeId })
       addStock(it, rec.storeId, row.stockQty)
       if (!it.trackStock) it.trackStock = true
-      d.stockMoves.push({ id: uid('m_'), date: Date.now(), itemId: it.id, storeId: rec.storeId, qty: row.stockQty, reason: 'Receive items', note: [sup, rec.invoiceNo].filter(Boolean).join(' · '), by: user.id })
+      d.stockMoves.push({ id: uid('m_'), date: Date.now(), itemId: it.id, storeId: rec.storeId, qty: row.stockQty, reason: row.stockQty < 0 ? 'Return to supplier' : 'Receive items', note: [sup, rec.invoiceNo].filter(Boolean).join(' · '), by: user.id })
     }
     // learn: this supplier's wording / code / barcode → this item (next scan matches automatically)
     if (row.desc) {
@@ -239,7 +239,8 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
   const po = d.poId ? db.purchaseOrders.find((p) => p.id === d.poId) : null
   const poLine = (id) => po?.lines.find((l) => l.itemId === id)
   const poHits = po ? po.lines.filter((l) => rows.some((r) => r.include && r.itemId === l.itemId)).length : 0
-  const badQty = inc.filter((r) => !(r.stockQty > 0) || Number(r.qty) < 0)
+  const badQty = inc.filter((r) => !Number.isFinite(r.stockQty) || r.stockQty === 0) // negative = returned to supplier (credit line), allowed
+  const returns = inc.filter((r) => r.stockQty < 0)
   const badPrice = inc.filter((r) => r.unitPrice != null && r.unitPrice !== '' && Number(r.unitPrice) < 0)
   const aboveSell = inc.filter((r) => { const it = itemById[r.itemId]; return it && it.price > 0 && r.unitCost != null && r.unitCost > it.price })
   const canAccept = isManager && inc.length > 0 && unmatched === 0 && !badQty.length && !badPrice.length
@@ -254,7 +255,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
     if (aboveSell.length && !(await askConfirm(<><b>Cost is higher than the selling price</b><p>{aboveSell.map((r) => `${itemById[r.itemId].name}: cost ${m(r.unitCost)} each, sells for ${m(itemById[r.itemId].price)}`).join(' · ')}. Check the invoice (pack size? total instead of unit price?) or update the selling price.</p></>, { ok: 'Accept anyway' }))) return
     if (totalDiff != null && Math.abs(totalDiff) > 0.05 && !(await askConfirm(`Lines add up to ${m(sum)} but the invoice total is ${m(d.invoiceTotal)} (difference ${m(totalDiff)}). Accept anyway?`))) return
     setDb((db2) => { applyReceiving(db2, strip(d), user, d.updateCost); return db2 })
-    toast(`Stock updated: ${inc.length} item${inc.length === 1 ? '' : 's'} received`); onClose()
+    toast(returns.length ? `Stock updated: ${inc.length - returns.length} received, ${returns.length} returned` : `Stock updated: ${inc.length} item${inc.length === 1 ? '' : 's'} received`); onClose()
   }
   const reject = async () => {
     if (!(await askConfirm('Reject this receiving? Stock will not change.'))) return
@@ -347,7 +348,7 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
                           : <><input aria-label="Units per pack" className="input rv-n" disabled={readOnly} type="number" min="1" step="1" value={r.packSize} onChange={(e) => upd(r.key, { packSize: e.target.value })} />{!readOnly && /^(kg|g)$/i.test(r.uom || '') && <div><button type="button" className="linkbtn small" onClick={(e) => { e.stopPropagation(); upd(r.key, { byPieces: true, packSize: 1, pieces: '' }) }}>count pieces</button></div>}</>}</td>
                         <td className="num" data-l="Unit cost"><input className="input rv-n" aria-label="Unit cost" disabled={readOnly} type="number" step="0.01" value={r.unitPrice ?? ''} onChange={(e) => upd(r.key, { unitPrice: e.target.value === '' ? null : e.target.value, amount: null, mathOk: null, repaired: false })} /></td>
                         <td className="num" data-l="Line total">{r.amount != null ? m(r.amount) : '—'}</td>
-                        <td className="num" data-l="Stock +"><b style={{ color: r.stockQty > 0 ? undefined : 'var(--danger)' }}>{r.stockQty > 0 ? '+' + r.stockQty : '—'}</b>{itemById[r.itemId]?.price > 0 && r.unitCost > itemById[r.itemId].price && <div className="small" style={{ color: 'var(--danger)' }}>cost above selling price {m(itemById[r.itemId].price)}</div>}{r.unitCost != null && <div className="small muted">@ {Number(r.unitCost).toFixed(2)}{it?.cost ? <> (now {it.cost.toFixed(2)})</> : null}</div>}
+                        <td className="num" data-l="Stock +"><b style={{ color: r.stockQty > 0 ? undefined : 'var(--danger)' }}>{r.stockQty > 0 ? '+' + r.stockQty : r.stockQty < 0 ? '−' + Math.abs(r.stockQty) : '—'}</b>{itemById[r.itemId]?.price > 0 && r.unitCost > itemById[r.itemId].price && <div className="small" style={{ color: 'var(--danger)' }}>cost above selling price {m(itemById[r.itemId].price)}</div>}{r.unitCost != null && <div className="small muted">@ {Number(r.unitCost).toFixed(2)}{it?.cost ? <> (now {it.cost.toFixed(2)})</> : null}</div>}
                           {poLine(r.itemId) && (() => { const l = poLine(r.itemId), left = r2(l.qty - (l.received || 0)); return <div className="small" style={{ color: left === r.stockQty ? 'var(--ok)' : 'var(--warn)' }}>PO: {left} to receive</div> })()}</td>
                         <td data-l="Expiry">{(it?.trackExpiry || r.expiry) ? <input aria-label="Expiry date" className="input" style={{ width: 140, padding: 7 }} type="date" disabled={readOnly} value={r.expiry || ''} onChange={(e) => upd(r.key, { expiry: e.target.value })} /> : <span className="muted small">—</span>}</td>
                         <td>{!readOnly && <button className="iconbtn" aria-label="Remove" onClick={(e) => { e.stopPropagation(); setD((x) => ({ ...x, rows: x.rows.filter((y) => y.key !== r.key) })) }}><Trash2 size={16} /></button>}</td>
@@ -373,7 +374,8 @@ function Review({ db, setDb, user, isManager, draft, onClose }) {
               {unmatched > 0 && <div className="rv-warn red"><AlertTriangle size={16} />{unmatched} line{unmatched > 1 ? 's need' : ' needs'} an item chosen{isManager ? ' (or create a new item, or untick the line)' : ' — a manager can finish it'}.{isManager && <button className="btn sm" style={{ marginLeft: 10 }} onClick={createUnmatched}><Sparkles size={13} />Create {unmatched === 1 ? 'it' : 'all ' + unmatched} as new item{unmatched === 1 ? '' : 's'}</button>}</div>}
               {inc.some((r) => itemById[r.itemId]?.trackExpiry && !r.expiry) && <div className="rv-warn"><AlertTriangle size={16} />Enter the expiry date for items marked "Track expiry dates".</div>}
               {(!String(d.supplier || '').trim() || !String(d.invoiceNo || '').trim()) && <div className="rv-warn"><AlertTriangle size={16} />Add the supplier and invoice / DO number so this delivery can be traced later.</div>}
-              {badQty.length > 0 && <div className="rv-warn red"><AlertTriangle size={16} />{badQty.length} line{badQty.length > 1 ? 's have' : ' has'} no quantity or a negative one — quantities must be above 0 (untick lines you don't receive).</div>}
+              {returns.length > 0 && <div className="rv-warn"><AlertTriangle size={16} />{returns.length} line{returns.length > 1 ? 's are' : ' is'} a return to the supplier — stock will go down for {returns.length > 1 ? 'them' : 'it'}.</div>}
+              {badQty.length > 0 && <div className="rv-warn red"><AlertTriangle size={16} />{badQty.length} line{badQty.length > 1 ? 's have' : ' has'} no quantity — enter a number (a negative number means goods returned to the supplier), or untick the line.</div>}
               {badPrice.length > 0 && <div className="rv-warn red"><AlertTriangle size={16} />Prices can't be negative ({badPrice.map((r) => r.desc || itemById[r.itemId]?.name).join(', ')}).</div>}
               {aboveSell.length > 0 && <div className="rv-warn red"><AlertTriangle size={16} />{aboveSell.length} item{aboveSell.length > 1 ? 's cost' : ' costs'} more than {aboveSell.length > 1 ? 'they sell' : 'it sells'} for — check the invoice before accepting.</div>}
               {toCheck > 0 && <div className="rv-warn"><AlertTriangle size={16} />{toCheck} line{toCheck > 1 ? 's' : ''} flagged — please check against the paper invoice.</div>}
