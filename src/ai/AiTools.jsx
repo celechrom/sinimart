@@ -23,11 +23,11 @@ import { addBatch, daysTo } from '../stock/batches'
 import { lowLevel } from '../stock/stockRules'
 import { normText } from '../stock/ocr/parse'
 import { nameScore } from '../stock/ocr/match'
-import { incomingOf } from '../stock/Purchasing'
 import { aiCall, aiReady, photoForAi } from './ai'
 import { putImage, photoToDataUrl } from '../core/images'
 import { readJson, writeJson } from '../core/device'
 import { findBarcode } from '../items/catalog'
+import { incomingOf } from '../stock/poRules'
 
 const copy = (text) => {
   navigator.clipboard?.writeText(text)

@@ -91,9 +91,10 @@ import { Employees } from './staff/Employees'
 import { Timecards } from './staff/TimeClock'
 import { Expiry } from './stock/Expiry'
 import { Inventory } from './stock/Inventory'
-import { PurchaseOrders, Transfers } from './stock/Purchasing'
+import { Transfers } from './stock/Transfers'
 import ReceiveStock from './stock/Receive'
 import { Suppliers } from './stock/Suppliers'
+import { PurchaseOrders } from './stock/PurchaseOrders'
 
 // [key, label, icon, permission, page] — the menu and the pages come from this one list
 const TicketsPage = (p) => <PastTickets db={p.db} setDb={p.setDb} user={p.user} storeId={useStore().storeId} />
