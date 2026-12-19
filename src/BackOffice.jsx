@@ -75,7 +75,6 @@ import { SalesByItem, DiscountsReport } from './reports/Reports'
 import { Receipts } from './sales/Receipts'
 import { Roles, Shops } from './settings/Admin'
 import { SettingsPage } from './settings/SettingsPage'
-import { DevicesPage, GoLive } from './settings/Setup'
 import { Employees } from './staff/Employees'
 import { Timecards } from './staff/TimeClock'
 import { Expiry } from './stock/Expiry'
@@ -96,6 +95,8 @@ import { AiHome } from './ai/AiHome'
 import { AskAi } from './ai/AskAi'
 import { MorningReport } from './ai/MorningReport'
 import { ItemCheckup } from './ai/ItemCheckup'
+import { GoLive } from './settings/GoLive'
+import { DevicesPage } from './settings/DevicesPage'
 
 // [key, label, icon, permission, page] — the menu and the pages come from this one list
 const TicketsPage = (p) => <PastTickets db={p.db} setDb={p.setDb} user={p.user} storeId={useStore().storeId} />

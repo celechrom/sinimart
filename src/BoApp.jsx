@@ -13,10 +13,11 @@ import BackOffice, { BO_SECTION_KEYS } from './BackOffice'
 import { ALL, canBackOffice, roleOf, userStores, lockMinutes } from './core/model'
 import { StoreCtx, StoreSwitch, loadDeviceStore, saveDeviceStore } from './core/store'
 import { SyncDot, CloudSync, SignedOutBar, isSignedOut } from './settings/Cloud'
-import { useDeviceHeartbeat, deviceShop, wasRemoved, RemovedScreen } from './settings/Setup'
 import { readText, writeText } from './core/device'
 import { useSessionUser } from './core/session'
 import { useActor } from './core/useActor'
+import { useDeviceHeartbeat, deviceShop, wasRemoved } from './settings/thisDevice'
+import { RemovedScreen } from './settings/RemovedScreen'
 
 const fromHash = () => {
   const h = location.hash.slice(1)

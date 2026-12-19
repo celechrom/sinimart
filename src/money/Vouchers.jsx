@@ -24,10 +24,10 @@ import { logAudit } from '../core/audit'
 import { cashOk } from '../core/valid'
 import { newVoucherCode, voucherBalance, voucherState } from './voucherLedger'
 import { printerReady, sendBytes, voucherBytes, printerCfg } from '../devices/printer'
-import { Barcode } from '../items/Labels'
 import { isCashPay } from './payKinds'
 import { sellVouchers } from './money'
 import { openShiftOf } from '../core/shifts'
+import { Barcode } from '../items/LabelBody'
 
 const expiryFrom = (db, from = Date.now()) => {
   const months = Number(db.settings.voucherMonths) || 0

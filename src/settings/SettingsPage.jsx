@@ -1,98 +1,28 @@
 // Back Office → Settings.
 import { useState, useEffect, useRef } from 'react'
-import { Download, Plus, Upload, Trash2, Check } from 'lucide-react'
-import { logAudit } from '../core/audit'
+import { Download, Plus, Upload, Trash2 } from 'lucide-react'
 import { migrate } from '../core/data'
-import { phoneOk, phoneMsg, downloadFile, r2, uid } from '../core/format'
-import { roleOf } from '../core/model'
+import { downloadFile, r2, uid } from '../core/format'
 import { toast, Modal, Field, askConfirm, SwitchRow, rowButton } from '../core/ui'
-import { TICKET_NAME_MAX, clip, RESERVED_PAY, sameName, NAME_MAX } from '../core/valid'
+import { sameName, NAME_MAX } from '../core/valid'
 import { DeviceSettings } from '../devices/Devices'
 import { askScan } from '../devices/Scanner'
 import { payKind, KINDS } from '../money/payKinds'
 import { CloudSync } from './Cloud'
-import { DuitNowCard, PosOptionsCard, PriceLevelsCard, AlertsCard } from './Setup'
-import { askManagerPin } from '../staff/ManagerPin'
+import { DuitNowCard } from './DuitNowCard'
+import { PriceLevelsCard } from './PriceLevelsCard'
+import { AlertsCard } from './AlertsCard'
+import { PosOptionsCard } from './PosOptionsCard'
+import {
+  settingsErrors,
+  cleanSettings,
+  SETTINGS_NEVER_FROM_FORM,
+  RECEIPT_LINE_MAX,
+  dedupe,
+  negMode,
+} from './settingsRules'
+import { DangerZone } from './DangerZone'
 
-const RECEIPT_LINE_MAX = 120
-
-// Shop-wide settings: what may be saved
-const dedupe = (list) => {
-  const seen = new Set()
-  return (list || [])
-    .map((x) => String(x).trim())
-    .filter((x) => {
-      const k = x.toLowerCase()
-      if (!x || seen.has(k)) return false
-      seen.add(k)
-      return true
-    })
-}
-export const negMode = (st) => st.negStockMode || (st.blockNegativeStock ? 'block' : 'warn')
-export function settingsErrors(f) {
-  const e = {},
-    num = (v) => (v === '' || v == null ? NaN : Number(v))
-  if (!String(f.storeName || '').trim()) e.storeName = 'Type the business name'
-  if (!String(f.currency || '').trim()) e.currency = 'Type the currency, e.g. RM'
-  else if (String(f.currency).trim().length > 4) e.currency = 'At most 4 letters, e.g. RM'
-  if (f.phone && !phoneOk(f.phone)) e.phone = phoneMsg(f.phone)
-  if (String(f.receiptHeader || '').length > RECEIPT_LINE_MAX)
-    e.receiptHeader = `At most ${RECEIPT_LINE_MAX} letters (now ${String(f.receiptHeader).length})`
-  if (String(f.receiptFooter || '').length > RECEIPT_LINE_MAX)
-    e.receiptFooter = `At most ${RECEIPT_LINE_MAX} letters (now ${String(f.receiptFooter).length})`
-  const longT = dedupe(f.predefinedTickets).find((x) => x.length > TICKET_NAME_MAX)
-  if (longT) e.predefinedTickets = `"${clip(longT, 20)}" is too long — at most ${TICKET_NAME_MAX} letters`
-  const pt = dedupe(f.paymentTypes)
-  const longP = pt.find((x) => x.length > 20),
-    resv = pt.find((x) => RESERVED_PAY.test(x))
-  if (longP) e.paymentTypes = `"${clip(longP, 20)}" is too long — at most 20 letters each`
-  else if (resv)
-    e.paymentTypes = `"${resv}" is built in — the POS shows it by itself (credit for customers with a limit, gift vouchers once you sell them). Remove it here.`
-  else if (!pt.some((t) => payKind(f, t) === 'cash')) e.paymentTypes = 'At least one payment type must be cash'
-  else if (pt.length !== (f.paymentTypes || []).length)
-    e.paymentTypes =
-      'Each payment type only once (' +
-      (f.paymentTypes || [])
-        .filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) !== i)
-        .join(', ') +
-      ' is twice)'
-  const lp = num(f.loyaltyPercent)
-  if (!(lp >= 0 && lp <= 20)) e.loyaltyPercent = 'Between 0 and 20 %'
-  const pv = num(f.pointValue)
-  if (!(pv >= 0.01 && pv <= 1)) e.pointValue = `From ${f.currency || 'RM'} 0.01 to 1.00`
-  else if (Math.abs(pv * 100 - Math.round(pv * 100)) > 1e-6) e.pointValue = 'Whole sen, e.g. 0.01'
-  const dp = num(f.discountPinPct ?? 20)
-  if (!(dp >= 0 && dp <= 100 && Number.isInteger(dp))) e.discountPinPct = 'Whole %, 0 to 100'
-  const bl = num(f.bigMoneyLimit ?? 500)
-  if (!(bl >= 50 && bl <= 100000)) e.bigMoneyLimit = 'From 50 to 100,000'
-  const fc = num(f.floatCash ?? 50)
-  if (!(fc >= 0 && fc <= 10000)) e.floatCash = 'From 0 to 10,000'
-  const tm = num(f.targetMargin)
-  if (!(tm >= 0 && tm < 90)) e.targetMargin = 'Between 0 and 89'
-  const ex = num(f.expiryWarnDays)
-  if (!(ex >= 1 && ex <= 365 && Number.isInteger(ex))) e.expiryWarnDays = 'Whole days, 1 to 365'
-  return e
-}
-export const cleanSettings = (f) => ({
-  storeName: String(f.storeName).trim(),
-  currency: String(f.currency).trim(),
-  paymentTypes: dedupe(f.paymentTypes),
-  paymentKinds: Object.fromEntries(dedupe(f.paymentTypes).map((t) => [t, payKind(f, t)])),
-  predefinedTickets: dedupe(f.predefinedTickets),
-  cashRounding: Number(f.cashRounding) || 0,
-  loyaltyPercent: Number(f.loyaltyPercent),
-  pointValue: Number(f.pointValue),
-  targetMargin: Number(f.targetMargin),
-  expiryWarnDays: Number(f.expiryWarnDays),
-  receiptHeader: String(f.receiptHeader || '').trim(),
-  receiptFooter: String(f.receiptFooter || '').trim(),
-  phone: String(f.phone || '').trim(),
-  companyName: String(f.companyName || '').trim(),
-  ssmNo: String(f.ssmNo || '').trim(),
-  ...(f.bigMoneyLimit != null ? { bigMoneyLimit: Number(f.bigMoneyLimit) } : {}),
-  ...(f.discountPinPct != null ? { discountPinPct: Number(f.discountPinPct) } : {}),
-  ...(f.floatCash != null && f.floatCash !== '' ? { floatCash: Number(f.floatCash) } : {}),
-})
 const SET_TABS = [
   ['shop', 'Shop rules'],
   ['pos', 'Payments & POS'],
@@ -100,130 +30,6 @@ const SET_TABS = [
   ['device', 'This device'],
   ['cloud', 'Cloud & data'],
 ]
-// wiping sales is the owner's call only, needs a backup first, the owner PIN and the shop name typed out.
-// Receipt numbers keep counting up (never start again at 1), and the wipe is written in the audit log.
-function DangerZone({ db, setDb, user }) {
-  const [open, setOpen] = useState(false)
-  const [typed, setTyped] = useState('')
-  const [backed, setBacked] = useState(false)
-  const owner = !!user && roleOf(db, user).fixed
-  const openShifts = db.shifts.filter((x) => !x.closedAt).length
-  const parked = (db.openTickets || []).length
-  const why = !owner
-    ? 'Only the owner can do this'
-    : openShifts
-      ? `Close ${openShifts} open shift${openShifts === 1 ? '' : 's'} first`
-      : parked
-        ? `${parked} parked ticket${parked === 1 ? ' is' : 's are'} still waiting — finish or delete ${parked === 1 ? 'it' : 'them'} first`
-        : ''
-  const name = db.settings.storeName || 'Sini Mart'
-  const sales = db.receipts.filter((r) => r.type !== 'refund').length
-  const backup = () => {
-    downloadFile(
-      `sinimart-backup-before-clear-${new Date().toISOString().slice(0, 10)}.json`,
-      JSON.stringify(db),
-      'application/json',
-    )
-    setBacked(true)
-  }
-  const go = async () => {
-    const ok = await askManagerPin({
-      db,
-      title: 'Owner PIN',
-      why: 'Clearing all sales data needs the owner.',
-      need: (e) => roleOf(db, e).fixed,
-    })
-    if (!ok) return
-    setDb((d) => {
-      const n = d.receipts.length
-      d.receipts = []
-      d.shifts = []
-      d.stockMoves = []
-      d.openTickets = []
-      d.ticketHistory = []
-      d.customers.forEach((c) => {
-        c.visits = 0
-        c.spent = 0
-      })
-      logAudit(d, {
-        type: 'clear_sales',
-        employeeId: ok.id,
-        detail: `${n} receipts, all shifts and stock history removed (backup downloaded first)`,
-        amount: 0,
-      })
-      return d
-    })
-    setOpen(false)
-    setTyped('')
-    setBacked(false)
-    toast('Sales data cleared — receipt numbers carry on from #' + String(db.settings.nextReceiptNo).padStart(5, '0'))
-  }
-  const ready = backed && typed.trim().toLowerCase() === name.trim().toLowerCase()
-  return (
-    <div className="card card-pad danger-zone" style={{ marginTop: 14 }}>
-      <h4 style={{ color: 'var(--danger)' }}>Danger zone</h4>
-      <div className="muted small" style={{ marginBottom: 10 }}>
-        Clearing sales removes every receipt, shift and stock history on all shops. Items, stock levels and customers
-        stay. This can't be undone except by restoring a backup.
-      </div>
-      <div className="row" style={{ flexWrap: 'wrap' }}>
-        <button className="btn danger" disabled={!!why} onClick={() => setOpen(true)}>
-          Clear sales data…
-        </button>
-        {why && <span className="why">{why}</span>}
-      </div>
-      {open && (
-        <Modal
-          title="Clear all sales data?"
-          onClose={() => setOpen(false)}
-          footer={
-            <>
-              {!ready && (
-                <span className="why">{!backed ? 'Download the backup first' : `Type ${name} to confirm`}</span>
-              )}
-              <button className="btn danger" disabled={!ready} onClick={go}>
-                CLEAR SALES DATA
-              </button>
-            </>
-          }
-        >
-          <div className="rv-warn red">
-            {sales} sale{sales === 1 ? '' : 's'}, {db.shifts.length} shift{db.shifts.length === 1 ? '' : 's'} and{' '}
-            {db.stockMoves.length} stock movement{db.stockMoves.length === 1 ? '' : 's'} will be deleted on every shop.
-          </div>
-          <Field label="1. Download a backup first">
-            <div className="row">
-              <button className="btn" onClick={backup}>
-                <Download size={16} />
-                {backed ? (
-                  <>
-                    Backup downloaded <Check size={14} aria-hidden="true" />
-                  </>
-                ) : (
-                  'Download backup'
-                )}
-              </button>
-            </div>
-          </Field>
-          <Field label={`2. Type the shop name: ${name}`}>
-            <input
-              className="input"
-              aria-label="Shop name to confirm"
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder={name}
-            />
-          </Field>
-          <div className="muted small">
-            3. The owner enters the PIN. Receipt numbers carry on — they never start again at 1.
-          </div>
-        </Modal>
-      )}
-    </div>
-  )
-}
-// counters and flags that only the app itself moves — a settings form never writes them
-const SETTINGS_NEVER_FROM_FORM = ['nextReceiptNo', 'demo', 'liveSince', 'shiftRuleV2', 'lockDefault5']
 export function SettingsPage({ db, setDb, cloud, user }) {
   const [tab, setTab] = useState(() => {
     try {
