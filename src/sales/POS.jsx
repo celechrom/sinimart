@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMore } from '../core/more'
 import {
   Menu,
@@ -64,7 +64,7 @@ import { PriceModal, WeightModal, ScanModal, DiscValueModal, NamePrompt, SaveTic
 import { LineModal } from './LineModal'
 import { CustomerModal } from './CustomerModal'
 import { OpenTicketsModal } from './OpenTicketsModal'
-import { TileArt } from './ItemTile'
+import { ItemTile, ItemRow } from './ItemTile'
 import { can, roleOf } from '../core/perms'
 
 export default function POS({
@@ -392,6 +392,13 @@ export default function POS({
     if (item.soldBy === 'weight') return setModal({ type: 'weight', item })
     addLine(item)
   }
+  // The tiles keep one tap handler for as long as the screen is up, so a tile is not drawn again for every change
+  // to the ticket. It always does what tapItem does now.
+  const tap = useRef(tapItem)
+  useLayoutEffect(() => {
+    tap.current = tapItem
+  })
+  const onItemTap = useCallback((item) => tap.current(item), [])
   const updateLine = (key, patch, events = []) =>
     setTicket((t) =>
       withLogs({ ...t, lines: t.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }, user, events),
@@ -824,7 +831,7 @@ export default function POS({
     if (t.kind === 'item') {
       const it = byId(shopItems).get(t.id)
       return it ? (
-        itemTile(it, i, editing ? () => slotTap(i) : null)
+        <ItemTile key={i} {...tileOf(it)} sets={setsOf(it)} onTap={editing ? () => slotTap(i) : onItemTap} />
       ) : (
         <button key={i} className="tile slot-empty" onClick={() => editing && slotTap(i)}>
           <span className="muted small">deleted item</span>
@@ -920,50 +927,19 @@ export default function POS({
       : it.price == null
         ? 'Variable'
         : m(it.price)) + (it.soldBy === 'weight' ? '/kg' : '')
-  const itemTile = (it, key, onTap) => (
-    <button
-      key={key}
-      className={'tile' + (promoOf(it) ? ' has-promo' : '')}
-      style={{ '--c': tileColor(it) }}
-      aria-label={`${it.name}, ${priceText(it)}`}
-      onClick={onTap || (() => tapItem(it))}
-    >
-      <TileArt item={it} color={tileColor(it)} />
-      {it.trackStock && !it.hasVariants && (
-        <span className={'stockpill' + (it.stock <= 0 ? ' out' : lowCount(it) ? ' low' : '')}>
-          {it.stock <= 0 ? 'OUT' : it.stock}
-        </span>
-      )}
-      {isBundle(it) && <span className="stockpill">{bundleAvail(db, it, storeId) ?? '∞'} sets</span>}
-      {it.hasVariants && <span className="stockpill">{kidsOf(it.id).length} options</span>}
-      {promoOf(it) && (
-        <span className="promopill">{promoOf(it).multi ? promoOf(it).label : 'PROMO ' + m(promoOf(it).price)}</span>
-      )}
-      {(it.units || []).some((u) => u.price != null && u.price !== '') && <span className="unitpill">PACKS</span>}
-      <div className="meta">
-        <div className="n">{it.name}</div>
-        <div className="p">{priceText(it)}</div>
-      </div>
-    </button>
-  )
-  const itemRow = (it) => (
-    <button key={it.id} className="irow" aria-label={`${it.name}, ${priceText(it)}`} onClick={() => tapItem(it)}>
-      <span className="dot" style={{ width: 10, height: 10, background: tileColor(it) }} />
-      <span className="grow">
-        {it.name}
-        {promoOf(it) && (
-          <span className="badge" style={{ marginLeft: 6 }}>
-            {promoOf(it).multi ? promoOf(it).label : 'PROMO ' + m(promoOf(it).price)}
-          </span>
-        )}
-        {it.hasVariants && <span className="muted small"> · {kidsOf(it.id).length} options</span>}
-      </span>
-      {it.trackStock && !it.hasVariants && (
-        <span className={'small ' + (lowCount(it) ? 'neg' : 'muted')}>{it.stock}</span>
-      )}
-      <b className="tnum">{priceText(it)}</b>
-    </button>
-  )
+  // what a tile or a row shows besides the item itself (the tile is drawn again only when one of these changes)
+  const tileOf = (it) => {
+    const p = promoOf(it)
+    return {
+      item: it,
+      color: tileColor(it),
+      price: priceText(it),
+      promo: p ? (p.multi ? p.label : 'PROMO ' + m(p.price)) : null,
+      low: !!lowCount(it),
+      options: it.hasVariants ? kidsOf(it.id).length : null,
+    }
+  }
+  const setsOf = (it) => (isBundle(it) ? (bundleAvail(db, it, storeId) ?? '∞') : null)
 
   return (
     <>
@@ -1067,7 +1043,16 @@ export default function POS({
                     })
                   )
                 ) : items.length ? (
-                  [...shownItems.map((it) => (itemLayout === 'list' ? itemRow(it) : itemTile(it, it.id))), moreItems]
+                  [
+                    ...shownItems.map((it) =>
+                      itemLayout === 'list' ? (
+                        <ItemRow key={it.id} {...tileOf(it)} onTap={onItemTap} />
+                      ) : (
+                        <ItemTile key={it.id} {...tileOf(it)} sets={setsOf(it)} onTap={onItemTap} />
+                      ),
+                    ),
+                    moreItems,
+                  ]
                 ) : (
                   <div className="empty" style={{ gridColumn: '1/-1' }}>
                     <Search size={36} />
