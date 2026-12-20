@@ -35,14 +35,20 @@ function sortItems(items) {
   lastItems = { list: items, order }
   return order.map((k) => items[k])
 }
+// the settings with their price levels A–Z (one view per settings object, so the same settings give the same view)
+const settingsViews = new WeakMap()
+function settingsView(s) {
+  let v = settingsViews.get(s)
+  if (!v) settingsViews.set(s, (v = { ...s, priceLevels: [...s.priceLevels].sort(byName) }))
+  return v
+}
 const viewCache = new WeakMap()
 export function sortedView(db) {
   if (!db || typeof db !== 'object') return db
   if (viewCache.has(db)) return viewCache.get(db)
   const v = { ...db, items: sortList(db.items, sortItems) }
   for (const k of LISTS) v[k] = sortList(db[k], (l) => [...l].sort(byName))
-  if (db.settings?.priceLevels)
-    v.settings = sortList(db.settings, (s) => ({ ...s, priceLevels: [...s.priceLevels].sort(byName) }))
+  if (db.settings?.priceLevels?.length > 1) v.settings = settingsView(db.settings)
   viewCache.set(db, v)
   return v
 }
