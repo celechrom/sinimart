@@ -18,20 +18,38 @@ export const STORAGE_KEY = 'sinimart-pos-v1'
 //    decided is kept even if the setting changes afterwards.
 //  - A whole list added or replaced is always saved. A part that is not a list (the settings, the counters) changed
 //    at a start makes the first save after it the whole copy, as it was after every start before 19 Dec 2026.
-// A step that must run only ONCE needs a mark of its own, and the way the steps below keep theirs has a trap: the
-// marks sit in the settings, an empty shop's settings (seedDb) already carry every mark, and migrate lays those
-// under the saved settings BEFORE the steps look. So such a step runs on a new shop and never on a shop that
-// already exists (found 19 Dec 2026, left as it was: putting it right changes what staff may do; see the project
-// notes). A new once-only step must look for its mark in the settings as they were SAVED, before that line.
+// A step that must run only ONCE needs a mark of its own. The older steps in migrateMulti (permsV2..qrAmountV1,
+// shiftRuleV2, lockDefault5, receiptLangV2) keep theirs in a way that has a trap: an empty shop's settings (seedDb)
+// already carry those marks and migrate lays them under the saved settings BEFORE the steps look, so they ran on new
+// shops only (found 19 Dec 2026; on 20 Dec the shops' data showed only "managers make quotations" still missing).
+// A new once-only step goes in onceSteps below: its mark starts with "once" and is looked for in the settings as
+// SAVED, and it changes a record by putting a new one in the list (the first save after the start carries it).
 // tests/unit/speed.test.mjs holds the steps to the first three rules.
 export function migrate(db) {
+  const done = new Set(Object.keys(db.settings || {}).filter((k) => k.startsWith('once') && db.settings[k]))
   const base = seedDb()
   for (const k of Object.keys(base)) if (db[k] === undefined) db[k] = base[k]
   const { demo: _demo, ...baseSettings } = base.settings // eslint-disable-line no-unused-vars
   db.settings = { ...baseSettings, ...db.settings }
   if (db.taxes.some((t) => t.id === 't_sst') && !db.items.some((i) => (i.taxIds || []).includes('t_sst')))
     db.taxes = db.taxes.filter((t) => t.id !== 't_sst')
-  return migrateMulti(db)
+  return onceSteps(migrateMulti(db), done)
+}
+// Once-only steps for shops that already exist (see the note above migrate). `done` = the marks found in the SAVED
+// settings. Each step leaves a choice the owner made alone (??=) and marks itself done.
+function onceSteps(db, done) {
+  const once = (mark, step) => {
+    if (done.has(mark)) return
+    step()
+    db.settings[mark] = true
+  }
+  // 20 Dec 2026: managers make quotations, invoices and bills (permsV4 never reached the shops)
+  once('onceManagerDocs', () => {
+    const k = db.roles.findIndex((r) => r.id === 'r_manager')
+    if (k >= 0 && db.roles[k].boPerms?.documents === undefined)
+      db.roles[k] = { ...db.roles[k], boPerms: { ...db.roles[k].boPerms, documents: true } }
+  })
+  return db
 }
 // Every item gets an automatic SKU: yymmdd (the day it was added) + a 6-digit running number — e.g. 261201000042.
 // Items that already have a SKU keep it. The running number carries on from the highest one in use.

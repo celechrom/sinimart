@@ -30,7 +30,7 @@ const SKIP = {
   customers: ['points', 'visits', 'spent', 'lastVisit', 'balance'],
   devices: ['apps', 'lastSeen', 'kind', 'storeId'],
 }
-const SKIP_SETTINGS = /^(nextReceiptNo|permsV\d+|qrAmountV\d+|minBuild\w*|liveSince|demo)$/
+const SKIP_SETTINGS = /^(nextReceiptNo|permsV\d+|qrAmountV\d+|once\w+|minBuild\w*|liveSince|demo)$/
 const HIDDEN = /pin|token|secret|password|apikey|api_key|chatid|phonekey/i
 const BULK = 20 // more records than this changed at once → one summary line
 const MERGE_MS = 120000 // typing in a box saves on every letter: keep one line for it
