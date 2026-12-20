@@ -11,13 +11,13 @@ import { refundNeedsShift, recordRefund } from '../money/money'
 import { severalOpen, manyTills } from '../core/shifts'
 import { isCashPay } from '../money/payKinds'
 import { useRange, filterReceipts } from '../reports/reportkit'
-import { receiptText } from './Payment'
 import { returnCredit, planRefund, pointsForRefund, refundableLeft } from './refunds'
 import { buildReceipt, takeReceiptNo } from './ticket'
 import { ReceiptView } from './TicketLog'
 import { storeName, ALL } from '../core/shops'
 import { can } from '../core/perms'
 import { byId } from '../core/lookup'
+import { receiptText } from './PayScreens'
 
 export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
   const s = db.settings

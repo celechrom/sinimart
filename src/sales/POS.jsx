@@ -8,16 +8,12 @@ import {
   UserCheck,
   MoreVertical,
   Percent,
-  Plus,
-  ScanBarcode,
   ShoppingCart,
   Tag,
   Undo2,
   GraduationCap,
-  Pencil,
   Check,
   ChevronLeft,
-  ChevronDown,
   Layers,
   MessageSquare,
   Settings2,
@@ -60,7 +56,6 @@ import {
   UnitPicker,
   SizePicker,
 } from './TicketPrompts'
-import { LineModal } from './LineModal'
 import { CustomerModal } from './CustomerModal'
 import { OpenTicketsModal } from './OpenTicketsModal'
 import { ItemTile, ItemRow } from './ItemTile'
@@ -70,6 +65,8 @@ import { CategoryChips } from './CategoryChips'
 import { ticketRecord } from './ticketRecord'
 import { can, roleOf } from '../core/perms'
 import { withLog, withLogs } from './ticketEvents'
+import { ShelfBar, ShelfArea } from './ShelfParts'
+import { TicketLinePopup } from './TicketLinePopup'
 
 export default function POS({
   db,
@@ -974,86 +971,19 @@ export default function POS({
             </>
           ) : (
             <>
-              <div className="shelfbar">
-                <div className="shelfpick">
-                  <button
-                    className="shelfname"
-                    aria-haspopup="menu"
-                    aria-expanded={shelfMenu}
-                    aria-label={shelf ? 'Shelf: ' + shelf.name : 'Shelves'}
-                    disabled={!shelves.length && !canLayout}
-                    onClick={() => setShelfMenu(!shelfMenu)}
-                  >
-                    <span className="nm">{shelf ? shelf.name : 'Shelves'}</span>
-                    <ChevronDown size={18} />
-                  </button>
-                  {shelfMenu && (
-                    <>
-                      <div className="shelfmenu-back" onClick={() => setShelfMenu(false)} />
-                      <div className="shelfmenu card" role="menu">
-                        {shelves.map((p) => (
-                          <button
-                            key={p.id}
-                            role="menuitem"
-                            className={p.id === shelf?.id ? 'on' : ''}
-                            onClick={() => {
-                              setShelfId(p.id)
-                              setShelfMenu(false)
-                              setEditing(false)
-                              setSelSlot(null)
-                            }}
-                          >
-                            <span className="grow">{p.name}</span>
-                            {p.storeId && <span className="muted small">this shop only</span>}
-                          </button>
-                        ))}
-                        {canLayout && (
-                          <button
-                            role="menuitem"
-                            className="add"
-                            onClick={() => {
-                              setShelfMenu(false)
-                              setModal({ type: 'newpage' })
-                            }}
-                          >
-                            <Plus size={16} /> New shelf
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </div>
-                {canLayout && shelf && !editing && (
-                  <button
-                    className="iconbtn"
-                    aria-label="Edit shelf"
-                    title="Edit shelf"
-                    onClick={() => {
-                      setEditing(true)
-                      setSelSlot(null)
-                    }}
-                  >
-                    <Pencil size={18} />
-                  </button>
-                )}
-                <span className="sep" />
-                <button
-                  className="iconbtn"
-                  onClick={() => setModal({ type: 'scan' })}
-                  aria-label="Scan"
-                  title="Scan a barcode with the camera"
-                >
-                  <ScanBarcode size={22} />
-                </button>
-                <button
-                  className="iconbtn search-btn"
-                  onClick={() => openSearch('all', true)}
-                  aria-label="Search"
-                  title="Find any item, category or discount"
-                >
-                  <Search size={22} />
-                </button>
-              </div>
+              <ShelfBar
+                shelfMenu={shelfMenu}
+                shelf={shelf}
+                shelves={shelves}
+                canLayout={canLayout}
+                setShelfMenu={setShelfMenu}
+                setShelfId={setShelfId}
+                setEditing={setEditing}
+                setSelSlot={setSelSlot}
+                setModal={setModal}
+                editing={editing}
+                openSearch={openSearch}
+              />
               {shelf && editing && (
                 <div className="page-edit">
                   <button className="btn sm" onClick={() => setModal({ type: 'shelfset' })}>
@@ -1105,86 +1035,21 @@ export default function POS({
                   </span>
                 </div>
               )}
-              <div className="shelf-area">
-                {shelf && (editing || Object.keys(shelf.tiles || {}).length) ? (
-                  narrow && !editing && cols > 3 ? (
-                    // phone: the shelf's tiles in order, 3 to a row, scrolling
-                    <div className="shelf shelf-compact">
-                      {Object.keys(shelf.tiles || {})
-                        .map(Number)
-                        .sort((a, b) => a - b)
-                        .map((i) => shelfTile(shelf.tiles[i], i))}
-                    </div>
-                  ) : (
-                    <div
-                      className={'shelf' + (editing ? ' editing' : '')}
-                      style={{
-                        gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
-                        gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
-                      }}
-                    >
-                      {Array.from({ length: cols * rows }, (_, i) => {
-                        const t = shelf.tiles?.[i]
-                        const el = t ? (
-                          shelfTile(t, i)
-                        ) : editing ? (
-                          <button
-                            key={i}
-                            className="tile slot-empty"
-                            aria-label="Empty square"
-                            onClick={() => slotTap(i)}
-                          >
-                            <Plus size={22} />
-                          </button>
-                        ) : (
-                          <div key={i} className="tile slot-blank" />
-                        )
-                        return editing && selSlot === i ? (
-                          <div key={i} className="slot-sel">
-                            {el}
-                          </div>
-                        ) : (
-                          el
-                        )
-                      })}
-                    </div>
-                  )
-                ) : (
-                  <div className="shelf-empty">
-                    {shelf ? (
-                      <p>
-                        {canLayout ? 'Put your most sold items on this shelf for fast access.' : 'This shelf is empty.'}
-                      </p>
-                    ) : (
-                      <p>{canLayout ? 'Add a shelf with your most sold items for fast access.' : 'No shelves yet.'}</p>
-                    )}
-                    {canLayout ? (
-                      shelf ? (
-                        <button
-                          className="btn primary big"
-                          onClick={() => {
-                            setEditing(true)
-                            setSelSlot(null)
-                          }}
-                        >
-                          EDIT SHELF
-                        </button>
-                      ) : (
-                        <button className="btn primary big" onClick={() => setModal({ type: 'newpage' })}>
-                          ADD A SHELF
-                        </button>
-                      )
-                    ) : null}
-                    {!db.items.length ? (
-                      <p className="small">
-                        <b>No items yet.</b> Add them in Menu → Item list.
-                      </p>
-                    ) : (
-                      <p className="small muted">Use search to find any item, or scan a barcode.</p>
-                    )}
-                  </div>
-                )}
-              </div>
+              <ShelfArea
+                shelf={shelf}
+                editing={editing}
+                narrow={narrow}
+                cols={cols}
+                shelfTile={shelfTile}
+                rows={rows}
+                slotTap={slotTap}
+                selSlot={selSlot}
+                canLayout={canLayout}
+                setEditing={setEditing}
+                setSelSlot={setSelSlot}
+                setModal={setModal}
+                db={db}
+              />
             </>
           )}
         </div>
@@ -1596,73 +1461,19 @@ export default function POS({
           }}
         />
       )}
-      {modal?.type === 'line' &&
-        (() => {
-          const l = ticket.lines.find((x) => x.key === modal.key)
-          return (
-            l && (
-              <LineModal
-                line={l}
-                db={db}
-                user={user}
-                onClose={() => setModal(null)}
-                onSave={(p) => {
-                  if (Math.abs(p.qty) < Math.abs(l.qty))
-                    audit('void_qty', `${l.name}: ${l.qty} → ${p.qty}`, (Math.abs(l.qty) - Math.abs(p.qty)) * l.price)
-                  if (p.price !== l.price)
-                    audit('price_override', `${l.name}: ${m(l.price)} → ${m(p.price)}`, (l.price - p.price) * p.qty)
-                  const ev = []
-                  if (p.qty !== l.qty) ev.push({ type: 'qty', key: l.key, name: l.name, from: l.qty, to: p.qty })
-                  if (p.price !== l.price)
-                    ev.push({ type: 'price', key: l.key, name: l.name, from: l.price, to: p.price })
-                  for (const id of p.discountIds)
-                    if (
-                      !(l.discountIds || []).includes(id) ||
-                      (p.discountVals?.[id] ?? null) !== (l.discountVals?.[id] ?? null)
-                    )
-                      ev.push({
-                        type: 'line_discount',
-                        key: l.key,
-                        name: l.name,
-                        discount: discName(
-                          db.discounts.find((d) => d.id === id),
-                          p.discountVals,
-                        ),
-                        on: true,
-                      })
-                  for (const id of l.discountIds || [])
-                    if (!p.discountIds.includes(id))
-                      ev.push({
-                        type: 'line_discount',
-                        key: l.key,
-                        name: l.name,
-                        discount: discName(
-                          db.discounts.find((d) => d.id === id),
-                          l.discountVals,
-                        ),
-                        on: false,
-                      })
-                  if ((p.comment || '') !== (l.comment || ''))
-                    ev.push({ type: 'comment', key: l.key, name: l.name, text: p.comment })
-                  updateLine(
-                    l.key,
-                    {
-                      ...p,
-                      noPromo: p.price !== l.price ? true : l.noPromo,
-                      manualPrice: p.price !== l.price ? true : l.manualPrice,
-                    },
-                    ev,
-                  )
-                  setModal(null)
-                }}
-                onRemove={() => {
-                  if (!blockVoid(l)) removeLine(l.key)
-                  setModal(null)
-                }}
-              />
-            )
-          )
-        })()}
+      <TicketLinePopup
+        modal={modal}
+        ticket={ticket}
+        db={db}
+        user={user}
+        setModal={setModal}
+        audit={audit}
+        m={m}
+        discName={discName}
+        updateLine={updateLine}
+        blockVoid={blockVoid}
+        removeLine={removeLine}
+      />
       {modal?.type === 'tdisc' && (
         <Modal title="Ticket discounts" onClose={() => setModal(null)}>
           {discounts.length === 0 && (
