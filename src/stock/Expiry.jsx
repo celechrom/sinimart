@@ -22,7 +22,9 @@ export function Expiry({ db, setDb, user, cloud }) {
   const shops = storeId === ALL ? db.stores : db.stores.filter((x) => x.id === storeId)
   const rows = useMemo(() => {
     const out = []
-    for (const it of db.items.filter((i) => i.trackExpiry || (db.batches || []).some((b) => b.itemId === i.id)))
+    for (const it of db.items.filter(
+      (i) => !i.stockFrom && (i.trackExpiry || (db.batches || []).some((b) => b.itemId === i.id)),
+    ))
       for (const st of shops)
         for (const b of batchesLeft(db, it.id, st.id)) {
           const d = daysTo(b.expiry)

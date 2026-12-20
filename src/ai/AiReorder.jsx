@@ -10,7 +10,7 @@ import { toast } from '../core/ui'
 import { pad4, NotReady, ShopNeeded, Err, copy } from './aiParts'
 import { Sparkles, Copy, AlertCircle } from 'lucide-react'
 import { ALL } from '../core/shops'
-import { stockOf } from '../stock/levels'
+import { stockOf, holdsStock } from '../stock/levels'
 
 // AI reorder
 export function AiReorder({ db, setDb, user, cloud, go }) {
@@ -25,7 +25,7 @@ export function AiReorder({ db, setDb, user, cloud, go }) {
       storeId === ALL
         ? []
         : db.items
-            .filter((i) => i.trackStock && !i.hasVariants && !i.stockFrom && !i.bundle?.length)
+            .filter((i) => holdsStock(i) && !i.bundle?.length)
             .map((i) => {
               const st = stockOf(i, storeId),
                 inc = incomingOf(db, i.id, storeId),

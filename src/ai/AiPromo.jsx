@@ -8,7 +8,7 @@ import { aiCall, aiReady } from './ai'
 import { NotReady, Err, copy } from './aiParts'
 import { Sparkles, Copy } from 'lucide-react'
 import { ALL } from '../core/shops'
-import { stockOf } from '../stock/levels'
+import { stockOf, holdsStock } from '../stock/levels'
 
 // Promotion ideas
 export function AiPromo({ db, cloud, go }) {
@@ -24,7 +24,7 @@ export function AiPromo({ db, cloud, go }) {
         if (d <= 45) exp.set(b.itemId, Math.min(exp.get(b.itemId) ?? 999, d))
       }
     return db.items
-      .filter((i) => i.trackStock && !i.hasVariants && !i.stockFrom)
+      .filter(holdsStock)
       .map((i) => {
         const stock = stockOf(i, storeId),
           s28 = soldQty(db, i.id, storeId, 28)

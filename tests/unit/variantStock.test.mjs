@@ -129,3 +129,71 @@ test("the cloud's stock check corrects the item that holds a shared stock, and l
     'a variant item that holds none stays at none',
   )
 })
+
+test('expiry dates of a shared stock: kept on the item, seen from every variant', async () => {
+  const { addBatch, batchesLeft } = await import('../../src/stock/batches.js')
+  const d = shop()
+  addBatch(d, { itemId: 'v1', storeId: 'st_2', expiry: '2027-01-10', qty: 5 })
+  d.batches.push({ id: 'old', itemId: 'v2', storeId: 'st_2', expiry: '2027-03-01', qty: 4 }) // saved before sharing
+  assert.equal(d.batches[0].itemId, 'p')
+  const seen = (id) => batchesLeft(d, id, 'st_2').map((b) => [b.expiry, b.left])
+  assert.deepEqual(seen('v2'), [
+    ['2027-01-10', 5],
+    ['2027-03-01', 4],
+  ])
+  assert.deepEqual(seen('p'), seen('v1'))
+})
+
+test('reorder sums for a shared stock: what is sold and on order of any variant counts for the item', async () => {
+  const { soldQty } = await import('../../src/stock/salesSpeed.js')
+  const { incomingOf } = await import('../../src/stock/poRules.js')
+  const d = shop()
+  stockForLine(d, { itemId: 'v1', qty: 2 }, 'st_2')
+  stockForLine(d, { itemId: 'v2', qty: 3 }, 'st_2')
+  assert.equal(soldQty(d, 'p', 'st_2', 7), 5)
+  d.purchaseOrders = [
+    {
+      status: 'ordered',
+      storeId: 'st_2',
+      lines: [
+        { itemId: 'v1', qty: 4 },
+        { itemId: 'v2', qty: 1, unitQty: 6 },
+        { itemId: 'o', qty: 9 },
+      ],
+    },
+  ]
+  assert.equal(incomingOf(d, 'p', 'st_2'), 10)
+  assert.equal(incomingOf(d, 'o', 'st_2'), 9)
+})
+
+test("a shared stock is valued at its cheapest variant's price in that shop", async () => {
+  const { stockPriceOf } = await import('../../src/items/catalog.js')
+  const d = shop()
+  d.items[2].priceBy = { st_2: 2.5 }
+  assert.equal(stockPriceOf(d.items, d.items[0], 'st_2'), 2.5)
+  assert.equal(stockPriceOf(d.items, d.items[0], 'st_1'), 3)
+  assert.equal(stockPriceOf(d.items, d.items[3], 'st_2'), 1, 'any other item: its own price')
+})
+
+test('a CSV of the variants of a shared stock: their numbers go into the item, added up', async () => {
+  const { runItemImport } = await import('../../src/items/itemImport.js')
+  const { parseTable } = await import('../../src/core/format.js')
+  const d = shop()
+  d.items[1].barcode = '901'
+  d.items[2].barcode = '902'
+  runItemImport(
+    d,
+    parseTable('Name\tPrice\tBarcode\tIn stock\nsyrup (small)\t3\t901\t4\nsyrup (large)\t5\t902\t6'),
+    'st_2',
+  )
+  assert.equal(stockOf(d.items[0], 'st_2'), 10, 'the count of the shared stock is the two rows together')
+  assert.equal(
+    stockOf(
+      d.items.find((i) => i.id === 'v1'),
+      'st_2',
+    ),
+    0,
+  )
+  runItemImport(d, parseTable('Name\tBarcode\tIn stock\nsyrup (small)\t901\t2'), 'st_2', {}, { stockMode: 'add' })
+  assert.equal(stockOf(d.items[0], 'st_2'), 12, 'a delivery adds to it')
+})

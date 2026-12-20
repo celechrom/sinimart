@@ -12,7 +12,7 @@ import { unitsOf, fmtQty } from '../items/units'
 import { lowLevel } from './stockRules'
 import { soldQty } from './salesSpeed'
 import { ALL, storeName } from '../core/shops'
-import { stockOf, holderOf } from './levels'
+import { stockOf, holderOf, holdsStock } from './levels'
 import { byId } from '../core/lookup'
 
 // Purchase orders
@@ -236,7 +236,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
     ))
       for (const row of r.rows) if (row.itemId) fromSupplier.add(row.itemId)
     const need = items
-      .filter((i) => i.trackStock && !i.stockFrom && !i.bundle?.length && !p.lines.some((l) => l.itemId === i.id))
+      .filter((i) => holdsStock(i) && !i.bundle?.length && !p.lines.some((l) => l.itemId === i.id))
       .map((i) => {
         const st = stockOf(i, p.storeId),
           have = st + incomingOf(db, i.id, p.storeId),

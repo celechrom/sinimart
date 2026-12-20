@@ -268,6 +268,7 @@ export function runItemImport(d, rows, target, packs = {}, opts = {}) {
     updated = 0,
     stockRows = 0,
     merged = 0
+  const sharedRows = {} // item whose variants share its stock → shop → the rows' numbers added up
   const byId = new Map(d.items.map((x) => [x.id, x])),
     byBc = new Map(),
     bySku = new Map(),
@@ -466,11 +467,16 @@ export function runItemImport(d, rows, target, packs = {}, opts = {}) {
     touched.add(it.id)
     if (it.barcode && !byBc.has(it.barcode)) byBc.set(it.barcode, it)
     if (it.sku && !bySku.has(it.sku)) bySku.set(it.sku, it)
-    for (const [shopId, q] of stocks) {
-      importStock(d, it, shopId, q, isNew, mode)
-      stockRows++
-    }
-    if (!isNew) diff(it, before, Object.fromEntries(stocks))
+    if (it.stockFrom) {
+      // a variant of a shared stock: its numbers go into the item's stock, all its variants' rows added up (below)
+      const sum = (sharedRows[it.stockFrom] ??= {})
+      for (const [shopId, q] of stocks) sum[shopId] = r2((sum[shopId] || 0) + q)
+    } else
+      for (const [shopId, q] of stocks) {
+        importStock(d, it, shopId, q, isNew, mode)
+        stockRows++
+      }
+    if (!isNew) diff(it, before, it.stockFrom ? {} : Object.fromEntries(stocks))
     it.priceBy = it.priceBy || {}
     for (const x of d.stores) {
       if (shopPrice[x.id] != null && shopPrice[x.id] !== it.price) it.priceBy[x.id] = shopPrice[x.id]
@@ -487,6 +493,17 @@ export function runItemImport(d, rows, target, packs = {}, opts = {}) {
       }
     }
   })
+
+  for (const [holder, sum] of Object.entries(sharedRows)) {
+    const it = byId.get(holder)
+    if (!it) continue
+    const before = snap(it)
+    for (const [shopId, q] of Object.entries(sum)) {
+      importStock(d, it, shopId, q, false, mode)
+      stockRows++
+    }
+    diff(it, before, sum)
+  }
 
   // one item per pack group: stock in the smallest unit, every pack sold from it
   for (const [handle, recs] of Object.entries(groupRows)) {

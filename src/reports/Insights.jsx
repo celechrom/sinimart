@@ -12,7 +12,7 @@ import { cloudReport, localSince } from '../core/cloud'
 import { expensesCsv, expensesIn, plCsv, profitLoss } from '../money/expenseSums'
 import { storeName, ALL } from '../core/shops'
 import { can } from '../core/perms'
-import { stockOf } from '../stock/levels'
+import { stockOf, holdsStock } from '../stock/levels'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -261,7 +261,7 @@ export function SlowMovers({ db, user }) {
   const first = db.stockMoves.reduce((a, x) => (x.date < a ? x.date : a), rightNow())
   const history = Math.min(90, Math.max(1, Math.round((rightNow() - first) / 86400000)))
   const rows = db.items
-    .filter((i) => i.trackStock && !i.hasVariants && !i.stockFrom && !isBundle(i))
+    .filter((i) => holdsStock(i) && !isBundle(i))
     .map((i) => {
       const stock = stockOf(i, storeId)
       const s30 = soldQty(db, i.id, storeId, 30),

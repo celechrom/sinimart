@@ -6,6 +6,7 @@ import { showForSale } from './stockRules'
 import { addBatch } from './batches'
 import { ALL, storeName } from '../core/shops'
 import { stockOf, addStock, holderOf } from './levels'
+import { groupBy } from '../core/lookup'
 
 export const PO_STATUS = {
   draft: ['Draft', 'badge gray'],
@@ -17,12 +18,14 @@ export const PO_STATUS = {
 
 export const pad = (n) => String(n).padStart(4, '0')
 
+// (an item whose variants share its stock: what is on order of any of them comes into it)
 export function incomingOf(db, itemId, storeId) {
+  const ids = new Set([itemId, ...(groupBy(db.items, 'stockFrom').get(itemId) || []).map((v) => v.id)])
   return r2(
     db.purchaseOrders
       .filter((p) => ['ordered', 'partial'].includes(p.status) && (storeId === ALL || p.storeId === storeId))
       .flatMap((p) => p.lines)
-      .filter((l) => l.itemId === itemId)
+      .filter((l) => ids.has(l.itemId))
       .reduce((a, l) => a + Math.max(0, l.qty - (l.received || 0)) * (l.unitQty || 1), 0),
   )
 }

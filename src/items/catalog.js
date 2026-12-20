@@ -117,6 +117,15 @@ export function priceOf(item, storeId) {
   const o = item.priceBy?.[storeId]
   return o !== undefined && o !== null && o !== '' ? Number(o) : item.price
 }
+// The price the stock of an item is sold at in a shop (stock value). An item whose variants share its stock has no
+// price of its own: its stock is valued at its cheapest variant's price there, never higher than it can sell for.
+export function stockPriceOf(items, item, storeId) {
+  if (!item?.sharedVariants) return priceOf(item, storeId)
+  const prices = (groupBy(items, 'stockFrom').get(item.id) || [])
+    .map((v) => Number(priceOf(v, storeId)))
+    .filter((n) => Number.isFinite(n))
+  return prices.length ? Math.min(...prices) : item.price
+}
 // a price list such as WHOLESALE: null when the item has no price on it
 export function levelPrice(item, levelId) {
   if (!levelId || !item) return null

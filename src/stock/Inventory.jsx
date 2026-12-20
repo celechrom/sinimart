@@ -5,7 +5,7 @@ import { money, r2, uid, fmtDT } from '../core/format'
 import { useMore } from '../core/more'
 import { useStore } from '../core/store'
 import { Toolbar, askConfirm, toast, Modal, Field, rowButton } from '../core/ui'
-import { priceOf, searchItems, findCode } from '../items/catalog'
+import { priceOf, stockPriceOf, searchItems, findCode } from '../items/catalog'
 import { bigLimit, bigMoneyOk } from '../staff/ManagerPin'
 import { addBatch } from './batches'
 import { lowLevel } from './stockRules'
@@ -24,9 +24,11 @@ export function Inventory({ db, setDb, user }) {
   const [tab, setTab] = useState('valuation')
   const [adj, setAdj] = useState(null)
   const one = storeId !== ALL
-  const tracked = db.items
-    .filter(holdsStock)
-    .map((i) => ({ ...i, stock: stockOf(i, storeId), price: storeId === ALL ? i.price : priceOf(i, storeId) }))
+  const tracked = db.items.filter(holdsStock).map((i) => ({
+    ...i,
+    stock: stockOf(i, storeId),
+    price: i.sharedVariants ? stockPriceOf(db.items, i, storeId) : storeId === ALL ? i.price : priceOf(i, storeId),
+  }))
   const [shownTracked, moreTracked] = useMore(tracked, [storeId, db.items.length].join('|'))
   const low = tracked
     .filter((i) => i.stock <= (one ? lowLevel(i, storeId) : i.lowStock))
@@ -40,7 +42,11 @@ export function Inventory({ db, setDb, user }) {
   const retail = r2(
     tracked.reduce(
       (a, i) =>
-        a + spots(i).reduce((b, x) => b + Math.max(0, stockOf(i, x.id)) * ((priceOf(i, x.id) ?? i.price) || 0), 0),
+        a +
+        spots(i).reduce(
+          (b, x) => b + Math.max(0, stockOf(i, x.id)) * ((stockPriceOf(db.items, i, x.id) ?? i.price) || 0),
+          0,
+        ),
       0,
     ),
   )
