@@ -454,3 +454,27 @@ The same till with NO promotion on the shop's list, first time after signing in 
   open the search 142 → 83 ms · "m" 129 → 107 · "i" 104 → 69 — and with four promotions: 639 → 82 · 544 → 106 · 492 → 84.
 A kind of data the practice shop lacks is a kind of slowness these benchmarks cannot show: it still has no
 bundles and no items with sizes.
+
+
+20 DECEMBER 2026 UPGRADE (branch upgrade-dec20): the slow report pages
+====================================================================================================
+Same screen benchmark (npm run bench:screens 90: 5,400 items, 36,000 receipts, 122,163 stock moves, slowed 4×),
+the shops' version (f1a0743) and the upgrade side by side, two rounds each. Screen busy when the page opens, ms.
+
+                         shops' version      upgrade
+Sales by item              221 / 220        170 / 159
+Monthly                    122 /  97        118 /  80
+Slow-moving stock          288 / 355        275 / 290
+AI promo                   260 / 259        248 / 217
+
+How: Sales by item looks an item up once per item instead of once per line and skips rounding a whole number
+(reports/itemSales.js); the day of a time is remembered for the day last asked (core/format.js isoDay, used by
+Monthly and every report by day); sold-in-the-last-N-days reads only those days of an item's moves, found by
+halving (stock/salesSpeed.js). Each is held to the plain way on random data (tests/unit/itemSales, isoDay,
+salesSpeed). A first try that indexed every move up front made AI promo slower (it paid for the index): measured,
+dropped.
+
+Not faster: the start to the PIN screen (2.4 to 2.6 s at 90 days). A profile shows it is the device reading the
+saved data (IndexedDB hands back 36,000 receipts and 122,000 stock moves as one object) and tidying the memory
+after it; the app's own start-up steps are a few per cent. Making it faster means keeping old history apart from
+what a start needs: a change to how the data is stored, not made.
