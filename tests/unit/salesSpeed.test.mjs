@@ -1,61 +1,103 @@
-// "How fast does it sell" is asked once for every item on the slow-stock and reorder screens, so it reads the stock history
-// grouped by item. These tests make sure the shortcut gives the same answers as reading the whole history, and that a new
-// sale is seen straight away.
+// Sales speed (sold in the last N days, last sold) worked out from an index of the stock history: the same answers as
+// walking each item's history, on random data.
 import './resolve.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { soldQty, lastSold, daysLeft } = await import('../../src/stock/salesSpeed.js')
+const { soldQty, lastSold } = await import('../../src/stock/salesSpeed.js')
+const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100
 
-const DAY = 86400000
-const now = Date.now()
-const mv = (itemId, storeId, qty, reason, daysAgo) => ({
-  id: `${itemId}${storeId}${daysAgo}${reason}`,
-  itemId,
-  storeId,
-  qty,
-  reason,
-  date: now - daysAgo * DAY,
+// the plain way (as it was): walk every move of the item
+function plainSold(db, itemId, storeId, days) {
+  const since = Date.now() - days * 86400000
+  let q = 0
+  for (const m of db.stockMoves.filter((x) => x.itemId === itemId)) {
+    if (m.date < since) continue
+    if (storeId && storeId !== 'all' && m.storeId !== storeId) continue
+    if (/^Sale|^Refund|^Exchange return/.test(m.reason || '')) q -= m.qty
+  }
+  return r2(Math.max(0, q))
+}
+function plainLast(db, itemId, storeId) {
+  let t = 0
+  for (const m of db.stockMoves.filter((x) => x.itemId === itemId))
+    if (
+      m.qty < 0 &&
+      /^Sale/.test(m.reason || '') &&
+      (!storeId || storeId === 'all' || m.storeId === storeId) &&
+      m.date > t
+    )
+      t = m.date
+  return t || null
+}
+
+function randomShop(seed) {
+  let x = seed
+  const rnd = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648
+  const reasons = [
+    'Sale #1',
+    'Refund #2',
+    'Exchange return #3',
+    'Receive',
+    'CSV import',
+    'Sale',
+    'Count',
+    'Transfer out',
+    '',
+  ]
+  const now = Date.now()
+  const moves = []
+  for (let k = 0; k < 600; k++)
+    moves.push({
+      id: 'm' + k,
+      itemId: 'i' + Math.floor(rnd() * 12),
+      storeId: 'st_' + (1 + Math.floor(rnd() * 3)),
+      qty: r2((rnd() < 0.7 ? -1 : 1) * Math.ceil(rnd() * 6) * (rnd() < 0.2 ? 0.5 : 1)),
+      reason: reasons[Math.floor(rnd() * reasons.length)],
+      date: now - Math.floor(rnd() * 120 * 86400000) + (rnd() < 0.05 ? 86400000 : 0),
+    })
+  return { stockMoves: moves }
+}
+
+test('sold in the last 7, 30 and 90 days and last sold: as the plain way, every item and shop', () => {
+  for (let seed = 1; seed <= 25; seed++) {
+    const db = randomShop(seed)
+    for (let k = 0; k < 13; k++)
+      for (const st of ['st_1', 'st_2', 'st_3', 'all', undefined, null]) {
+        for (const days of [7, 28, 30, 90])
+          assert.equal(soldQty(db, 'i' + k, st, days), plainSold(db, 'i' + k, st, days))
+        assert.equal(lastSold(db, 'i' + k, st), plainLast(db, 'i' + k, st))
+      }
+  }
 })
-const shop = (...moves) => ({ stockMoves: moves })
 
-test('counts sales and returns for the item and shop asked about, inside the days asked', () => {
-  const d = shop(
-    mv('a', 's1', -5, 'Sale #1', 2),
-    mv('a', 's1', -3, 'Sale #2', 40),
-    mv('a', 's2', -7, 'Sale #3', 1),
-    mv('a', 's1', 1, 'Refund #1', 3),
-    mv('a', 's1', 50, 'Received from supplier', 1),
-    mv('b', 's1', -9, 'Sale #4', 1),
-  )
-  assert.equal(soldQty(d, 'a', 's1', 30), 4)
-  assert.equal(soldQty(d, 'a', 's1', 90), 7)
-  assert.equal(soldQty(d, 'a', 'all', 30), 11)
-  assert.equal(soldQty(d, 'b', 's1', 30), 9)
-  assert.equal(soldQty(d, 'nothing', 's1', 30), 0)
+test('a new sale shows at once (a new history is a new index)', () => {
+  const db = randomShop(3)
+  const before = soldQty(db, 'i1', 'st_1', 30)
+  const next = {
+    stockMoves: [
+      ...db.stockMoves,
+      { id: 'n', itemId: 'i1', storeId: 'st_1', qty: -2, reason: 'Sale #9', date: Date.now() },
+    ],
+  }
+  assert.equal(soldQty(next, 'i1', 'st_1', 30), r2(before + 2))
 })
 
-test('last sold is the newest sale, not a refund or a delivery', () => {
-  const d = shop(
-    mv('a', 's1', -1, 'Sale #1', 10),
-    mv('a', 's1', -1, 'Sale #2', 4),
-    mv('a', 's1', 1, 'Refund #1', 1),
-    mv('a', 's2', -1, 'Sale #3', 2),
-  )
-  assert.equal(lastSold(d, 'a', 's1'), now - 4 * DAY)
-  assert.equal(lastSold(d, 'a', 'all'), now - 2 * DAY)
-  assert.equal(lastSold(d, 'b', 's1'), null)
-})
-
-test('a sale made after the first question is counted on the next one', () => {
-  const d = shop(mv('a', 's1', -2, 'Sale #1', 1))
-  assert.equal(soldQty(d, 'a', 's1', 7), 2)
-  d.stockMoves.push(mv('a', 's1', -3, 'Sale #2', 0))
-  assert.equal(soldQty(d, 'a', 's1', 7), 5)
-  assert.equal(lastSold(d, 'a', 's1'), now)
-})
-
-test('days of stock left', () => {
-  assert.equal(daysLeft(30, 10, 30), 90)
-  assert.equal(daysLeft(30, 0, 30), null)
+test('a sale exactly 30 days ago counts, and a move saved with no date always counts (as before)', () => {
+  const real = Date.now
+  const now = 1_800_000_000_000
+  Date.now = () => now
+  try {
+    const db = {
+      stockMoves: [
+        { id: 'a', itemId: 'x', storeId: 'st_1', qty: -2, reason: 'Sale #1', date: now - 30 * 86400000 },
+        { id: 'b', itemId: 'x', storeId: 'st_1', qty: -1, reason: 'Sale #2', date: now - 30 * 86400000 - 1 },
+        { id: 'c', itemId: 'x', storeId: 'st_1', qty: -4, reason: 'Sale #3' },
+      ],
+    }
+    assert.equal(soldQty(db, 'x', 'st_1', 30), plainSold(db, 'x', 'st_1', 30))
+    assert.equal(soldQty(db, 'x', 'st_1', 30), 6)
+  } finally {
+    Date.now = real
+  }
 })

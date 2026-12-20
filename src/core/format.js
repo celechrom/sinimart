@@ -88,9 +88,22 @@ const written = (d, which) => {
 export const fmtDate = (d) => written(d, 'date')
 export const fmtTime = (d) => written(d, 'time')
 export const fmtDT = (d) => fmtDate(d) + ', ' + fmtTime(d)
+// (reports ask it for thousands of sales in a row, mostly of the same day: the day last asked is remembered, from its
+// midnight to the next, so a time inside it is answered without making a date. A change of the device's time zone
+// shows from the first time asked outside that day.)
+let dayFrom = 1,
+  dayTo = 0,
+  dayText = ''
 export const isoDay = (d) => {
+  if (typeof d === 'number' && d >= dayFrom && d < dayTo) return dayText
   const x = new Date(d)
-  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
+  const text = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
+  if (typeof d === 'number' && !Number.isNaN(x.getTime())) {
+    dayFrom = new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+    dayTo = new Date(x.getFullYear(), x.getMonth(), x.getDate() + 1).getTime()
+    dayText = text
+  }
+  return text
 }
 // CSV
 export function downloadFile(name, text, type = 'text/csv') {
