@@ -293,6 +293,46 @@ async function walk(S, into) {
     }, s)
     into['back office: ' + s] = await grab(bo)
   }
+  // the item editor, for the first items of the list (with and without variants, pack sizes, a bundle) and a new item
+  await bo.evaluate(() => {
+    location.hash = 'items'
+  })
+  await bo.locator('tr.click').first().waitFor()
+  const rows = await bo.locator('tr.click').count()
+  for (let k = 0; k < Math.min(12, rows); k++) {
+    await bo.locator('tr.click').nth(k).click()
+    await bo.locator('.modal').waitFor()
+    into['back office: item editor, row ' + k] = await grab(bo)
+    await bo.keyboard.press('Escape')
+    await bo.locator('.modal').waitFor({ state: 'detached' })
+  }
+  // one item with every part of the editor switched on: a bundle, variants that share one stock
+  const sw = async (label) => {
+    const x = bo.locator('.modal .row', { hasText: label }).locator('label.switch').first()
+    if (await x.count()) await x.click()
+  }
+  await bo.locator('tr.click').first().click()
+  await bo.locator('.modal').waitFor()
+  await sw('Bundle / hamper')
+  into['back office: item editor, bundle'] = await grab(bo)
+  await sw('Bundle / hamper')
+  if (!(await bo.locator('.modal .row', { hasText: 'All variants share one stock' }).count())) await sw('Track stock')
+  await sw('This item has variants')
+  await bo.getByPlaceholder('Values, separated by commas').fill('SMALL, LARGE')
+  await bo.getByPlaceholder('Values, separated by commas').blur()
+  into['back office: item editor, variants'] = await grab(bo)
+  await sw('All variants share one stock')
+  into['back office: item editor, variants sharing one stock'] = await grab(bo)
+  await bo.keyboard.press('Escape')
+  if (await bo.locator('.modal').count()) await bo.keyboard.press('Escape')
+  await bo.locator('.modal').waitFor({ state: 'detached' })
+  await bo
+    .getByRole('button', { name: /add item|tambah item/i })
+    .first()
+    .click()
+  await bo.locator('.modal').waitFor()
+  into['back office: item editor, new item'] = await grab(bo)
+  await bo.keyboard.press('Escape')
   await bo.close()
   // the customer's screen
   const cds = await S.context.newPage()
@@ -307,9 +347,19 @@ await walk(B, shots.new)
 // ── 4. compare ──
 let same = 0
 const differ = []
+// React numbers the ids that tie a label to its box by their place in the tree of components: taking a part of a
+// screen out into a component of its own renumbers them. Each id is given the number of its first appearance on the
+// page instead, so a label still has to point at the same box in both.
+const ids = (html) => {
+  const seen = new Map()
+  return html.replace(/_r_[0-9a-z]+_/g, (x) => {
+    if (!seen.has(x)) seen.set(x, '_id' + seen.size + '_')
+    return seen.get(x)
+  })
+}
 for (const name of Object.keys(shots.old)) {
-  const a = shots.old[name],
-    b = shots.new[name]
+  const a = ids(shots.old[name]),
+    b = shots.new[name] && ids(shots.new[name])
   if (a === b) {
     same++
     continue
