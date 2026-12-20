@@ -10,7 +10,7 @@
     "lint": "oxlint --deny-warnings && prettier --check \"src/**/*.{js,jsx}\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\" vite.config.js && node scripts/dev/graph.mjs --check",
     "format": "prettier --write \"src/**/*.{js,jsx}\" \"tests/**/*.mjs\" \"scripts/**/*.mjs\" vite.config.js",
     "preview": "vite preview",
-    "test": "node --test tests/unit/*.test.mjs tests/sql/*.test.mjs",
+    "test": "oxlint -A all -D no-undef src && node --test tests/unit/*.test.mjs tests/sql/*.test.mjs",
     "test:browser": "node tests/e2e/build.mjs && node --test --test-concurrency=1 tests/e2e/*.test.mjs",
     "bench": "node tests/bench/speed.bench.mjs",
     "bench:browser": "node tests/bench/browser.bench.mjs",
