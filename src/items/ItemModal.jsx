@@ -222,6 +222,42 @@ export function ItemModal({
         ? 'Fix the field marked in red' + (errs.other ? ': ' + errs.other : '')
         : ''
   const valid = !itemWhy
+  // the switch and number for "one combined stock for all shops" (an item, or the item that its variants share)
+  const combinedStock = (
+    <>
+      <SwitchRow
+        label="One combined stock for all shops"
+        hint="The same stock number in every shop. A sale or delivery at any shop changes it. Use it for an item that is kept in one place for all shops."
+        checked={!!f.sharedStock}
+        onChange={(v) =>
+          setF({
+            ...f,
+            sharedStock: v,
+            stockBy: {
+              ...f.stockBy,
+              __total: v
+                ? r2(Object.entries(f.stockBy).reduce((a, [k, x]) => (k === '__total' ? a : a + (Number(x) || 0)), 0))
+                : undefined,
+            },
+          })
+        }
+      />
+      {f.sharedStock && (
+        <Field label={`Combined stock, all shops (${f.unitName})`}>
+          <input
+            className="input rv-n"
+            type="number"
+            step="any"
+            aria-label="Combined stock"
+            aria-invalid={!!errs.sharedQty}
+            value={f.stockBy.__total ?? 0}
+            onChange={(e) => setF({ ...f, stockBy: { ...f.stockBy, __total: e.target.value } })}
+          />
+          {errs.sharedQty && <div className="field-err">{errs.sharedQty}</div>}
+        </Field>
+      )}
+    </>
+  )
   return (
     <Modal
       wide
@@ -730,46 +766,7 @@ export function ItemModal({
               </div>
             </Field>
           )}
-          {f.trackStock && !stockNote && db.stores.length > 1 && (
-            <>
-              <SwitchRow
-                label="One combined stock for all shops"
-                hint="The same stock number in every shop. A sale or delivery at any shop changes it. Use it for an item that is kept in one place for all shops."
-                checked={!!f.sharedStock}
-                onChange={(v) =>
-                  setF({
-                    ...f,
-                    sharedStock: v,
-                    stockBy: {
-                      ...f.stockBy,
-                      __total: v
-                        ? r2(
-                            Object.entries(f.stockBy).reduce(
-                              (a, [k, x]) => (k === '__total' ? a : a + (Number(x) || 0)),
-                              0,
-                            ),
-                          )
-                        : undefined,
-                    },
-                  })
-                }
-              />
-              {f.sharedStock && (
-                <Field label={`Combined stock, all shops (${f.unitName})`}>
-                  <input
-                    className="input rv-n"
-                    type="number"
-                    step="any"
-                    aria-label="Combined stock"
-                    aria-invalid={!!errs.sharedQty}
-                    value={f.stockBy.__total ?? 0}
-                    onChange={(e) => setF({ ...f, stockBy: { ...f.stockBy, __total: e.target.value } })}
-                  />
-                  {errs.sharedQty && <div className="field-err">{errs.sharedQty}</div>}
-                </Field>
-              )}
-            </>
-          )}
+          {f.trackStock && !stockNote && db.stores.length > 1 && combinedStock}
           <Field label="Per shop">
             <table className="tbl">
               <thead>
@@ -1050,6 +1047,58 @@ export function ItemModal({
               </button>
             )}
           </Field>
+          {f.trackStock && (
+            <SwitchRow
+              label="All variants share one stock"
+              hint="One stock sold at different prices. Selling any variant takes it off the same number."
+              checked={!!f.sharedVariants}
+              onChange={(v) =>
+                setF({
+                  ...f,
+                  sharedVariants: v,
+                  sharedStock: v ? f.sharedStock : false,
+                  // the numbers typed for the variants carry over as the one stock
+                  stockBy: v
+                    ? Object.fromEntries(
+                        db.stores.map((x) => [
+                          x.id,
+                          r2(vars.reduce((a, y) => a + (Number(y.stockBy?.[x.id]) || 0), 0)),
+                        ]),
+                      )
+                    : {},
+                })
+              }
+            />
+          )}
+          {f.trackStock && f.sharedVariants && (
+            <>
+              {!f.sharedStock && (
+                <Field label="Stock, all variants together">
+                  <div className="row" style={{ flexWrap: 'wrap' }}>
+                    {db.stores.map((x) => (
+                      <label key={x.id} className="row small" style={{ gap: 6 }}>
+                        {x.name.replace(/^sini mart /i, '')}
+                        <input
+                          className="input rv-n"
+                          style={{ width: 90 }}
+                          type="number"
+                          step="any"
+                          aria-label={'In stock at ' + x.name}
+                          aria-invalid={!!errs.shopStock[x.id]}
+                          value={f.stockBy[x.id] ?? 0}
+                          onChange={(e) => setF({ ...f, stockBy: { ...f.stockBy, [x.id]: e.target.value } })}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  {Object.values(errs.shopStock).find(Boolean) && (
+                    <div className="field-err">{Object.values(errs.shopStock).find(Boolean)}</div>
+                  )}
+                </Field>
+              )}
+              {db.stores.length > 1 && combinedStock}
+            </>
+          )}
           <div className="tbl-wrap">
             <table className="tbl">
               <thead>
@@ -1060,6 +1109,7 @@ export function ItemModal({
                   <th>SKU</th>
                   <th>Barcode</th>
                   {f.trackStock &&
+                    !f.sharedVariants &&
                     db.stores.map((x) => (
                       <th key={x.id} className="num" title={x.name}>
                         Stock {x.name.replace(/^sini mart /i, '')}
@@ -1122,6 +1172,7 @@ export function ItemModal({
                         </div>
                       </td>
                       {f.trackStock &&
+                        !f.sharedVariants &&
                         db.stores.map((x) => (
                           <td key={x.id} className="num">
                             <input

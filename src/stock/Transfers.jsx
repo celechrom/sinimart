@@ -11,7 +11,7 @@ import { showForSale } from './stockRules'
 import { bigMoneyOk } from '../staff/ManagerPin'
 import { pad } from './poRules'
 import { storeName, ALL } from '../core/shops'
-import { stockOf, addStock } from './levels'
+import { stockOf, addStock, holdsStock } from './levels'
 import { byId } from '../core/lookup'
 
 // Transfers between shops
@@ -507,7 +507,7 @@ function TransferEditor({ db, user, t: init, lockFrom, lockTo, onClose, onSend }
     answer = t.mode === 'answer'
   const [q, setQ] = useState('')
   // an item with one combined stock for all shops has nothing to move between shops
-  const items = db.items.filter((i) => i.trackStock && !i.hasVariants && !i.sharedStock)
+  const items = db.items.filter((i) => holdsStock(i) && !i.sharedStock)
   const matches = searchItems(
     items.filter((i) => !t.lines.some((l) => l.itemId === i.id)),
     q,

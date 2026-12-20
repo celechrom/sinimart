@@ -728,7 +728,7 @@ export function applyStockLevels(d, levels) {
   const base = plain(d)
   for (let k = 0; k < base.items.length; k++) {
     const it = base.items[k]
-    if (it.hasVariants) continue
+    if (it.hasVariants && !it.sharedVariants) continue // (variants that share one stock: the item holds it)
     const by = {}
     for (const s of base.stores) {
       const v = levels[it.id + '|' + s.id]

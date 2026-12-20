@@ -5,7 +5,7 @@ import { aiCall, aiReady } from './ai'
 import { bestMatch, NotReady, ShopNeeded, PhotoPick, Err, ItemSelect, copy } from './aiParts'
 import { Sparkles, AlertTriangle, Copy } from 'lucide-react'
 import { ALL } from '../core/shops'
-import { stockOf } from '../stock/levels'
+import { stockOf, holderOf } from '../stock/levels'
 
 // Shelf photo check
 export function ShelfCheck({ db, cloud }) {
@@ -37,7 +37,7 @@ export function ShelfCheck({ db, cloud }) {
   const advice = (p) => {
     const it = db.items.find((x) => x.id === p.itemId)
     if (!it) return null
-    const st = stockOf(it, storeId)
+    const st = stockOf(holderOf(db.items, it), storeId)
     if (p.gap && st > 0) return ['Refill the shelf — the system says ' + st + ' in stock', 'amber']
     if (p.gap && st <= 0) return ['Out of stock — reorder', 'red']
     if (!p.gap && (p.facings || 0) > 0 && st <= 0)
@@ -127,7 +127,7 @@ export function ShelfCheck({ db, cloud }) {
                         />
                       </td>
                       <td className="num">{p.facings ?? '—'}</td>
-                      <td className="num">{it ? stockOf(it, storeId) : '—'}</td>
+                      <td className="num">{it ? stockOf(holderOf(db.items, it), storeId) : '—'}</td>
                       <td>
                         {a ? (
                           <span className={'badge ' + a[1]}>{a[0]}</span>

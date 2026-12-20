@@ -227,7 +227,12 @@ export default function POS({
   }
 
   // Ticket ops
-  const inTicket = (id) => ticket.lines.filter((l) => l.itemId === id).reduce((a, l) => a + l.qty * (l.unitQty || 1), 0)
+  // what is already on the ticket of one stock: variants that share a stock count together
+  const stockKey = (id) => db.items.find((x) => x.id === id)?.stockFrom || id
+  const inTicket = (id) => {
+    const key = stockKey(id)
+    return ticket.lines.filter((l) => stockKey(l.itemId) === key).reduce((a, l) => a + l.qty * (l.unitQty || 1), 0)
+  }
   const catOf = (item) =>
     db.categories.find(
       (c) => c.id === (item.parentId ? db.items.find((x) => x.id === item.parentId)?.categoryId : item.categoryId),

@@ -5,7 +5,7 @@ import { recordPurchase } from './supplierItems'
 import { showForSale } from './stockRules'
 import { addBatch } from './batches'
 import { ALL, storeName } from '../core/shops'
-import { stockOf, addStock } from './levels'
+import { stockOf, addStock, holderOf } from './levels'
 
 export const PO_STATUS = {
   draft: ['Draft', 'badge gray'],
@@ -50,7 +50,7 @@ export function receiveOnPO(d, poId, recv, user, note = '', expiries = {}) {
     const uq = Number(line?.unitQty) || 1
     const unit = line ? (Number(line.cost) || 0) / uq : it.cost
     const landed = line && sub > 0 ? r2(unit + (extra * ((Number(line.cost) || 0) / sub)) / uq) : unit
-    const have = Math.max(0, stockOf(it, ALL)),
+    const have = Math.max(0, stockOf(holderOf(d.items, it), ALL)),
       oldCost = it.cost
     if (landed > 0) it.cost = have + qty > 0 ? r2((have * it.cost + qty * landed) / (have + qty)) : landed
     if (it.cost !== oldCost)
@@ -69,7 +69,8 @@ export function receiveOnPO(d, poId, recv, user, note = '', expiries = {}) {
         by: user.id,
         storeId: po.storeId,
       })
-    addStock(it, po.storeId, qty)
+    const held = holderOf(d.items, it)
+    addStock(held, po.storeId, qty)
     showForSale(d, it)
     if (!it.trackStock) it.trackStock = true
     if (expiries[itemId]) addBatch(d, { itemId, storeId: po.storeId, expiry: expiries[itemId], qty, source: po.no })
@@ -77,7 +78,7 @@ export function receiveOnPO(d, poId, recv, user, note = '', expiries = {}) {
     d.stockMoves.push({
       id: uid('m_'),
       date: now,
-      itemId,
+      itemId: held.id,
       storeId: po.storeId,
       qty,
       reason: 'Purchase order',

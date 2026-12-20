@@ -1,6 +1,6 @@
 // Stock for one sold or returned line, bundles (hampers) and the low-stock level.
 import { r2, uid } from '../core/format'
-import { stockOf, addStock } from './levels'
+import { stockOf, addStock, holderOf } from './levels'
 
 // An item that arrives in stock (invoice, purchase order, transfer) is for sale again: it comes back on the
 // sales screen if it had been hidden as non-moving. A variant brings its parent back too.
@@ -90,7 +90,7 @@ export function stockForLine(
       const ci = d.items.find((i) => i.id === c.itemId)
       if (ci?.trackStock) move(ci, r2(sign * base * (Number(c.qty) || 1)), why + ' (bundle)')
     }
-  } else if (it.trackStock) move(it, r2(sign * base), why)
+  } else if (it.trackStock) move(holderOf(d.items, it), r2(sign * base), why)
   return out
 }
 // Low stock per shop

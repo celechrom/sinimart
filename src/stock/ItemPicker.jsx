@@ -5,7 +5,7 @@ import { nameScore, MATCH_OK } from './ocr/match'
 import { Modal, rowButton } from '../core/ui'
 import { Plus } from 'lucide-react'
 import { ALL } from '../core/shops'
-import { stockOf } from './levels'
+import { stockOf, holderOf } from './levels'
 
 export function ItemPicker({ db, row, isManager, onClose, onPick, onCreate }) {
   const [q, setQ] = useState('')
@@ -50,7 +50,8 @@ export function ItemPicker({ db, row, isManager, onClose, onPick, onCreate }) {
             <b style={{ fontWeight: 500 }}>{i.name}</b>
             <div className="small muted">
               {i.sku}
-              {i.barcode ? ' · ' + i.barcode : ''} · in stock {stockOf(i, ALL)} · cost {i.cost?.toFixed(2)}
+              {i.barcode ? ' · ' + i.barcode : ''} · in stock {stockOf(holderOf(db.items, i), ALL)} · cost{' '}
+              {i.cost?.toFixed(2)}
             </div>
           </div>
           {!q && <span className={'badge ' + (s >= MATCH_OK ? 'green' : 'amber')}>{Math.round(s * 100)}%</span>}

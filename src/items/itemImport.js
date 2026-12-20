@@ -87,6 +87,7 @@ export function parseNum(v) {
 // stockMode for items that already exist: 'replace' (file = count), 'add' (file = delivery), 'keep' (stock untouched)
 function importStock(d, it, storeId, qty, isNew, mode = 'replace') {
   if (!isNew && mode === 'keep') return
+  if (it.stockFrom) return // a variant of a shared stock has no number of its own
   const delta = !isNew && mode === 'add' ? r2(qty) : r2(qty - stockOf(it, storeId))
   if (!delta) return
   setStock(it, storeId, r2(stockOf(it, storeId) + delta))

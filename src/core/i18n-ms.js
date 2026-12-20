@@ -4,6 +4,10 @@ export const MS = {
   // Transfer stock (staff, Dec 2026)
   'One combined stock for all shops': 'Satu stok bersama untuk semua kedai',
   'Combined stock': 'Stok bersama',
+  'All variants share one stock': 'Semua varian berkongsi satu stok',
+  'One stock sold at different prices. Selling any variant takes it off the same number.':
+    'Satu stok yang dijual dengan harga berbeza. Menjual mana-mana varian mengurangkan nombor yang sama.',
+  'Stock, all variants together': 'Stok, semua varian bersama',
   shared: 'dikongsi',
   'All shops (one combined stock)': 'Semua kedai (satu stok bersama)',
   'Request stock': 'Minta stok',

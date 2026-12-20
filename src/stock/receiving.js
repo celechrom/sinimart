@@ -9,7 +9,7 @@ import { recordPrice, costAlert } from '../items/priceHistory'
 import { recordPurchase } from './supplierItems'
 import { findBarcode } from '../items/catalog'
 import { ALL } from '../core/shops'
-import { stockOf, addStock } from './levels'
+import { stockOf, addStock, holderOf } from './levels'
 
 export const STATUS = {
   pending: ['Waiting for approval', 'badge'],
@@ -55,7 +55,7 @@ export function applyReceiving(d, rec, user, updateCost) {
     if (!onPO.includes(row)) {
       if (updateCost && row.unitCost > 0 && row.stockQty > 0) {
         // returns never change the cost
-        const have = Math.max(0, stockOf(it, ALL)),
+        const have = Math.max(0, stockOf(holderOf(d.items, it), ALL)),
           oldCost = it.cost
         it.cost =
           have + row.stockQty > 0
@@ -82,12 +82,13 @@ export function applyReceiving(d, rec, user, updateCost) {
           by: user.id,
           storeId: rec.storeId,
         })
-      addStock(it, rec.storeId, row.stockQty)
+      const held = holderOf(d.items, it)
+      addStock(held, rec.storeId, row.stockQty)
       if (!it.trackStock) it.trackStock = true
       d.stockMoves.push({
         id: uid('m_'),
         date: Date.now(),
-        itemId: it.id,
+        itemId: held.id,
         storeId: rec.storeId,
         qty: row.stockQty,
         reason: row.stockQty < 0 ? 'Return to supplier' : 'Receive items',

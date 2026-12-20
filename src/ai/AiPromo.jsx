@@ -24,7 +24,7 @@ export function AiPromo({ db, cloud, go }) {
         if (d <= 45) exp.set(b.itemId, Math.min(exp.get(b.itemId) ?? 999, d))
       }
     return db.items
-      .filter((i) => i.trackStock && !i.hasVariants)
+      .filter((i) => i.trackStock && !i.hasVariants && !i.stockFrom)
       .map((i) => {
         const stock = stockOf(i, storeId),
           s28 = soldQty(db, i.id, storeId, 28)

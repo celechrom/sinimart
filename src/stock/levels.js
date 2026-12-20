@@ -27,3 +27,8 @@ export function setStock(item, storeId, qty) {
   }
   item.stockBy[storeId] = r2(qty)
 }
+
+// Variants that share ONE stock (the item says sharedVariants, each variant says stockFrom): the item holds the number
+// and a sale, return or delivery of any variant is written on the item. holdsStock = "this record keeps a number".
+export const holdsStock = (i) => !!i.trackStock && !i.stockFrom && (!i.hasVariants || !!i.sharedVariants)
+export const holderOf = (items, it) => (it?.stockFrom ? items.find((x) => x.id === it.stockFrom) || it : it)

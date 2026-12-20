@@ -20,7 +20,7 @@ import { PackSizes } from './PackSizes'
 import { NewItemFromPhoto } from '../ai/NewItemFromPhoto'
 import { ALL, storeName } from '../core/shops'
 import { can } from '../core/perms'
-import { stockOf, addStock, setStock } from '../stock/levels'
+import { stockOf, addStock, setStock, holderOf } from '../stock/levels'
 
 export function ItemThumb({ db, item, size = 32 }) {
   const img = useImage(item.image)
@@ -68,7 +68,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
   const [fromPhoto, setFromPhoto] = useState(false)
   const [open, setOpen] = useState({})
   const fileRef = useRef()
-  const st = (i) => stockOf(i, storeId)
+  const st = (i) => stockOf(holderOf(db.items, i), storeId)
   const kids = (id) => db.items.filter((x) => x.parentId === id)
   const matchQ = (i) => matchesText(i, q)
   const lowOf = (i) => i.trackStock && st(i) <= (storeId === ALL ? i.lowStock : lowLevel(i, storeId)) && st(i) > 0
@@ -352,9 +352,21 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
         d.items.push(parent)
         queueTag(d, parent.id)
       }
-      if (!variants) writeStock(parent, newBy)
-      else {
-        parent.stockBy = {}
+      if (!variants) {
+        delete parent.sharedVariants
+        writeStock(parent, newBy)
+      } else {
+        // variants that share one stock: the item holds the number; otherwise each variant has its own and the item none
+        const pooled = !!it.sharedVariants && !!it.trackStock
+        if (pooled) parent.sharedVariants = true
+        else delete parent.sharedVariants
+        if (pooled) writeStock(parent, newBy)
+        else {
+          const none = Object.fromEntries([['__total', 0], ...d.stores.map((x) => [x.id, 0])])
+          writeStock(parent, none) // anything it held goes out by stock moves, so the history still adds up
+          parent.stockBy = {}
+          delete parent.sharedStock
+        }
         parent.trackStock = it.trackStock
         const keep = new Set()
         for (const v of variants) {
@@ -383,10 +395,19 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
             d.items.push(vi)
             queueTag(d, vi.id)
           }
-          writeStock(vi, vBy)
+          if (pooled) {
+            vi.stockFrom = parent.id
+            delete vi.sharedStock
+            writeStock(vi, Object.fromEntries(d.stores.map((x) => [x.id, 0]))) // its own numbers move into the item's
+          } else {
+            delete vi.stockFrom
+            writeStock(vi, vBy)
+          }
           keep.add(vi.id)
         }
         d.items = d.items.filter((x) => x.parentId !== parent.id || keep.has(x.id))
+        // the item holds the stock, so the stock value (inventory report) is worked out at its cost: the variants' cost
+        if (pooled && Number(variants[0]?.cost) > 0) parent.cost = r2(Number(variants[0].cost))
       }
       if (!variants && costPctOf(parent.costPct)) {
         fixedPct = costPctOf(parent.costPct)
@@ -421,7 +442,9 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
       low = lowOf(i),
       out = outOf(i)
     const vs = i.hasVariants ? kids(i.id) : null
-    const total = vs ? r2(vs.reduce((a, v) => a + st(v), 0)) : sv
+    // variants that share one stock: the item's own number (the sum would count it once per variant)
+    const pool = vs && i.sharedVariants
+    const total = vs && !pool ? r2(vs.reduce((a, v) => a + st(v), 0)) : sv
     const prices = vs ? vs.map((v) => (storeId === ALL ? v.price : priceOf(v, storeId))).filter((x) => x != null) : null
     return (
       <tr
@@ -498,8 +521,8 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
             <>
               <span
                 style={{
-                  color: !vs && out ? 'var(--danger)' : !vs && low ? 'var(--warn)' : undefined,
-                  fontWeight: !vs && (low || out) ? 700 : 400,
+                  color: (!vs || pool) && out ? 'var(--danger)' : (!vs || pool) && low ? 'var(--warn)' : undefined,
+                  fontWeight: (!vs || pool) && (low || out) ? 700 : 400,
                 }}
               >
                 {total}

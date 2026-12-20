@@ -4,7 +4,7 @@ import { Plus, Trash2, Store, ShieldCheck } from 'lucide-react'
 import { uid } from '../core/format'
 import { Modal, Field, SwitchRow, toast, askConfirm, rowButton } from '../core/ui'
 import { POS_PERMS, BO_PERMS } from '../core/perms'
-import { stockOf } from '../stock/levels'
+import { stockOf, holdsStock } from '../stock/levels'
 
 // Roles & access
 export function Roles({ db, setDb }) {
@@ -210,9 +210,9 @@ export function Shops({ db, setDb }) {
                 </td>
                 <td className="hide-sm muted">{s.address || '—'}</td>
                 <td className="num">
-                  {db.items.filter((i) => i.trackStock && !i.hasVariants && stockOf(i, s.id) > 0).length}
+                  {db.items.filter((i) => holdsStock(i) && stockOf(i, s.id) > 0).length}
                   {(() => {
-                    const n = db.items.filter((i) => i.trackStock && !i.hasVariants && stockOf(i, s.id) < 0).length
+                    const n = db.items.filter((i) => holdsStock(i) && stockOf(i, s.id) < 0).length
                     return n ? (
                       <div className="small" style={{ color: 'var(--danger)' }}>
                         {n} below zero

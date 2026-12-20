@@ -3,7 +3,7 @@
 import { isDraft } from 'immer'
 import { ofList, groupBy } from '../core/lookup'
 import { ALL } from '../core/shops'
-import { stockOf } from '../stock/levels'
+import { stockOf, holderOf } from '../stock/levels'
 
 // the item's own barcodes: the main one and extra ones (same product, another supplier or packaging)
 export const codesOf = (item) => [item?.barcode, ...(item?.barcodes || [])].filter(Boolean)
@@ -139,7 +139,7 @@ export const levelsOf = (db) => db.settings.priceLevels || []
 // Read-only view for display/selling; write stock through addStock().
 // An item that has not changed keeps the view it had (so a sale redraws the items sold, not all 5,400), and the
 // same item list gives the same list of views.
-function makeView(i, storeId) {
+function makeView(i, storeId, held = i) {
   // packs (e.g. BUNGKUS, PKT) can have their own price per shop too
   const units =
     storeId === ALL || !i.units?.some((u) => u.priceBy?.[storeId] != null)
@@ -147,7 +147,7 @@ function makeView(i, storeId) {
       : i.units.map((u) => (u.priceBy?.[storeId] != null ? { ...u, price: u.priceBy[storeId] } : u))
   return {
     ...i,
-    stock: stockOf(i, storeId),
+    stock: stockOf(held, storeId),
     price: storeId === ALL ? i.price : priceOf(i, storeId),
     ...(i.units ? { units } : {}),
   }
@@ -162,5 +162,8 @@ function viewOf(i, storeId) {
 export const viewItems = (db, storeId) =>
   ofList(db.items, 'as seen at ' + storeId, (l) =>
     // (inside a change the items are stand-ins that are being written to: nothing is kept for those)
-    l.map((i) => (isDraft(i) ? makeView(i, storeId) : viewOf(i, storeId))),
+    // (a variant of a shared stock shows the item's number, which changes without the variant changing: no kept view)
+    l.map((i) =>
+      i.stockFrom ? makeView(i, storeId, holderOf(l, i)) : isDraft(i) ? makeView(i, storeId) : viewOf(i, storeId),
+    ),
   )

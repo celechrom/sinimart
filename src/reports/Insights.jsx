@@ -261,7 +261,7 @@ export function SlowMovers({ db, user }) {
   const first = db.stockMoves.reduce((a, x) => (x.date < a ? x.date : a), rightNow())
   const history = Math.min(90, Math.max(1, Math.round((rightNow() - first) / 86400000)))
   const rows = db.items
-    .filter((i) => i.trackStock && !i.hasVariants && !isBundle(i))
+    .filter((i) => i.trackStock && !i.hasVariants && !i.stockFrom && !isBundle(i))
     .map((i) => {
       const stock = stockOf(i, storeId)
       const s30 = soldQty(db, i.id, storeId, 30),

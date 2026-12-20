@@ -11,7 +11,7 @@ import { addBatch } from './batches'
 import { lowLevel } from './stockRules'
 import { ALL, storeName } from '../core/shops'
 import { can } from '../core/perms'
-import { stockOf, addStock } from './levels'
+import { stockOf, addStock, holdsStock } from './levels'
 import { byId } from '../core/lookup'
 
 // Inventory (per shop)
@@ -25,7 +25,7 @@ export function Inventory({ db, setDb, user }) {
   const [adj, setAdj] = useState(null)
   const one = storeId !== ALL
   const tracked = db.items
-    .filter((i) => i.trackStock && !i.hasVariants)
+    .filter(holdsStock)
     .map((i) => ({ ...i, stock: stockOf(i, storeId), price: storeId === ALL ? i.price : priceOf(i, storeId) }))
   const [shownTracked, moreTracked] = useMore(tracked, [storeId, db.items.length].join('|'))
   const low = tracked
@@ -493,7 +493,7 @@ export function Inventory({ db, setDb, user }) {
 function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
   const [a, setA] = useState(adj)
   const [q, setQ] = useState('')
-  const tracked = db.items.filter((i) => i.trackStock && !i.hasVariants)
+  const tracked = db.items.filter(holdsStock)
   const matches = searchItems(
     tracked.filter((i) => !a.lines.some((l) => l.itemId === i.id)),
     q,

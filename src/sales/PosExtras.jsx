@@ -11,7 +11,7 @@ import { ItemThumb } from '../items/Items'
 import { rowButton } from '../core/ui'
 import { storeName } from '../core/shops'
 import { can } from '../core/perms'
-import { stockOf } from '../stock/levels'
+import { stockOf, holderOf } from '../stock/levels'
 
 export function PriceCheck({ db, storeId, user }) {
   const s = db.settings
@@ -43,6 +43,7 @@ export function PriceCheck({ db, storeId, user }) {
   }
   const it = hit?.item
   const full = it && db.items.find((x) => x.id === it.id)
+  const held = full && holderOf(db.items, full) // a variant of a shared stock reads the item's number
   const promo = it && it.price != null ? promoPriceFor(db, it, storeId, it.price) : null
   const showCost = can(db, user, 'pos.viewCost')
   return (
@@ -183,11 +184,11 @@ export function PriceCheck({ db, storeId, user }) {
                 ))
               ) : !it.trackStock ? (
                 <div className="muted small">Stock not tracked</div>
-              ) : it.sharedStock ? (
+              ) : held?.sharedStock ? (
                 <div className="row small" style={{ padding: '5px 0', borderBottom: '1px solid var(--line)' }}>
                   <span className="grow">All shops (one combined stock)</span>
-                  <span className="tnum" style={{ color: stockOf(full, storeId) <= 0 ? 'var(--danger)' : undefined }}>
-                    {fmtQty(it, stockOf(full, storeId))}
+                  <span className="tnum" style={{ color: stockOf(held, storeId) <= 0 ? 'var(--danger)' : undefined }}>
+                    {fmtQty(it, stockOf(held, storeId))}
                   </span>
                 </div>
               ) : (
@@ -202,8 +203,8 @@ export function PriceCheck({ db, storeId, user }) {
                     }}
                   >
                     <span className="grow">{storeName(db, st.id)}</span>
-                    <span className="tnum" style={{ color: stockOf(full, st.id) <= 0 ? 'var(--danger)' : undefined }}>
-                      {fmtQty(it, stockOf(full, st.id))}
+                    <span className="tnum" style={{ color: stockOf(held, st.id) <= 0 ? 'var(--danger)' : undefined }}>
+                      {fmtQty(it, stockOf(held, st.id))}
                     </span>
                   </div>
                 ))

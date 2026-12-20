@@ -25,7 +25,7 @@ export function AiReorder({ db, setDb, user, cloud, go }) {
       storeId === ALL
         ? []
         : db.items
-            .filter((i) => i.trackStock && !i.hasVariants && !i.bundle?.length)
+            .filter((i) => i.trackStock && !i.hasVariants && !i.stockFrom && !i.bundle?.length)
             .map((i) => {
               const st = stockOf(i, storeId),
                 inc = incomingOf(db, i.id, storeId),
