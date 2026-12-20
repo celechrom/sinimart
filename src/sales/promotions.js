@@ -85,10 +85,10 @@ export function applyPromos(lines, db, ctx) {
     used: Object.values(usedMap).map((u) => ({ ...u, amount: r2(u.amount) })),
   }
 }
-export function promoPriceFor(db, item, storeId, price) {
+export function promoPriceFor(db, item, storeId, price, now = new Date()) {
   const items = itemsById(db)
   let best = null
-  for (const p of activePromos(db, { storeId, member: false })) {
+  for (const p of activePromos(db, { storeId, member: false, now })) {
     if (!eligible(p, item, items)) continue
     if (p.type === 'price' && Number(p.price) < price) best = { label: p.name, price: Number(p.price) }
     if (p.type === 'percent') {
@@ -98,4 +98,25 @@ export function promoPriceFor(db, item, storeId, price) {
     if (p.type === 'multibuy') best = best || { label: `${p.qty} FOR RM${Number(p.price).toFixed(2)}`, multi: true }
   }
   return best
+}
+
+// The promotion shown on an item's tile (null: none). Worked out once and kept for the item's shop view (a new price
+// or category makes a new view) and, for a variant, its item's record; all of it worked out again when the
+// promotions, the shop or the day change (a promotion that starts or ends at midnight shows at the next redraw).
+export function tilePromos() {
+  let at = null,
+    kept = new WeakMap()
+  return (db, it, storeId, now = new Date()) => {
+    if (!db.promotions?.length || it.price == null) return null
+    const day = isoDay(now)
+    if (!at || at.promos !== db.promotions || at.storeId !== storeId || at.day !== day) {
+      at = { promos: db.promotions, storeId, day }
+      kept = new WeakMap()
+    }
+    const parent = it.parentId ? itemOf(itemsById(db), it.parentId) : null
+    let hit = kept.get(it)
+    if (!hit || hit.parent !== parent)
+      kept.set(it, (hit = { parent, best: promoPriceFor(db, it, storeId, it.price, now) }))
+    return hit.best
+  }
 }

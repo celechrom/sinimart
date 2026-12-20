@@ -31,7 +31,7 @@ import { logAudit } from '../core/audit'
 import { readCode, viewItems, variantsOf, levelsOf, levelPrice, searchItems } from '../items/catalog'
 import { byId } from '../core/lookup'
 import { unitsOf, fmtQty } from '../items/units'
-import { promoPriceFor } from './promotions'
+import { tilePromos } from './promotions'
 import { lowLevel, isBundle, bundleAvail } from '../stock/stockRules'
 import { cdsSend } from './cds'
 import { openDrawer as kickDrawer, printBill } from '../devices/printer'
@@ -218,13 +218,8 @@ export default function POS({
   }, [shopItems, cat, q, db.categories])
   const [shownItems, moreItems] = useMore(items, [cat, q, storeId, searching ? 1 : 0].join('|'))
   const kidsOf = (id) => (variantsOf(shopItems).get(id) || []).filter((i) => i.available !== false)
-  const promoCache = useMemo(() => new Map(), [db.promotions, storeId]) // eslint-disable-line
-  const promoOf = (it) => {
-    if (!db.promotions?.length || it.price == null) return null
-    // eslint-disable-next-line react-hooks/immutability -- a promotion price is worked out once per item, when its tile is first drawn
-    if (!promoCache.has(it.id)) promoCache.set(it.id, promoPriceFor(db, it, storeId, it.price))
-    return promoCache.get(it.id)
-  }
+  const tilePromo = useMemo(() => tilePromos(), [])
+  const promoOf = (it) => tilePromo(db, it, storeId)
 
   // Ticket ops
   // what is already on the ticket of one stock: variants that share a stock count together
