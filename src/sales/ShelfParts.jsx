@@ -1,5 +1,5 @@
-// The selling screen: the bar above the shelf (which shelf, edit) and the shelf of tiles itself.
-import { ChevronDown, Plus, Pencil, ScanBarcode, Search } from 'lucide-react'
+// The selling screen: the bar above the shelf (which shelf, edit), the editing bar, and the shelf of tiles itself.
+import { ChevronDown, Plus, Pencil, ScanBarcode, Search, Settings2, X, Check } from 'lucide-react'
 
 // (part of POS)
 export function ShelfBar({
@@ -189,5 +189,63 @@ export function ShelfArea({
         </div>
       )}
     </div>
+  )
+}
+
+// (part of POS)
+export function ShelfEditBar({ shelf, editing, setModal, fillShelf, db, selSlot, editShelf, setSelSlot, doneEditing }) {
+  return (
+    shelf &&
+    editing && (
+      <div className="page-edit">
+        <button className="btn sm" onClick={() => setModal({ type: 'shelfset' })}>
+          <Settings2 size={14} />
+          Shelf settings
+        </button>
+        <select
+          className="input sm"
+          aria-label="Fill empty squares"
+          value=""
+          onChange={(e) => {
+            fillShelf(e.target.value)
+            e.target.value = ''
+          }}
+        >
+          <option value="">Fill empty squares…</option>
+          <option value="best">Best sellers (last 30 days)</option>
+          {db.categories.map((c) => (
+            <option key={c.id} value={'cat:' + c.id}>
+              Category: {c.name}
+            </option>
+          ))}
+          <option value="cats">One tile per category</option>
+        </select>
+        {selSlot != null && (
+          <button
+            className="btn sm"
+            onClick={() => {
+              editShelf(shelf.id, (p) => {
+                p.tiles = { ...p.tiles }
+                delete p.tiles[selSlot]
+              })
+              setSelSlot(null)
+            }}
+          >
+            <X size={14} />
+            Remove tile
+          </button>
+        )}
+        <span className="grow" />
+        <button className="btn sm primary" onClick={doneEditing}>
+          <Check size={14} />
+          Done
+        </button>
+        <span className="small muted hint">
+          {selSlot != null
+            ? 'Tap another square to move the tile there'
+            : 'Tap + to add · tap a tile, then another square, to move it'}
+        </span>
+      </div>
+    )
   )
 }

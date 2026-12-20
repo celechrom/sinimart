@@ -1,9 +1,9 @@
-// Item import: the check screen shown before an import (what will be added and changed).
+// Item import: the paste box, and the check screen shown before an import (what will be added and changed).
 import { Modal, Field } from '../core/ui'
 import { ALL, storeName } from '../core/shops'
-import { previewItemImport, warningGroups } from './itemImport'
+import { previewItemImport, warningGroups, mapHeaders } from './itemImport'
 import { PackSizes } from './PackSizes'
-import { money } from '../core/format'
+import { money, parseTable } from '../core/format'
 
 // (part of Items)
 export function ImportPreview({ preview, setPreview, s, later, runImport, storeId, db, packsOf, recheck }) {
@@ -220,5 +220,61 @@ export function ImportPreview({ preview, setPreview, s, later, runImport, storeI
         </Modal>
       )
     })()
+  )
+}
+
+// (part of Items)
+export function PasteItems({ paste, setPaste, importRows }) {
+  return (
+    paste != null && (
+      <Modal
+        wide
+        title="Paste items from Excel or Google Sheets"
+        onClose={() => setPaste(null)}
+        footer={
+          <button
+            className="btn primary"
+            disabled={!paste.trim()}
+            onClick={() => {
+              importRows(parseTable(paste))
+              setPaste(null)
+            }}
+          >
+            CHECK & IMPORT
+          </button>
+        }
+      >
+        <div className="muted small" style={{ marginBottom: 8 }}>
+          In Excel, select your item list <b>including the heading row</b> (e.g. Name, Barcode, Price, Cost, Category,
+          Stock), copy, and paste here. Existing items are matched by barcode or SKU and updated. You see a check of
+          every row before anything is saved.
+        </div>
+        <textarea
+          className="input"
+          rows={12}
+          style={{ fontFamily: 'monospace', fontSize: 12 }}
+          value={paste}
+          onChange={(e) => setPaste(e.target.value)}
+          placeholder={'Name\tBarcode\tPrice\tCost\tCategory\tStock\nMILO 1KG\t9556001000059\t21.90\t17.20\tDRINKS\t24'}
+        />
+        {paste.trim() &&
+          (() => {
+            const t = parseTable(paste)
+            const map = mapHeaders(t[0] || [])
+            return (
+              <div className="small" style={{ marginTop: 8 }}>
+                {t.length - 1} rows · columns found:{' '}
+                {Object.keys(map).length ? (
+                  Object.entries(map)
+                    .map(([k]) => k)
+                    .join(', ')
+                ) : (
+                  <span style={{ color: 'var(--danger)' }}>none — the first row must be the headings</span>
+                )}
+              </div>
+            )
+          })()}
+      </Modal>
+    )
   )
 }

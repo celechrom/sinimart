@@ -6,10 +6,10 @@ import { money, downloadFile, toCsv, parseTable, uid, r2 } from '../core/format'
 import { useImage, deleteImage } from '../core/images'
 import { useMore } from '../core/more'
 import { useStore } from '../core/store'
-import { textOn, initials, toast, askConfirm, Toolbar, SearchBox, Modal, rowButton } from '../core/ui'
+import { textOn, initials, toast, askConfirm, Toolbar, SearchBox, rowButton } from '../core/ui'
 import { askScan } from '../devices/Scanner'
 import { matchesText, levelsOf, findCode, priceOf } from './catalog'
-import { packFactors, importItemRows, packGroups, previewItemImport, mapHeaders } from './itemImport'
+import { packFactors, importItemRows, packGroups, previewItemImport } from './itemImport'
 import { costPctOf } from '../sales/ticket'
 import { fixPastCost } from './costPct'
 import { recordPrice, queueTag } from './priceHistory'
@@ -20,7 +20,7 @@ import { NewItemFromPhoto } from '../ai/NewItemFromPhoto'
 import { ALL, storeName } from '../core/shops'
 import { can } from '../core/perms'
 import { stockOf, addStock, setStock, holderOf } from '../stock/levels'
-import { ImportPreview } from './ImportPreview'
+import { ImportPreview, PasteItems } from './ImportPreview'
 
 export function ItemThumb({ db, item, size = 32 }) {
   const img = useImage(item.image)
@@ -654,58 +654,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
           </>
         )}
       </div>
-      {paste != null && (
-        <Modal
-          wide
-          title="Paste items from Excel or Google Sheets"
-          onClose={() => setPaste(null)}
-          footer={
-            <button
-              className="btn primary"
-              disabled={!paste.trim()}
-              onClick={() => {
-                importRows(parseTable(paste))
-                setPaste(null)
-              }}
-            >
-              CHECK & IMPORT
-            </button>
-          }
-        >
-          <div className="muted small" style={{ marginBottom: 8 }}>
-            In Excel, select your item list <b>including the heading row</b> (e.g. Name, Barcode, Price, Cost, Category,
-            Stock), copy, and paste here. Existing items are matched by barcode or SKU and updated. You see a check of
-            every row before anything is saved.
-          </div>
-          <textarea
-            className="input"
-            rows={12}
-            style={{ fontFamily: 'monospace', fontSize: 12 }}
-            value={paste}
-            onChange={(e) => setPaste(e.target.value)}
-            placeholder={
-              'Name\tBarcode\tPrice\tCost\tCategory\tStock\nMILO 1KG\t9556001000059\t21.90\t17.20\tDRINKS\t24'
-            }
-          />
-          {paste.trim() &&
-            (() => {
-              const t = parseTable(paste)
-              const map = mapHeaders(t[0] || [])
-              return (
-                <div className="small" style={{ marginTop: 8 }}>
-                  {t.length - 1} rows · columns found:{' '}
-                  {Object.keys(map).length ? (
-                    Object.entries(map)
-                      .map(([k]) => k)
-                      .join(', ')
-                  ) : (
-                    <span style={{ color: 'var(--danger)' }}>none — the first row must be the headings</span>
-                  )}
-                </div>
-              )
-            })()}
-        </Modal>
-      )}
+      <PasteItems paste={paste} setPaste={setPaste} importRows={importRows} />
       <ImportPreview
         preview={preview}
         setPreview={setPreview}

@@ -2,21 +2,17 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useMore } from '../core/more'
 import {
   Menu,
-  Search,
   X,
   UserPlus,
   UserCheck,
   MoreVertical,
-  Percent,
   ShoppingCart,
   Tag,
   Undo2,
   GraduationCap,
-  Check,
   ChevronLeft,
   Layers,
   MessageSquare,
-  Settings2,
 } from 'lucide-react'
 import { money, r2, uid, TILE_COLORS, rightNow } from '../core/format'
 import { calcTicket, isVariableDisc, discLabel, costPctOf, MAX_QTY } from './ticket'
@@ -58,15 +54,17 @@ import {
 } from './TicketPrompts'
 import { CustomerModal } from './CustomerModal'
 import { OpenTicketsModal } from './OpenTicketsModal'
-import { ItemTile, ItemRow } from './ItemTile'
+import { ItemTile } from './ItemTile'
 import { TicketLines } from './TicketLines'
 import { ShelfSettings } from './ShelfSettings'
 import { CategoryChips } from './CategoryChips'
 import { ticketRecord } from './ticketRecord'
 import { can, roleOf } from '../core/perms'
 import { withLog, withLogs } from './ticketEvents'
-import { ShelfBar, ShelfArea } from './ShelfParts'
+import { ShelfBar, ShelfArea, ShelfEditBar } from './ShelfParts'
 import { TicketLinePopup } from './TicketLinePopup'
+import { SearchGrid } from './SearchGrid'
+import { TicketDiscounts } from './TicketDiscounts'
 
 export default function POS({
   db,
@@ -914,60 +912,23 @@ export default function POS({
           {searching ? (
             <>
               {!q && <CategoryChips cats={browseCats} cat={cat} onPick={setCat} all={allCats} setAll={setAllCats} />}
-              <div className={'pos-grid' + (itemLayout === 'list' && (q || cat !== 'discounts') ? ' as-list' : '')}>
-                {cat === 'discounts' && !q ? (
-                  !discounts.length ? (
-                    <div className="empty" style={{ gridColumn: '1/-1' }}>
-                      <Tag size={36} />
-                      No discounts yet{can(db, user, 'bo.items') ? ' — add them in Back Office → Discounts' : ''}
-                    </div>
-                  ) : (
-                    discounts.map((d) => {
-                      const on = ticket.discountIds.includes(d.id)
-                      return (
-                        <button
-                          key={d.id}
-                          className="tile"
-                          aria-pressed={on}
-                          onClick={() => discountTap(d)}
-                          style={on ? { outline: '3px solid var(--brand)' } : null}
-                        >
-                          <div className="swatch" style={{ background: '#5d6b79' }}>
-                            <Tag size={34} />
-                          </div>
-                          <div className="meta">
-                            <div className="n">{d.name}</div>
-                            <div className="p">
-                              {discLabel(d, on ? ticket.discountVals : null, m)}
-                              {on ? ' · applied' : ''}
-                            </div>
-                          </div>
-                        </button>
-                      )
-                    })
-                  )
-                ) : items.length ? (
-                  [
-                    ...shownItems.map((it) =>
-                      itemLayout === 'list' ? (
-                        <ItemRow key={it.id} {...tileOf(it)} onTap={onItemTap} />
-                      ) : (
-                        <ItemTile key={it.id} {...tileOf(it)} sets={setsOf(it)} onTap={onItemTap} />
-                      ),
-                    ),
-                    moreItems,
-                  ]
-                ) : (
-                  <div className="empty" style={{ gridColumn: '1/-1' }}>
-                    <Search size={36} />
-                    {!db.items.length
-                      ? `No items yet${can(db, user, 'bo.items') ? ' — add them in Back Office → Item list' : ''}`
-                      : q
-                        ? `No items match "${q}"`
-                        : 'No items in this category'}
-                  </div>
-                )}
-              </div>
+              <SearchGrid
+                itemLayout={itemLayout}
+                q={q}
+                cat={cat}
+                discounts={discounts}
+                db={db}
+                user={user}
+                items={items}
+                ticket={ticket}
+                discountTap={discountTap}
+                m={m}
+                shownItems={shownItems}
+                tileOf={tileOf}
+                onItemTap={onItemTap}
+                setsOf={setsOf}
+                moreItems={moreItems}
+              />
             </>
           ) : (
             <>
@@ -984,57 +945,17 @@ export default function POS({
                 editing={editing}
                 openSearch={openSearch}
               />
-              {shelf && editing && (
-                <div className="page-edit">
-                  <button className="btn sm" onClick={() => setModal({ type: 'shelfset' })}>
-                    <Settings2 size={14} />
-                    Shelf settings
-                  </button>
-                  <select
-                    className="input sm"
-                    aria-label="Fill empty squares"
-                    value=""
-                    onChange={(e) => {
-                      fillShelf(e.target.value)
-                      e.target.value = ''
-                    }}
-                  >
-                    <option value="">Fill empty squares…</option>
-                    <option value="best">Best sellers (last 30 days)</option>
-                    {db.categories.map((c) => (
-                      <option key={c.id} value={'cat:' + c.id}>
-                        Category: {c.name}
-                      </option>
-                    ))}
-                    <option value="cats">One tile per category</option>
-                  </select>
-                  {selSlot != null && (
-                    <button
-                      className="btn sm"
-                      onClick={() => {
-                        editShelf(shelf.id, (p) => {
-                          p.tiles = { ...p.tiles }
-                          delete p.tiles[selSlot]
-                        })
-                        setSelSlot(null)
-                      }}
-                    >
-                      <X size={14} />
-                      Remove tile
-                    </button>
-                  )}
-                  <span className="grow" />
-                  <button className="btn sm primary" onClick={doneEditing}>
-                    <Check size={14} />
-                    Done
-                  </button>
-                  <span className="small muted hint">
-                    {selSlot != null
-                      ? 'Tap another square to move the tile there'
-                      : 'Tap + to add · tap a tile, then another square, to move it'}
-                  </span>
-                </div>
-              )}
+              <ShelfEditBar
+                shelf={shelf}
+                editing={editing}
+                setModal={setModal}
+                fillShelf={fillShelf}
+                db={db}
+                selSlot={selSlot}
+                editShelf={editShelf}
+                setSelSlot={setSelSlot}
+                doneEditing={doneEditing}
+              />
               <ShelfArea
                 shelf={shelf}
                 editing={editing}
@@ -1326,53 +1247,14 @@ export default function POS({
                 if (!blockVoid(l)) removeLine(l.key)
               }}
             />
-            {calc.lines.length > 0 && (
-              <div style={{ padding: '8px 0' }}>
-                {ticket.discountIds.map((id) => {
-                  const d = db.discounts.find((x) => x.id === id)
-                  const vary = isVariableDisc(d)
-                  return (
-                    d && (
-                      <div className="tsum" key={id}>
-                        <span style={{ color: 'var(--brand-700)' }}>
-                          <Percent size={12} /> {d.name}
-                          {vary && (
-                            <>
-                              {' '}
-                              <button
-                                className="btn sm ghost"
-                                title="Change the value"
-                                onClick={() => setModal({ type: 'dval', d })}
-                              >
-                                {discLabel(d, ticket.discountVals, m)}
-                              </button>
-                            </>
-                          )}
-                        </span>
-                        <button className="btn sm ghost" onClick={() => toggleTicketDiscount(id)}>
-                          remove
-                        </button>
-                      </div>
-                    )
-                  )
-                })}
-                {calc.discountTotal > 0 && (
-                  <div className="tsum">
-                    <span>Discounts</span>
-                    <span className="tnum">-{m(calc.discountTotal)}</span>
-                  </div>
-                )}
-                {calc.taxBreak.map((t) => (
-                  <div className="tsum" key={t.id}>
-                    <span>
-                      {t.name}
-                      {t.inclusive ? ' (included)' : ''}
-                    </span>
-                    <span className="tnum">{m(t.amount)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
+            <TicketDiscounts
+              calc={calc}
+              ticket={ticket}
+              db={db}
+              setModal={setModal}
+              m={m}
+              toggleTicketDiscount={toggleTicketDiscount}
+            />
           </div>
           <div className="tsum total">
             <span>{calc.total < 0 ? 'To give back' : 'Total'}</span>
