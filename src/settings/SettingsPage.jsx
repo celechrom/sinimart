@@ -23,6 +23,7 @@ import {
   saveTax,
 } from './settingsRules'
 import { DangerZone } from './DangerZone'
+import { storedOf } from '../core/sorted'
 
 const SET_TABS = [
   ['shop', 'Shop rules'],
@@ -538,7 +539,7 @@ export function SettingsPage({ db, setDb, cloud, user }) {
               onClick={() =>
                 downloadFile(
                   `sinimart-backup-${new Date().toISOString().slice(0, 10)}.json`,
-                  JSON.stringify(db),
+                  JSON.stringify(storedOf(db)),
                   'application/json',
                 )
               }

@@ -6,6 +6,7 @@ import { logAudit } from '../core/audit'
 import { toast, Modal, Field } from '../core/ui'
 import { Download, Check } from 'lucide-react'
 import { roleOf } from '../core/perms'
+import { storedOf } from '../core/sorted'
 
 // wiping sales is the owner's call only, needs a backup first, the owner PIN and the shop name typed out.
 // Receipt numbers keep counting up (never start again at 1), and the wipe is written in the audit log.
@@ -28,7 +29,7 @@ export function DangerZone({ db, setDb, user }) {
   const backup = () => {
     downloadFile(
       `sinimart-backup-before-clear-${new Date().toISOString().slice(0, 10)}.json`,
-      JSON.stringify(db),
+      JSON.stringify(storedOf(db)),
       'application/json',
     )
     setBacked(true)

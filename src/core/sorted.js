@@ -43,6 +43,9 @@ function settingsView(s) {
   return v
 }
 const viewCache = new WeakMap()
+const storedData = new WeakMap() // view → the data as kept
+// the data as kept (a backup is written from it, in the order the lists are kept); data that is not a view is itself
+export const storedOf = (v) => storedData.get(v) || v
 export function sortedView(db) {
   if (!db || typeof db !== 'object') return db
   if (viewCache.has(db)) return viewCache.get(db)
@@ -50,5 +53,6 @@ export function sortedView(db) {
   for (const k of LISTS) v[k] = sortList(db[k], (l) => [...l].sort(byName))
   if (db.settings?.priceLevels?.length > 1) v.settings = settingsView(db.settings)
   viewCache.set(db, v)
+  storedData.set(v, db)
   return v
 }
