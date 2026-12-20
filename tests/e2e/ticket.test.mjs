@@ -193,7 +193,7 @@ test('the ticket history shows who added and changed each item', { timeout: 6000
 })
 
 test(
-  'a ticket line slid to the left shows REMOVE; a tap on a line closes it again, and Remove takes the line off',
+  'a ticket line slid to the left shows REMOVE; a tap on a line closes it again, Remove takes the line off, and the next tap works',
   {
     timeout: 60000,
   },
@@ -225,19 +225,37 @@ test(
       await lines.nth(k).dispatchEvent('pointerup', { clientX: x + by, clientY: y, bubbles: true })
       await page.waitForTimeout(250)
     }
+    // (a finger: no click follows a slide. A mouse: the browser clicks at the end of the same press.)
     await slide(0, -90)
     assert.equal(await slid(0), -100, 'the line stays open, showing REMOVE')
     assert.equal(await slid(1), 0)
-    // the tap that ends the slide does nothing more; the next tap on a line closes the open one instead of opening the line
-    await lines.nth(0).click()
+    // the next tap on a line closes the open one instead of opening the line
     await lines.nth(1).click()
     await page.waitForTimeout(250)
     assert.equal(await slid(0), 0, 'a tap closed it')
     assert.equal(await page.locator('.modal').count(), 0, 'no line was opened by that tap')
-    // a short slide falls back
+    // a short slide falls back, and the next tap opens the line as usual
     await slide(0, -30)
     assert.equal(await slid(0), 0)
-    await lines.nth(0).click() // (the tap that ended that slide)
+    await lines.nth(0).click()
+    await page.locator('.modal').waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('.modal').waitFor({ state: 'detached' })
+    // with a mouse: the click that ends the slide does not open the line
+    {
+      const box = await lines.nth(0).boundingBox()
+      const y = box.y + box.height / 2,
+        x = box.x + box.width / 2
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      for (let dx = 15; dx <= 90; dx += 15) await page.mouse.move(x - dx, y)
+      await page.mouse.up()
+      await page.waitForTimeout(250)
+      assert.equal(await slid(0), -100)
+      assert.equal(await page.locator('.modal').count(), 0, 'the end of the slide opened nothing')
+      await lines.nth(1).click() // closes it
+      await page.waitForTimeout(250)
+    }
     // slid open again, Remove takes that line off the ticket and only that one
     await slide(0, -90)
     await page.locator('.ticket .tline-wrap').nth(0).locator('.tline-del').click({ force: true })
@@ -245,6 +263,9 @@ test(
     assert.equal(await lines.count(), 1)
     assert.match(await lines.nth(0).innerText(), /RICE|BERAS/i)
     assert.equal(await slid(0), 0)
+    // and the next tap on a line opens it (it used to do nothing)
+    await lines.nth(0).click()
+    await page.locator('.modal').waitFor({ timeout: 3000 })
     assert.deepEqual(d.errors, [])
     await d.context.close()
   },

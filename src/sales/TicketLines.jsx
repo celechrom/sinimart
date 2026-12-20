@@ -42,6 +42,8 @@ export function TicketLines({ lines, db, showAdder, swipe, setSwipe, onOpen, onR
           transition: drag.current?.key === l.key ? 'none' : 'transform .15s',
         }}
         onPointerDown={(e) => {
+          // a new press: a slide before it is over (a finger gets no click at the end of a slide, a mouse does)
+          dragged.current = false
           drag.current = {
             key: l.key,
             x: e.clientX,
