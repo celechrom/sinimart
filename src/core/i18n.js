@@ -46,11 +46,9 @@ const PATTERNS = MS_PATTERNS.map(([re, rep]) => ({ re, rep, start: fixedStart(re
 function toMalay(raw) {
   const key = raw.trim()
   if (!key) return raw
-  let out = MS[key]
-  if (out === undefined && /[a-z]/.test(key) && key === key.toUpperCase()) {
-    const v = MS[cap(key)]
-    if (v !== undefined) out = v.toUpperCase()
-  }
+  // (own entries only: every object also has words like "toString"). Texts in capitals have entries of their own; a
+  // general "capitals → translate the normal form" rule would also translate names the owner typed in capitals.
+  let out = Object.hasOwn(MS, key) ? MS[key] : undefined
   if (out === undefined)
     for (const p of PATTERNS) {
       if ((!p.start || key.startsWith(p.start)) && p.re.test(key)) {
@@ -61,7 +59,6 @@ function toMalay(raw) {
   if (out === undefined) return raw
   return raw.replace(key, out)
 }
-const cap = (k) => k.charAt(0) + k.slice(1).toLowerCase()
 // The same texts are drawn again and again: an answer is worked out once and remembered (the newest few thousand).
 const answers = new Map()
 const MAX_ANSWERS = 5000

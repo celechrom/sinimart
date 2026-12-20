@@ -20,6 +20,13 @@ export const MS = {
   Declined: 'Ditolak',
   Decline: 'Tolak',
   'Cancel request': 'Batal permintaan',
+  // stock transfer buttons written in capitals
+  DECLINE: 'TOLAK',
+  'CANCEL REQUEST': 'BATAL PERMINTAAN',
+  'CANCEL TRANSFER': 'BATAL PINDAHAN',
+  'YES, RECEIVED SHORT': 'YA, DITERIMA KURANG',
+  'YES, RECEIVED MORE': 'YA, DITERIMA LEBIH',
+  SEND: 'HANTAR',
   'Transfer stock': 'Pindah stok',
   Transfer: 'Pindahan',
   Items: 'Barang',
