@@ -136,6 +136,7 @@ export function demoDb() {
       predefinedTickets: ['Counter 1', 'Counter 2', 'Delivery', 'Phone order'],
       requireShift: false,
       shiftRuleV2: true,
+      onceManagerDocs: true, // (a new shop needs none of the once-only steps)
       cashNeedsShift: false,
       nextReceiptNo: 1,
       darkMode: false,

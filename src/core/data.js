@@ -87,6 +87,8 @@ export function seedDb() {
       nextReceiptNo: 1,
       darkMode: false,
       demo: false,
+      // a new shop needs none of the once-only steps (onceSteps): they are done
+      onceManagerDocs: true,
     },
     categories: [],
     items: [],

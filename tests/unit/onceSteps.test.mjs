@@ -42,12 +42,30 @@ test('once the mark is saved, the step does not run again (the owner can turn it
   assert.equal(manager(again).boPerms.documents, false)
 })
 
-test('an empty shop carries no once-only mark, so the step is judged on what is saved', () => {
-  assert.equal(Object.keys(seedDb().settings).filter((k) => k.startsWith('once')).length, 0)
+test('a new shop starts with every once-only step done, and its marks never stop a step on a saved shop', () => {
+  assert.equal(seedDb().settings.onceManagerDocs, true)
+  const saved = shopFromBefore()
+  assert.equal(saved.settings.onceManagerDocs, undefined)
+  assert.equal(manager(migrate(saved)).boPerms.documents, true)
 })
 
 test('a shop whose saved settings already carry the mark is left as it is', () => {
   const saved = shopFromBefore()
   saved.settings.onceManagerDocs = true
   assert.equal(manager(migrate(saved)).boPerms.documents, undefined)
+})
+
+test("a new shop's next start changes nothing in its settings or roles (so no whole copy is written again)", () => {
+  const first = seedDb()
+  const next = migrate(structuredClone(first))
+  assert.deepEqual(next.settings, first.settings)
+  assert.deepEqual(next.roles, first.roles)
+})
+
+test("the practice shop's next start changes nothing in its settings or roles either", async () => {
+  const { demoDb } = await import('../../src/core/demo.js')
+  const first = demoDb()
+  const next = migrate(structuredClone(first))
+  assert.deepEqual(next.settings, first.settings)
+  assert.deepEqual(next.roles, first.roles)
 })
