@@ -46,6 +46,7 @@ test(
       'Net sales',
       'Cost price',
       'Gross profit',
+      'Receipts',
     ])
     // net sales − cost price = gross profit, on the screen
     const num = (t) => Number(t.replace(/[^\d.-]/g, ''))
@@ -75,6 +76,7 @@ test(
       'Discounts',
       'Paid by voucher',
       'Net sales',
+      'Receipts',
     ])
     assert.deepEqual(d.errors, [])
     await context.close()
@@ -114,3 +116,39 @@ test(
     await context.close()
   },
 )
+
+test('the sales summary counts the receipts given out, and draws them day by day', { timeout: 120000 }, async () => {
+  const d = await device(browser, { width: 1280, height: 800 })
+  const { page, context } = d
+  await page.goto(server.url + '/backoffice.html')
+  await page.waitForSelector('.login')
+  await page.keyboard.type('1234')
+  await page.waitForSelector('.bo-main')
+  await page.evaluate(() => {
+    location.hash = 'dashboard'
+  })
+  await page.locator('.kpis').waitFor()
+  // the card: a count, not money, the same as the line above the chart
+  const count = await kpi(page, 'Receipts')
+  assert.match(count, /^\d+$/)
+  const line = await page.getByText(/\d+ receipts? · avg sale/).innerText()
+  assert.equal(line.match(/^(\d+) receipt/)[1], count)
+  // tapping it draws the receipts by day; each day's bar holds a whole number, and the days add up to the card
+  await page
+    .locator('.kpi')
+    .filter({ hasText: /^Receipts/ })
+    .click()
+  await page.getByText('Receipts by day').waitFor()
+  const bars = await page.locator('[data-bar]').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label')))
+  const perDay = bars.map((b) => b.split(': ').pop())
+  assert.ok(
+    perDay.every((n) => /^\d+$/.test(n)),
+    'a count on every day: ' + perDay.join(' '),
+  )
+  assert.equal(
+    perDay.reduce((a, n) => a + Number(n), 0),
+    Number(count),
+  )
+  assert.deepEqual(d.errors, [])
+  await context.close()
+})

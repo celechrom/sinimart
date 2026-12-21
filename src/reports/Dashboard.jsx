@@ -38,7 +38,9 @@ export function Dashboard({ db, user }) {
           ['profit', 'Gross profit'],
         ]
       : []),
-  ].map(([key, l]) => [key, l, k[key], kp[key]])
+    ['receipts', 'Receipts'], // (sales given out, a count: not money)
+  ].map(([key, l]) => [key, l, key === 'receipts' ? k.count : k[key], key === 'receipts' ? kp.count : kp[key]])
+  const shown = (key) => (key === 'receipts' ? (n) => String(n) : m)
   const byStore =
     storeId === ALL
       ? db.stores.map((st) => ({
@@ -73,6 +75,7 @@ export function Dashboard({ db, user }) {
       return r.type === 'sale' ? r.lines.filter((l) => l.qty > 0).reduce((b, l) => b + l.gross, 0) : 0
     if (metric === 'refunds')
       return -(r.type === 'refund' ? r.subtotal : r.lines.filter((l) => l.qty < 0).reduce((b, l) => b + l.gross, 0))
+    if (metric === 'receipts') return r.type === 'sale' ? 1 : 0
     if (metric === 'discounts') return r.discountTotal
     if (metric === 'voucher') return n * (1 - keep)
     if (metric === 'cost') return r.costTotal * keep
@@ -170,9 +173,9 @@ export function Dashboard({ db, user }) {
               aria-pressed={metric === key}
             >
               <div className="l">{l}</div>
-              <div className="v">{m(v)}</div>
+              <div className="v">{shown(key)(v)}</div>
               <div className="small muted">
-                {m(pv)} prev. <Delta now={v} prev={pv} />
+                {shown(key)(pv)} prev. <Delta now={v} prev={pv} />
               </div>
             </div>
           ))}
@@ -188,7 +191,7 @@ export function Dashboard({ db, user }) {
             </span>
           </div>
           {sales.length ? (
-            <BarChart data={buckets} fmt={m} />
+            <BarChart data={buckets} fmt={shown(metric)} whole={metric === 'receipts'} />
           ) : (
             <div className="empty">No sales in this period. Pick other dates above.</div>
           )}
@@ -270,7 +273,8 @@ function niceStep(raw) {
   const n = raw / p
   return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p
 }
-function BarChart({ data, fmt }) {
+// whole: the values are counts, so the scale goes up in whole numbers
+function BarChart({ data, fmt, whole }) {
   const [hover, setHover] = useState(null)
   // one bar is in the Tab order; the arrow keys go from bar to bar (a tap shows a bar's amount too)
   const [at, setAt] = useState(null)
@@ -288,7 +292,7 @@ function BarChart({ data, fmt }) {
     P = { l: 56, r: 8, t: 10, b: 26 }
   const hi = Math.max(0, ...data.map((d) => d.v)),
     lo = Math.min(0, ...data.map((d) => d.v))
-  const step = niceStep(Math.max(1, hi - lo) / 4)
+  const step = whole ? Math.max(1, Math.round(niceStep(Math.max(1, hi - lo) / 4))) : niceStep(Math.max(1, hi - lo) / 4)
   const top = Math.max(step, Math.ceil(hi / step) * step),
     bot = Math.floor(lo / step) * step
   const iw = W - P.l - P.r,
