@@ -11,6 +11,7 @@ const FLAG = {
   unmatched: ['Pick item', 'red'],
   check: ['Check match', ''],
   math: ['Qty × price ≠ amount', ''],
+  fromTotal: ['Cost worked out from the line total', ''],
   repaired: ['Decimal point fixed', ''],
   price: ['Cost differs from usual', ''],
 }
@@ -370,6 +371,7 @@ export function ReviewLines({
                         upd(r.key, {
                           unitPrice: e.target.value === '' ? null : e.target.value,
                           amount: null,
+                          fromTotal: false,
                           mathOk: null,
                           repaired: false,
                         })

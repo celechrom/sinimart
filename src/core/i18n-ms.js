@@ -20,6 +20,7 @@ export const MS = {
   Declined: 'Ditolak',
   Decline: 'Tolak',
   'Cancel request': 'Batal permintaan',
+  'Cost worked out from the line total': 'Kos dikira daripada jumlah baris',
   // stock transfer buttons written in capitals
   DECLINE: 'TOLAK',
   'CANCEL REQUEST': 'BATAL PERMINTAAN',

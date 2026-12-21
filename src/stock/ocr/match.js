@@ -196,7 +196,8 @@ export function inferPack(row, item, learnedPack) {
 export function draftFromRows(header, rows, db) {
   const known = (db.suppliers || []).find((s) => normText(s.name) === normText(header.supplier))
   const supplier = known ? known.name : header.supplier
-  const out = rows.map((r, i) => {
+  const out = rows.map((row, i) => {
+    const r = fromTotal(row) // (the usual-cost check and the pack guess use the cost that comes to the total)
     const m = matchRow(r, db, supplier)
     const item = db.items.find((x) => x.id === m.itemId)
     const byPieces = !!m.byPieces
@@ -229,8 +230,22 @@ export function draftFromRows(header, rows, db) {
   return { supplier, invoiceNo: header.invoiceNo, invoiceDate: header.date, invoiceTotal: header.total, rows: fixed }
 }
 
+// A line's total is what was paid, so qty × unit cost must come to it (to the sen). When they disagree, the unit cost
+// is worked out from the total: a price per kg on a line counted in pieces, a list price before a discount, a price
+// misread. Goods returned (a minus quantity) have a minus total. No quantity or no total read: left as it is.
+export function fromTotal(r) {
+  const qty = Number(r.qty) || 0
+  if (r.amount == null || r.amount === '' || !qty) return r
+  const amount = Math.abs(Number(r.amount)) * Math.sign(qty)
+  const unitPrice = r.unitPrice == null || r.unitPrice === '' ? null : Number(r.unitPrice)
+  if (unitPrice != null && Math.round(qty * unitPrice * 100) === Math.round(amount * 100))
+    return amount === Number(r.amount) ? r : { ...r, amount }
+  return { ...r, amount, unitPrice: Math.round((amount / qty) * 10000) / 10000, fromTotal: true }
+}
+
 // Recompute derived fields + review flags for a row
 export function makeRow(r) {
+  r = fromTotal(r)
   const pack = Number(r.packSize) || 1
   const qty = Number(r.qty) || 0
   const unitPrice = r.unitPrice == null || r.unitPrice === '' ? null : Number(r.unitPrice)
@@ -246,7 +261,9 @@ export function makeRow(r) {
   const flags = []
   if (!r.itemId) flags.push('unmatched')
   else if (r.score < MATCH_OK && !r.confirmed) flags.push('check')
-  if (r.mathOk === false) flags.push('math')
+  const adds = amount != null && unitPrice != null && Math.round(qty * unitPrice * 100) === Math.round(amount * 100)
+  if (r.mathOk === false && !adds) flags.push('math')
+  if (r.fromTotal) flags.push('fromTotal')
   if (r.repaired) flags.push('repaired')
   if (r.priceOk === false) flags.push('price')
   if (byPieces)
