@@ -6,7 +6,9 @@ import { askConfirm, toast } from '../core/ui'
 import { roundPrice } from '../items/priceHistory'
 import { aiCall, aiReady, DAY } from './ai'
 import { Sparkles, TrendingUp, ShoppingBasket } from 'lucide-react'
-import { addStock, stockOf } from '../stock/levels'
+import { stockOf } from '../stock/levels'
+import { mergeItems, leftovers, mergeTarget, finishMerges } from '../items/mergeRules'
+import { searchItems } from '../items/catalog'
 
 // Item check-up
 const isSellable = (i) => !i.hasVariants
@@ -47,41 +49,87 @@ export function soldTogether(db, days = 60) {
     .slice(0, 30)
 }
 
-// merge items that are the same product typed twice
-export function mergeItems(d, keepId, otherIds, newName) {
-  const keep = d.items.find((i) => i.id === keepId)
-  if (!keep) return 0
-  let n = 0
-  for (const oid of otherIds) {
-    const o = d.items.find((i) => i.id === oid)
-    if (!o || o === keep) continue
-    const codes = new Set([keep.barcode, ...(keep.barcodes || [])].filter(Boolean))
-    if (!keep.barcode && o.barcode) keep.barcode = o.barcode
-    for (const c of [o.barcode, ...(o.barcodes || [])].filter(Boolean))
-      if (!codes.has(c) && c !== keep.barcode) {
-        keep.barcodes = [...(keep.barcodes || []), c]
-        codes.add(c)
-      }
-    for (const [sid, q] of Object.entries(o.stockBy || {})) if (Number(q)) addStock(keep, sid, Number(q))
-    for (const b of d.batches || []) if (b.itemId === o.id) b.itemId = keep.id
-    for (const k of ['categoryId', 'sku', 'image']) if (!keep[k] && o[k]) keep[k] = o[k]
-    if (!Number(keep.cost) && Number(o.cost)) keep.cost = o.cost
-    if (!(Number(keep.price) > 0) && Number(o.price) > 0) keep.price = o.price
-    const used =
-      (d.receipts || []).some((r) => r.lines.some((l) => l.itemId === o.id)) ||
-      (d.purchaseOrders || []).some((p) => (p.lines || []).some((l) => l.itemId === o.id)) ||
-      (d.receivings || []).some((r) => (r.rows || []).some((l) => l.itemId === o.id))
-    if (used) {
-      o.stockBy = {}
-      o.available = false
-      o.barcode = ''
-      o.barcodes = []
-      o.name = o.name + ' (merged)'
-    } else d.items = d.items.filter((i) => i.id !== o.id)
-    n++
+// Items a merge before 21 Dec 2026 left hidden as "NAME (merged)" (they had been sold): the item each went into is
+// chosen (found from its old barcode when it can be), then the merge is finished
+function EarlierMerges({ db, setDb }) {
+  const list = leftovers(db)
+  const [into, setInto] = useState({}) // leftover id → id of the item chosen
+  const [open, setOpen] = useState(null),
+    [q, setQ] = useState('')
+  if (!list.length) return null
+  const target = (i) => (into[i.id] ? db.items.find((x) => x.id === into[i.id]) : mergeTarget(db, i))
+  const ready = list.filter((i) => target(i))
+  const shown = db.items.filter((i) => i.available !== false && !i.hasVariants && !/\(merged\)\s*$/i.test(i.name || ''))
+  const finish = async () => {
+    const n = ready.length
+    if (
+      !(await askConfirm(
+        `Finish ${n} merge${n === 1 ? '' : 's'}? Their sales, stock and history move to the items chosen, and the (merged) items are removed.`,
+      ))
+    )
+      return
+    const pairs = ready.map((i) => [i.id, target(i).id])
+    setDb((d) => {
+      finishMerges(d, pairs)
+      return d
+    })
+    toast(`${n} merge${n === 1 ? '' : 's'} finished`)
   }
-  if (newName) keep.name = newName
-  return n
+  return (
+    <div className="card card-pad" style={{ marginBottom: 14 }}>
+      <h3 style={{ marginTop: 0 }}>Earlier merges to finish</h3>
+      <div className="small muted" style={{ marginBottom: 8 }}>
+        These items were merged before but kept hidden, because they had been sold. Choose the item each one went into,
+        then finish: its sales, stock and history move there, and it is removed.
+      </div>
+      <div className="tbl-wrap">
+        <table className="tbl">
+          <tbody>
+            {list.map((i) => (
+              <tr key={i.id}>
+                <td data-notr>{i.name}</td>
+                <td>
+                  {open === i.id ? (
+                    <div>
+                      <input
+                        className="input"
+                        autoFocus
+                        aria-label="Find the item it went into"
+                        placeholder="Name, SKU, barcode"
+                        value={q}
+                        onChange={(e) => setQ(e.target.value)}
+                      />
+                      {searchItems(shown, q, 6).map((x) => (
+                        <button
+                          key={x.id}
+                          className="btn small"
+                          style={{ display: 'block', marginTop: 4 }}
+                          onClick={() => {
+                            setInto({ ...into, [i.id]: x.id })
+                            setOpen(null)
+                            setQ('')
+                          }}
+                        >
+                          <span data-notr>{x.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <button className="linkbtn" onClick={() => setOpen(i.id)}>
+                      {target(i) ? <span data-notr>{target(i).name}</span> : 'Choose the item it went into'}
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button className="btn primary" style={{ marginTop: 10 }} disabled={!ready.length} onClick={finish}>
+        Finish {ready.length} of {list.length}
+      </button>
+    </div>
+  )
 }
 
 function DupeGroup({ g, db, setDb, done }) {
@@ -285,6 +333,7 @@ export function ItemCheckup({ db, setDb, cloud, go }) {
         </div>
       )}
 
+      {tab === 'dupes' && <EarlierMerges db={db} setDb={setDb} />}
       {tab === 'dupes' && (
         <div className="card card-pad">
           <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>

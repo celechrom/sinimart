@@ -21,6 +21,11 @@ export const MS = {
   Decline: 'Tolak',
   'Cancel request': 'Batal permintaan',
   'Cost worked out from the line total': 'Kos dikira daripada jumlah baris',
+  'Earlier merges to finish': 'Gabungan lama untuk diselesaikan',
+  'These items were merged before but kept hidden, because they had been sold. Choose the item each one went into, then finish: its sales, stock and history move there, and it is removed.':
+    'Item ini telah digabungkan sebelum ini tetapi disorokkan kerana sudah dijual. Pilih item yang menerimanya, kemudian selesaikan: jualan, stok dan sejarahnya dipindahkan ke situ, dan item ini dibuang.',
+  'Choose the item it went into': 'Pilih item yang menerimanya',
+  'Find the item it went into': 'Cari item yang menerimanya',
   // stock transfer buttons written in capitals
   DECLINE: 'TOLAK',
   'CANCEL REQUEST': 'BATAL PERMINTAAN',
