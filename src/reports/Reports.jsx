@@ -8,6 +8,7 @@ import { useRange, filterReceipts, Delta } from './reportkit'
 import { storeName } from '../core/shops'
 import { can } from '../core/perms'
 import { itemSales } from './itemSales'
+import { finder } from '../core/search'
 
 // a column heading that sorts the table: sort = [column, 1 up | -1 down]
 const SortHead = ({ sort, setSort, k, children, num }) => (
@@ -49,8 +50,8 @@ export function SalesByItem({ db, user }) {
   // search by name, words in any order; the totals above then say how much of it was sold
   // the box shows each letter at once; the list follows a moment later, so typing never waits for it
   const typed = useDeferredValue(q)
-  const words = typed.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length) rows = rows.filter((x) => words.every((w) => x.name.toLowerCase().includes(w)))
+  const find = finder(typed)
+  if (typed.trim()) rows = rows.filter((x) => find(x.name))
   rows.sort((a, b) => (a[sort[0]] > b[sort[0]] ? 1 : a[sort[0]] < b[sort[0]] ? -1 : 0) * sort[1])
   const tot = rows.reduce((a, x) => ({ qty: a.qty + x.qty, net: a.net + x.net, profit: a.profit + x.profit }), {
     qty: 0,
@@ -176,7 +177,7 @@ export function SalesByItem({ db, user }) {
             {!rows.length && (
               <tr>
                 <td colSpan={7} className="muted">
-                  {words.length ? `No sales of “${typed.trim()}” in this period` : 'No sales in this period'}
+                  {typed.trim() ? `No sales of “${typed.trim()}” in this period` : 'No sales in this period'}
                 </td>
               </tr>
             )}

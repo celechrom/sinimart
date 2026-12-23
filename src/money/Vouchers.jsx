@@ -29,6 +29,7 @@ import { openShiftOf } from '../core/shifts'
 import { Barcode } from '../items/LabelBody'
 import { storeName } from '../core/shops'
 import { can, roleOf } from '../core/perms'
+import { finder } from '../core/search'
 
 const expiryFrom = (db, from = Date.now()) => {
   const months = Number(db.settings.voucherMonths) || 0
@@ -332,12 +333,13 @@ export function VouchersPage({ db, setDb, user }) {
   const [issue, setIssue] = useState(null)
   const [sel, setSel] = useState(null)
   const canEdit = can(db, user, 'bo.customers')
+  const find = finder(q)
   const rows = (db.vouchers || [])
     .map((v) => ({ v, bal: voucherBalance(db, v), st: voucherState(db, v) }))
     .filter(
       (r) =>
         (tab === 'all' || (tab === 'active' ? r.st === 'active' : r.st !== 'active')) &&
-        (!q || (r.v.code + ' ' + (r.v.buyer || '') + ' ' + (r.v.note || '')).toLowerCase().includes(q.toLowerCase())),
+        find(r.v.code, r.v.buyer, r.v.note),
     )
     .sort((a, b) => b.v.issuedAt - a.v.issuedAt)
   const all = (db.vouchers || []).map((v) => ({ v, bal: voucherBalance(db, v), st: voucherState(db, v) }))

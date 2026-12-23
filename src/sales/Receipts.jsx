@@ -18,6 +18,7 @@ import { storeName, ALL } from '../core/shops'
 import { can } from '../core/perms'
 import { byId } from '../core/lookup'
 import { receiptText } from './PayScreens'
+import { finder } from '../core/search'
 
 export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
   const s = db.settings
@@ -32,14 +33,13 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
   const [mode, setMode] = useState('refund') // refund | exchange
   const [waTo, setWaTo] = useState(null)
   const [split, setSplit] = useState(null) // cashier's changes to where the refund goes
-  const list = useMemo(
-    () =>
-      filterReceipts(db, range, storeId)
-        .filter((r) => seeAll || r.employeeId === user.id)
-        .filter((r) => !q || r.no.includes(q) || r.lines.some((l) => l.name.toLowerCase().includes(q.toLowerCase())))
-        .sort((a, b) => b.date - a.date),
-    [db, range, storeId, q, seeAll, user.id],
-  )
+  const list = useMemo(() => {
+    const find = finder(q)
+    return filterReceipts(db, range, storeId)
+      .filter((r) => seeAll || r.employeeId === user.id)
+      .filter((r) => !q.trim() || find(r.no, ...r.lines.map((l) => l.name)))
+      .sort((a, b) => b.date - a.date)
+  }, [db, range, storeId, q, seeAll, user.id])
   const selR = db.receipts.find((r) => r.id === sel)
 
   const exportCsv = () =>

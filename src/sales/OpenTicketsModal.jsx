@@ -10,6 +10,7 @@ import { Trash2, History, MessageSquare } from 'lucide-react'
 import { PastTickets } from './PastTickets'
 import { TICKET_NAME_MAX } from '../core/valid'
 import { can, roleOf } from '../core/perms'
+import { finder } from '../core/search'
 
 // Open tickets: search, sort, comment, assign to staff, merge, delete
 export function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen, onClose }) {
@@ -22,15 +23,10 @@ export function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId,
   const [mergeName, setMergeName] = useState('')
   const name = (id) => db.employees.find((e) => e.id === id)?.name || '—'
   const canVoid = can(db, user, 'pos.voidSaved')
+  const find = finder(q)
   const rows = tickets
     .map((t) => ({ t, c: calcTicket(t, db, { storeId }), cust: db.customers.find((x) => x.id === t.customerId) }))
-    .filter(
-      ({ t, cust }) =>
-        !q ||
-        (t.name + ' ' + (t.comment || '') + ' ' + (cust?.name || '') + ' ' + name(t.employeeId))
-          .toLowerCase()
-          .includes(q.toLowerCase()),
-    )
+    .filter(({ t, cust }) => find(t.name, t.comment, cust?.name, name(t.employeeId)))
     .sort((a, b) =>
       sort === 'name'
         ? a.t.name.localeCompare(b.t.name)

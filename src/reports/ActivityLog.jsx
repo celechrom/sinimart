@@ -8,6 +8,7 @@ import { activityFeed, GROUPS } from './activityFeed'
 import { AUDIT } from './AuditLog'
 import { ALL, storeName } from '../core/shops'
 import { can } from '../core/perms'
+import { finder } from '../core/search'
 
 export function ActivityLog({ db, user }) {
   const { storeId } = useStore()
@@ -29,13 +30,13 @@ export function ActivityLog({ db, user }) {
     [db, days, canCost],
   )
   const name = (id) => db.employees.find((x) => x.id === id)?.name || '—'
-  const need = q.trim().toLowerCase()
+  const find = finder(q)
   const list = all.filter(
     (e) =>
       (storeId === ALL || !e.storeId || e.storeId === storeId) &&
       (group === 'all' || e.group === group) &&
       (emp === 'all' || e.by === emp) &&
-      (!need || `${e.what} ${e.detail} ${name(e.by)}`.toLowerCase().includes(need)),
+      find(e.what, e.detail, name(e.by)),
   )
   const shop = (id) => (id ? storeName(db, id) : '')
   return (

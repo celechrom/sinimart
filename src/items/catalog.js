@@ -3,6 +3,7 @@
 import { isDraft } from 'immer'
 import { ofList, groupBy } from '../core/lookup'
 import { ALL } from '../core/shops'
+import { searchable, found, rank } from '../core/search'
 import { stockOf, holderOf } from '../stock/levels'
 
 // the item's own barcodes: the main one and extra ones (same product, another supplier or packaging)
@@ -65,37 +66,19 @@ const searchText = new WeakMap()
 function textOf(item) {
   let p = searchText.get(item)
   if (!p) {
-    const name = String(item?.name || '').toLowerCase()
-    p = {
-      // the name, the SKU and every barcode, in small letters
-      fields: [item?.name, item?.sku, ...allCodes(item)].filter((f) => f != null).map((f) => String(f).toLowerCase()),
-      name,
-      words: name.split(/[^a-z0-9]+/),
-    }
+    p = searchable(item?.name, [item?.sku, ...allCodes(item)])
     if (item && typeof item === 'object') searchText.set(item, p)
   }
   return p
 }
-// search boxes look through the name, the SKU and every barcode
-export function matchesText(item, q) {
-  const t = String(q ?? '')
-    .trim()
-    .toLowerCase()
-  if (!t) return true
-  return textOf(item).fields.some((f) => f.includes(t))
-}
-// best first: names that start with what was typed, then names with a word that starts with it, then the rest.
+// search boxes look through the name, the SKU and every barcode: every word typed, in any order (core/search.js)
+export const matchesText = (item, q) => found(textOf(item), q)
+// best first: names that start with what was typed, then names that have it further on, then the rest.
 // Each group keeps the order of the list (which is already A–Z).
 export function bestFirst(list, q) {
-  const t = String(q || '')
-    .trim()
-    .toLowerCase()
-  if (!t) return list
-  const groups = [[], [], []]
-  for (const x of list) {
-    const p = textOf(x)
-    groups[p.name.startsWith(t) ? 0 : p.words.some((w) => w.startsWith(t)) ? 1 : 2].push(x)
-  }
+  if (!String(q || '').trim()) return list
+  const groups = [[], [], [], []]
+  for (const x of list) groups[rank(textOf(x), q)].push(x)
   return groups.flat()
 }
 // the items that match, best first

@@ -8,6 +8,7 @@ import { toast, Toolbar, SearchBox, Modal, askConfirm, Field, rowButton } from '
 import { NAME_MAX } from '../core/valid'
 import { findCode, levelsOf } from '../items/catalog'
 import { askReason, bigMoneyOk } from '../staff/ManagerPin'
+import { finder, digitsOf } from '../core/search'
 
 export function Customers({ db, setDb, user }) {
   const custFile = useRef()
@@ -15,9 +16,8 @@ export function Customers({ db, setDb, user }) {
   const m = (n) => money(n, s)
   const [q, setQ] = useState('')
   const [edit, setEdit] = useState(null)
-  const list = db.customers.filter(
-    (c) => !q || (c.name + ' ' + c.phone + ' ' + c.email).toLowerCase().includes(q.toLowerCase()),
-  )
+  const find = finder(q)
+  const list = db.customers.filter((c) => find(c.name, c.phone, digitsOf(c.phone), c.email))
   const [shownCustomers, moreCustomers] = useMore(list, [q, db.customers.length].join('|'))
   // points and limits are checked (no silent zeroes); changes to an existing customer are logged with a reason
   const cErr = (() => {

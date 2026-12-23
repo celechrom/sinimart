@@ -12,6 +12,7 @@ import { balanceOf } from '../customers/credit'
 import { History, Undo2, Plus } from 'lucide-react'
 import { cashOk, NAME_MAX } from '../core/valid'
 import { withLog } from './ticketEvents'
+import { finder, digitsOf } from '../core/search'
 
 export function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, storeId, applyLevel, billNoPoints = 0 }) {
   const [hist, setHist] = useState(false)
@@ -37,12 +38,8 @@ export function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, sto
   const [f, setF] = useState({ name: '', phone: '', email: '' })
   const cur = db.customers.find((c) => c.id === ticket.customerId)
   const [redeem, setRedeem] = useState(String(ticket.pointsRedeemedPts || ''))
-  const list = db.customers.filter(
-    (c) =>
-      !q ||
-      c.name.toLowerCase().includes(q.toLowerCase()) ||
-      (c.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '###'),
-  )
+  const find = finder(q)
+  const list = db.customers.filter((c) => find(c.name, c.phone, digitsOf(c.phone)))
   // the latest payment / top up from the last 24 h can be reversed (wrong amount, wrong customer)
   const lastTop =
     cur &&

@@ -7,6 +7,7 @@ import { askConfirm, toast, rowButton } from '../core/ui'
 import { WHY, shrank, restoreTicket } from './ticketArchive'
 import { ALL, storeName } from '../core/shops'
 import { describeEvent, when } from './ticketEvents'
+import { finder } from '../core/search'
 
 const BADGE = {
   save: 'gray',
@@ -35,7 +36,7 @@ export function PastTickets({ db, setDb, user, storeId, onRestored }) {
     [limit, setLimit] = useState(100)
   const name = (id) => db.employees.find((e) => e.id === id)?.name || (id ? 'Former staff' : '—')
   const since = addDays(new Date(rightNow()), -days).getTime()
-  const needle = q.trim().toLowerCase()
+  const find = finder(q)
   const all = (db.ticketHistory || [])
     .filter((h) => h.at >= since && (storeId === ALL || !storeId || h.storeId === storeId))
     .filter(
@@ -47,18 +48,15 @@ export function PastTickets({ db, setDb, user, storeId, onRestored }) {
     )
     .filter(
       (h) =>
-        !needle ||
-        [
+        !q.trim() ||
+        find(
           h.name,
           h.comment,
           name(h.by),
           name(h.owner),
           h.receiptNo ? '#' + h.receiptNo : '',
           ...h.lines.map((l) => l.name),
-        ]
-          .join(' ')
-          .toLowerCase()
-          .includes(needle),
+        ),
     )
     .sort((a, b) => b.at - a.at)
   const list = all.slice(0, limit)

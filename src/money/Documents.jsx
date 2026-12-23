@@ -10,6 +10,7 @@ import { DocEditor } from './DocEditor'
 import { BusinessDetails } from './BusinessDetails'
 import { ALL, storeName } from '../core/shops'
 import { can } from '../core/perms'
+import { finder, digitsOf } from '../core/search'
 
 export const Quotations = (p) => <DocumentsPage {...p} kind="quote" />
 export const Invoices = (p) => <DocumentsPage {...p} kind="invoice" />
@@ -73,17 +74,13 @@ function DocumentsPage({ db, setDb, user, kind }) {
   const [details, setDetails] = useState(false)
   const ds = docSettings(db)
   const mine = (db.documents || []).filter((d) => d.kind === kind && (storeId === ALL || d.storeId === storeId))
+  const find = finder(q)
   const list = mine
     .filter((d) => inFilter(d, filter))
     .filter((d) => {
-      const t = q.trim().toLowerCase()
-      if (!t) return true
+      if (!q.trim()) return true
       const to = docTo(db, d)
-      return [d.no, to.name, to.company, to.phone].some((x) =>
-        String(x || '')
-          .toLowerCase()
-          .includes(t),
-      )
+      return find(d.no, to.name, to.company, to.phone, digitsOf(to.phone))
     })
     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
   const unpaid = mine.filter((d) => ['unpaid', 'part'].includes(d.status))

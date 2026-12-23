@@ -1,6 +1,6 @@
 // Pick the item an invoice line means, or make a new one from the line.
 import { useState, useMemo } from 'react'
-import { matchesText } from '../items/catalog'
+import { matchesText, searchItems } from '../items/catalog'
 import { nameScore, MATCH_OK } from './ocr/match'
 import { Modal, rowButton } from '../core/ui'
 import { Plus } from 'lucide-react'
@@ -11,11 +11,15 @@ export function ItemPicker({ db, row, isManager, onClose, onPick, onCreate }) {
   const [q, setQ] = useState('')
   const list = useMemo(() => {
     if (q.trim())
-      return db.items
-        .map((i) => ({ i, s: matchesText(i, q) ? 1 : nameScore(q, i.name) }))
-        .filter((x) => x.s > 0.3)
-        .sort((a, b) => b.s - a.s)
-        .slice(0, 30)
+      // what the search finds, best first, then names that only look like it
+      return [
+        ...searchItems(db.items, q).map((i) => ({ i, s: 1 })),
+        ...db.items
+          .filter((i) => !matchesText(i, q))
+          .map((i) => ({ i, s: nameScore(q, i.name) }))
+          .filter((x) => x.s > 0.3)
+          .sort((a, b) => b.s - a.s),
+      ].slice(0, 30)
     return (row.candidates || [])
       .map((c) => ({ i: db.items.find((x) => x.id === c.itemId), s: c.score }))
       .filter((x) => x.i)

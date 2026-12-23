@@ -7,6 +7,7 @@ import { Modal, rowButton } from '../core/ui'
 import { money } from '../core/format'
 import { readText, writeText } from '../core/device'
 import { matchesText, bestFirst } from '../items/catalog'
+import { finder } from '../core/search'
 
 const LAYOUT = 'sinimart-item-layout',
   TAB = 'sinimart-pos-tab'
@@ -20,12 +21,12 @@ export function TilePicker({ db, items, onPick, onClose }) {
   const [tab, setTab] = useState('items')
   const [q, setQ] = useState('')
   const m = (n) => money(n, db.settings)
-  const ql = q.trim().toLowerCase()
+  const find = finder(q)
   const list =
     tab === 'items'
       ? bestFirst(
-          items.filter((i) => !i.parentId && i.available !== false && matchesText(i, ql)),
-          ql,
+          items.filter((i) => !i.parentId && i.available !== false && matchesText(i, q)),
+          q,
         )
           .slice(0, 60)
           .map((i) => ({
@@ -36,7 +37,7 @@ export function TilePicker({ db, items, onPick, onClose }) {
           }))
       : tab === 'categories'
         ? db.categories
-            .filter((c) => !ql || c.name.toLowerCase().includes(ql))
+            .filter((c) => find(c.name))
             .map((c) => ({
               kind: 'category',
               id: c.id,
@@ -45,7 +46,7 @@ export function TilePicker({ db, items, onPick, onClose }) {
               color: c.color,
             }))
         : db.discounts
-            .filter((d) => !ql || d.name.toLowerCase().includes(ql))
+            .filter((d) => find(d.name))
             .map((d) => ({ kind: 'discount', id: d.id, name: d.name, sub: discLabel(d, null, m) }))
   return (
     <Modal title="Put on this square" onClose={onClose}>

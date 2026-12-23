@@ -6,6 +6,7 @@ import { searchItems, findCode, viewItems } from '../items/catalog'
 import { unitsOf, fmtQty } from '../items/units'
 import { Modal, Field } from '../core/ui'
 import { X, Plus, Trash2 } from 'lucide-react'
+import { finder, digitsOf } from '../core/search'
 
 // a price for a box: 21.90, or empty when the item has no fixed price
 const p2 = (v) => (v === '' || v == null || isNaN(Number(v)) ? '' : Number(v).toFixed(2))
@@ -22,16 +23,9 @@ export function DocEditor({ db, doc0, onClose, onSave }) {
   const shopItems = viewItems(db, f.storeId)
   const shop = useMemo(() => shopItems.filter((i) => !i.hasVariants && i.available !== false), [shopItems])
   const matches = searchItems(shop, find, 8)
+  const findCust = finder(who)
   const custMatches = who.trim()
-    ? db.customers
-        .filter((c) =>
-          [c.name, c.phone, c.company].some((x) =>
-            String(x || '')
-              .toLowerCase()
-              .includes(who.trim().toLowerCase()),
-          ),
-        )
-        .slice(0, 6)
+    ? db.customers.filter((c) => findCust(c.name, c.phone, digitsOf(c.phone), c.company)).slice(0, 6)
     : []
   const cust = f.customerId && db.customers.find((c) => c.id === f.customerId)
   const setTo = (p) => setF({ ...f, to: { ...(f.to || {}), ...p } })
