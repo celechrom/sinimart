@@ -14,6 +14,7 @@ export const AUDIT = {
   shift_off: 'Shift closed with cash off',
   no_shift_sale: 'Sale with no shift open',
   void_item: 'Item removed',
+  void_undo: 'Removed item put back',
   void_qty: 'Quantity reduced',
   clear_ticket: 'Ticket cleared',
   delete_ticket: 'Saved ticket deleted',
@@ -68,7 +69,9 @@ export function AuditLog({ db }) {
       ? Math.abs(e.amount || 0)
       : ['void_item', 'void_qty', 'clear_ticket', 'delete_ticket', 'price_override'].includes(e.type)
         ? Math.max(0, e.amount || 0)
-        : 0
+        : e.type === 'void_undo'
+          ? -Math.max(0, e.amount || 0)
+          : 0
   for (const e of list) {
     byEmp[e.employeeId] ??= { n: 0, amt: 0 }
     byEmp[e.employeeId].n++

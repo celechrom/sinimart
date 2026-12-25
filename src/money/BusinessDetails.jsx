@@ -27,6 +27,7 @@ export function BusinessDetails({ db, setDb, onClose }) {
   }
   return (
     <Modal
+      guard
       title="Business details on documents"
       onClose={onClose}
       onEnter={save}

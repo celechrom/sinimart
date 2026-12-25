@@ -586,6 +586,7 @@ function TransferEditor({ db, user, t: init, lockFrom, lockTo, onClose, onSend }
   return (
     <Modal
       wide
+      guard
       title={req ? 'Request stock' : answer ? `Send ${t.no}` : 'New transfer'}
       onClose={onClose}
       footer={
@@ -747,6 +748,7 @@ function ReceiveTransfer({ db, t, onClose, onSave }) {
   const why = t.lines.map(err).find(Boolean) ? 'Fix the quantities marked in red' : ''
   return (
     <Modal
+      guard
       title={`Receive ${t.no} at ${storeName(db, t.to)}`}
       onClose={onClose}
       footer={

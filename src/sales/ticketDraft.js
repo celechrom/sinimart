@@ -17,6 +17,9 @@ export const emptyTicket = () => ({
   payments: [],
 })
 
+// tells one ticket from the next (the first thing written in its history, and the saved ticket it is)
+export const ticketMark = (t) => `${t.openId || ''}:${t.log?.[0]?.at || ''}`
+
 // the ticket being rung up is kept on the device, so a lock, reload or crash doesn't lose it
 const DRAFT = (storeId) => 'sinimart-draft-' + storeId
 

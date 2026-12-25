@@ -537,6 +537,7 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
         : ''
   return (
     <Modal
+      guard
       wide
       title={`${count ? 'Stock count' : 'Stock adjustment'} · ${storeName(db, storeId)}`}
       onClose={onClose}

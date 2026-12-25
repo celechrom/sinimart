@@ -79,6 +79,7 @@ test(
     await openTickets()
     await dialog().locator('.list-item').filter({ hasText: 'CAFE' }).first().click()
     await ticketMenu('Delete open ticket')
+    await button('Delete ticket').click()
     await openTickets()
     assert.equal(
       await dialog().locator('.list-item').filter({ hasText: 'CAFE' }).count(),

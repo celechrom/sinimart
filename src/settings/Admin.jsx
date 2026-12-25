@@ -76,6 +76,7 @@ export function Roles({ db, setDb }) {
       {edit && (
         <Modal
           wide
+          guard
           title={edit.id ? 'Edit role' : 'Create role'}
           onClose={() => setEdit(null)}
           footer={
@@ -230,6 +231,7 @@ export function Shops({ db, setDb }) {
       </div>
       {edit && (
         <Modal
+          guard
           title={edit.id ? 'Edit shop' : 'Add shop'}
           onClose={() => setEdit(null)}
           footer={

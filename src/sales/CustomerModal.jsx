@@ -363,6 +363,7 @@ export function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, sto
   if (adding) {
     return (
       <Modal
+        guard
         title="New customer"
         onEnter={() => document.querySelector('.modal-foot .btn.primary:not(:disabled)')?.click()}
         onClose={onClose}

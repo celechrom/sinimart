@@ -305,6 +305,7 @@ function ExpenseModal({ db, f0, onClose, onSave, onDelete }) {
   const ahead = !errs.date && f.date > rightNow() + 86400000
   return (
     <Modal
+      guard
       title={f.id ? 'Expense' : 'New expense'}
       onEnter={() => !errs.any && onSave(f)}
       onClose={onClose}

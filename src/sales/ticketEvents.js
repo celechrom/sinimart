@@ -26,6 +26,8 @@ export function describeEvent(e, m) {
       return `Note on ${e.name}: ${e.text || '(removed)'}`
     case 'remove':
       return `Removed ${e.name} × ${Math.abs(e.qty)}`
+    case 'back':
+      return `Put back ${e.name} × ${Math.abs(e.qty)}`
     case 'discount':
       return `${e.on ? 'Gave' : 'Removed'} ticket discount ${e.name}`
     case 'customer':
@@ -75,7 +77,7 @@ export const staffName = (db, id) => db.employees.find((x) => x.id === id)?.name
 // who put this line on the ticket and when (for the small grey note under a ticket line)
 export const addedNote = (db, l) => (l.addedBy ? `${staffName(db, l.addedBy).split(' ')[0]} · ${when(l.addedAt)}` : '')
 
-const ITEM_EVENTS = new Set(['add', 'return', 'qty', 'price', 'line_discount', 'comment', 'remove'])
+const ITEM_EVENTS = new Set(['add', 'return', 'qty', 'price', 'line_discount', 'comment', 'remove', 'back'])
 
 // one group per item on the ticket (in ticket order), then items that were taken off
 export function itemGroups(list, lines) {
@@ -127,6 +129,8 @@ export function itemStep(e, m) {
       return `Note: ${e.text || '(removed)'}`
     case 'remove':
       return 'Removed from the ticket'
+    case 'back':
+      return 'Put back on the ticket'
     default:
       return e.type
   }

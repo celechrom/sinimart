@@ -74,6 +74,7 @@ export function Discounts({ db, setDb }) {
       </div>
       {edit && (
         <Modal
+          guard
           title={edit.id ? 'Edit discount' : 'Create discount'}
           onEnter={() => !discWhy && document.querySelector('.modal-foot .btn.primary')?.click()}
           onClose={() => setEdit(null)}

@@ -715,6 +715,7 @@ function ReceivePO({ db, po, onClose, onSave }) {
   const [exp, setExp] = useState({})
   return (
     <Modal
+      guard
       wide
       title={`Receive ${po.no} · ${storeName(db, po.storeId)}`}
       onClose={onClose}

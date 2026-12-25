@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { money, r2, uid, TILE_COLORS, rightNow } from '../core/format'
 import { calcTicket, isVariableDisc, discLabel, costPctOf, MAX_QTY } from './ticket'
-import { Modal, toast, askConfirm, rowButton } from '../core/ui'
+import { Modal, toast, dropOffer, askConfirm, rowButton } from '../core/ui'
 import Payment from './Payment'
 import { useStore } from '../core/store'
 import { logAudit } from '../core/audit'
@@ -39,7 +39,7 @@ import { ScanButton } from '../devices/Scanner'
 import { askReason, askManagerPin, isManagerUser } from '../staff/ManagerPin'
 import { readText, writeText } from '../core/device'
 import { mustOpenShift, ownerWithoutShift } from '../money/money'
-import { loadDraft, emptyTicket, saveDraft } from './ticketDraft'
+import { loadDraft, emptyTicket, saveDraft, ticketMark } from './ticketDraft'
 import { useWedgeScanner } from './useWedgeScanner'
 import { chargeChecks } from './chargeChecks'
 import {
@@ -405,8 +405,11 @@ export default function POS({
     }
     return false
   }
+  const putBack = useRef(null)
   const removeLine = (key) => {
-    const l = ticket.lines.find((x) => x.key === key)
+    const at = ticket.lines.findIndex((x) => x.key === key)
+    const l = ticket.lines[at]
+    const mine = ticketMark(ticket)
     if (l) audit('void_item', `${l.name} x${l.qty}`, l.price * l.qty)
     setTicket((t) =>
       withLog({ ...t, lines: t.lines.filter((x) => x.key !== key) }, user, {
@@ -416,7 +419,24 @@ export default function POS({
         qty: l?.qty,
       }),
     )
+    if (l)
+      toast(`Removed ${l.name}`, { error: false, action: { label: 'UNDO', fn: () => putBack.current?.(l, at, mine) } })
   }
+  // UNDO puts the line back where it was, but only on the ticket it came from and not while it is being paid
+  useEffect(() => {
+    putBack.current = (l, at, mine) => {
+      if (paying || ticketMark(ticket) !== mine || ticket.lines.some((x) => x.key === l.key)) return
+      audit('void_undo', `${l.name} x${l.qty}`, l.price * l.qty)
+      setTicket((t) =>
+        withLog({ ...t, lines: [...t.lines.slice(0, at), l, ...t.lines.slice(at)] }, user, {
+          type: 'back',
+          key: l.key,
+          name: l.name,
+          qty: l.qty,
+        }),
+      )
+    }
+  })
   // plus and minus on a ticket line: the same rules as adding the item, and as making the quantity smaller
   const stepLine = async (l, by) => {
     if (by < 0) {
@@ -589,6 +609,7 @@ export default function POS({
     const t = await chargeChecks({ db, user, ticket, calc, calcIn, storeId })
     if (!t) return
     if (t !== ticket) setTicket(t)
+    dropOffer()
     setPaying(true)
   }
 
@@ -1143,8 +1164,9 @@ export default function POS({
                     ['Print bill', () => printBill(db, { ticket, calc, storeId, user }), !ticket.lines.length],
                     [
                       'Delete open ticket',
-                      () => {
+                      async () => {
                         if (partPaidLock()) return
+                        if (!(await askConfirm(`Delete ticket "${ticket.name}"?`, { ok: 'Delete ticket' }))) return
                         const paidKept = paidNow()
                         setDb((d) => {
                           const saved = d.openTickets.find((t) => t.id === ticket.openId),

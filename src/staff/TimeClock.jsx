@@ -12,7 +12,7 @@ import {
   isoDay,
   rightNow,
 } from '../core/format'
-import { Modal, Field, toast, rowButton } from '../core/ui'
+import { Modal, Field, toast, rowButton, askConfirm } from '../core/ui'
 import { useStore } from '../core/store'
 import { findByPin } from '../core/pins'
 import { storeName, ALL } from '../core/shops'
@@ -268,6 +268,7 @@ export function Timecards({ db, setDb }) {
       )}
       {edit && (
         <Modal
+          guard
           title={edit.id ? 'Edit timecard' : 'Add timecard'}
           onClose={() => setEdit(null)}
           footer={
@@ -275,7 +276,8 @@ export function Timecards({ db, setDb }) {
               {edit.id && (
                 <button
                   className="btn danger"
-                  onClick={() => {
+                  onClick={async () => {
+                    if (!(await askConfirm('Delete this timecard?', { ok: 'Delete' }))) return
                     setDb((d) => {
                       d.timecards = d.timecards.filter((t) => t.id !== edit.id)
                       return d

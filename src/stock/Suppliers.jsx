@@ -109,6 +109,7 @@ export function Suppliers({ db, setDb, go }) {
       {listFor && <SupplierItems db={db} setDb={setDb} spId={listFor} onClose={() => setListFor(null)} />}
       {edit && (
         <Modal
+          guard
           title={edit.id ? 'Edit supplier' : 'Add supplier'}
           onClose={() => setEdit(null)}
           footer={

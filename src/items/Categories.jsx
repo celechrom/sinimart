@@ -54,6 +54,7 @@ export function Categories({ db, setDb }) {
       </div>
       {edit && (
         <Modal
+          guard
           title={edit.id ? 'Edit category' : 'Create category'}
           onEnter={() => !catWhy && document.querySelector('.modal-foot .btn.primary')?.click()}
           onClose={() => setEdit(null)}

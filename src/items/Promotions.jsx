@@ -236,6 +236,7 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
   const m = (n) => money(n, db.settings)
   return (
     <Modal
+      guard
       wide
       title={p.id ? 'Edit promotion' : 'New promotion'}
       onClose={onClose}

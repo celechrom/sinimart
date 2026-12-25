@@ -269,6 +269,7 @@ export function ItemModal({
   )
   return (
     <Modal
+      guard
       wide
       title={item.id ? 'Edit item' : 'Create item'}
       onClose={onClose}

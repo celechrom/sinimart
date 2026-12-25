@@ -865,6 +865,13 @@ export const MS = {
   'CONTINUE TO SALE': 'TERUSKAN KE JUALAN',
   // void log
   'Item removed': 'Barang dibuang',
+  'Removed item put back': 'Barang dibuang dikembalikan',
+  UNDO: 'BATALKAN',
+  'Close without saving?': 'Tutup tanpa simpan?',
+  'Close without saving': 'Tutup tanpa simpan',
+  'Keep editing': 'Terus sunting',
+  'Delete ticket': 'Padam tiket',
+  'Put back on the ticket': 'Dikembalikan ke tiket',
   'Quantity reduced': 'Kuantiti dikurangkan',
   'Ticket cleared': 'Tiket dikosongkan',
   'Saved ticket deleted': 'Tiket tersimpan dipadam',
@@ -1152,6 +1159,8 @@ export const MS_PATTERNS = [
   [/^(\d+)% OFF$/, '$1% DISKAUN'],
   [/^Stock updated \((\d+) items?\)$/, 'Stok dikemas kini ($1 barang)'],
   [/^(\d+) returned · (\d+) new items?$/, '$1 dipulangkan · $2 barang baharu'],
+  [/^Put back (.+)$/, 'Dikembalikan: $1'],
+  [/^Delete ticket "(.*)"\?$/, 'Padam tiket "$1"?'],
   [/^(\d+) returned$/, '$1 dipulangkan'],
   [/^(\d+) · (\d+) back$/, '$1 · $2 pulang'],
   [/^(.+) back each \(paid (.+) each\)$/, '$1 dipulangkan setiap satu (dibayar $2 seunit)'],
@@ -1279,4 +1288,6 @@ export const MS_PATTERNS = [
     /^\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})(.*)$/,
     (_, d, mo, y, rest) => `${d} ${MONTH_MS[mo]} ${y}${rest}`,
   ],
+  // last on purpose: the longer "Removed …" sentences above go first
+  [/^Removed (.+)$/, 'Dibuang: $1'],
 ]

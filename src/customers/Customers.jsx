@@ -251,6 +251,7 @@ export function Customers({ db, setDb, user }) {
       </div>
       {edit && (
         <Modal
+          guard
           title={edit.id ? edit.name : 'New customer'}
           onEnter={() => document.querySelector('.modal-foot .btn.primary:not(:disabled)')?.click()}
           onClose={() => setEdit(null)}

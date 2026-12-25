@@ -1,5 +1,5 @@
 // Settings: the store and receipt card, the features card, and the tax pop-up.
-import { Field, SwitchRow, toast, Modal } from '../core/ui'
+import { Field, SwitchRow, toast, Modal, askConfirm } from '../core/ui'
 import { NAME_MAX } from '../core/valid'
 import { RECEIPT_LINE_MAX, dedupe, negMode, saveTax } from './settingsRules'
 import { payKind, KINDS } from '../money/payKinds'
@@ -346,6 +346,7 @@ export function TaxEditor({ tax, setTax, setDb, taxErr, taxNameErr, taxRateErr, 
   return (
     tax && (
       <Modal
+        guard
         title={tax.id ? 'Edit tax' : 'Create tax'}
         onClose={() => setTax(null)}
         footer={
@@ -353,7 +354,13 @@ export function TaxEditor({ tax, setTax, setDb, taxErr, taxNameErr, taxRateErr, 
             {tax.id && (
               <button
                 className="btn danger"
-                onClick={() => {
+                onClick={async () => {
+                  if (
+                    !(await askConfirm(`Delete tax ${tax.name}? It is taken off every item that has it.`, {
+                      ok: 'Delete',
+                    }))
+                  )
+                    return
                   setDb((d) => {
                     d.taxes = d.taxes.filter((t) => t.id !== tax.id)
                     d.items.forEach((i) => {

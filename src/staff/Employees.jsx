@@ -125,6 +125,7 @@ export function Employees({ db, setDb, user }) {
       </div>
       {edit && (
         <Modal
+          guard
           title={edit.id ? 'Edit employee' : 'Add employee'}
           onEnter={() => !empWhy && pinOk && save()}
           onClose={() => setEdit(null)}

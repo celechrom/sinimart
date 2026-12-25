@@ -72,6 +72,7 @@ export function DocEditor({ db, doc0, onClose, onSave }) {
   const label = f.kind === 'invoice' ? 'ISSUE INVOICE' : f.id ? 'SAVE' : `SAVE ${k.name.toUpperCase()}`
   return (
     <Modal
+      guard
       wide
       title={f.id ? `${k.name} ${f.no}` : `New ${k.name.toLowerCase()}`}
       onClose={onClose}

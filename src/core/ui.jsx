@@ -7,11 +7,18 @@ import { trapTab } from './focus'
 // Escape closes only the top dialog (one press = one dialog, D10).
 // onEnter: Enter in a text/number field saves the dialog, like the SAVE button.
 const modalStack = []
-export function Modal({ title, onClose, children, footer, wide, full, headExtra, onEnter }) {
+// guard: a form to fill in. Once something is typed, a tap outside, the X or Escape asks before the work is lost (Cancel does not ask)
+export function Modal({ title, onClose: close, children, footer, wide, full, headExtra, onEnter, guard }) {
   const me = useRef({})
   const box = useRef(null)
   const titleId = useId()
   const [touched, setTouched] = useState(false) // red "what's missing" notes only after the first edit
+  const onClose =
+    guard && touched && close
+      ? async () => {
+          if (await askConfirm('Close without saving?', { ok: 'Close without saving', cancel: 'Keep editing' })) close()
+        }
+      : close
   const closeRef = useRef(onClose)
   // eslint-disable-next-line react-hooks/refs -- Escape must call the newest onClose without the key listener being put on again
   closeRef.current = onClose
@@ -155,8 +162,15 @@ let toastSetter = null
 const PROBLEM =
   /not found|can't|cannot|couldn't|could not|failed|not saved|first\b|refused|invalid|too many|is only|no internet|wrong|expired|not enough|missing|blocked|error|isn't|is not|limit/i
 export function toast(msg, opts = {}) {
-  toastSetter?.({ msg, sticky: opts.error ?? (typeof msg === 'string' && PROBLEM.test(msg)), at: Date.now() })
+  toastSetter?.({
+    msg,
+    action: opts.action,
+    sticky: opts.error ?? (typeof msg === 'string' && PROBLEM.test(msg)),
+    at: Date.now(),
+  })
 }
+// takes away a message that offers something (UNDO) once that can no longer be done
+export const dropOffer = () => toastSetter?.((t) => (t?.action ? null : t))
 export function ToastHost() {
   const [t, setT] = useState(null)
   useEffect(() => {
@@ -167,7 +181,7 @@ export function ToastHost() {
   }, [])
   useEffect(() => {
     if (!t) return
-    const x = setTimeout(() => setT(null), t.sticky ? 12000 : 2600)
+    const x = setTimeout(() => setT(null), t.sticky ? 12000 : t.action ? 8000 : 2600)
     return () => clearTimeout(x)
   }, [t])
   if (!t) return null
@@ -179,8 +193,20 @@ export function ToastHost() {
       </button>
     </div>
   ) : (
-    <div className="toast" role="status" aria-live="polite">
+    <div className={'toast' + (t.action ? ' has-action' : '')} role="status" aria-live="polite">
       {t.msg}
+      {t.action && (
+        <button
+          type="button"
+          className="toast-do"
+          onClick={() => {
+            setT(null)
+            t.action.fn()
+          }}
+        >
+          {t.action.label}
+        </button>
+      )}
     </div>
   )
 }
