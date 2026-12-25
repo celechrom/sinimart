@@ -8,6 +8,7 @@ import { useStore } from '../core/store'
 import { findPO, STATUS } from './receiving'
 import { Review } from './ReceiveReview'
 import { ALL } from '../core/shops'
+import { canPickMany } from '../core/native'
 
 // List screen
 export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
@@ -178,7 +179,7 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
           ref={fileRef}
           type="file"
           accept="image/*"
-          multiple
+          multiple={canPickMany()}
           hidden
           onChange={(e) => {
             const f = [...e.target.files]
@@ -196,7 +197,7 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
         </button>
         <button className="btn" onClick={() => fileRef.current.click()}>
           <Images size={18} />
-          Upload pages
+          FROM GALLERY
         </button>
         <button
           className="btn"

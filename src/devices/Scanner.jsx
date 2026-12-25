@@ -220,7 +220,9 @@ export function ScanButton({ onCode, title = 'Scan with the camera', className =
   )
 }
 
-// Every box that says "scan" in its hint (price check, add item to a transfer, labels…) gets a camera button next to it
+// Every box that says "scan" in its hint (price check, add item to a transfer, labels…) gets a camera button next to it.
+// The hint may already be in Malay when it is read here.
+const SCAN_HINT = /scan|imbas/i
 const ICON =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>'
 function setNative(inp, v) {
@@ -236,7 +238,7 @@ function enhance() {
   }
   document.querySelectorAll('input').forEach((inp) => {
     if (inp.dataset.scanDone || ['password', 'hidden', 'file', 'checkbox', 'radio', 'number'].includes(inp.type)) return
-    if (!/scan/i.test((inp.placeholder || '') + ' ' + (inp.getAttribute('aria-label') || ''))) return
+    if (!SCAN_HINT.test((inp.placeholder || '') + ' ' + (inp.getAttribute('aria-label') || ''))) return
     inp.dataset.scanDone = '1'
     if (inp.parentElement?.querySelector('[data-scan]')) return
     const b = document.createElement('button')

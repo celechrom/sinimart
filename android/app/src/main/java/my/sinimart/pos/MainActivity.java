@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -301,9 +302,22 @@ public class MainActivity extends Activity {
         if (req != REQ_FILE || fileCallback == null) return;
         Uri[] out = null;
         if (res == RESULT_OK) {
-            if (data != null && (data.getData() != null || data.getClipData() != null)) out = WebChromeClient.FileChooserParams.parseResult(res, data);
-            else if (cameraUri != null) out = new Uri[]{cameraUri};
+            // Android's own parseResult reads only getData(): photos picked where several are allowed come as a clip
+            // (even a single one) and were lost
+            ClipData clip = data == null ? null : data.getClipData();
+            if (clip != null && clip.getItemCount() > 0) {
+                ArrayList<Uri> l = new ArrayList<>();
+                for (int i = 0; i < clip.getItemCount(); i++) if (clip.getItemAt(i).getUri() != null) l.add(clip.getItemAt(i).getUri());
+                if (!l.isEmpty()) out = l.toArray(new Uri[0]);
+            }
+            if (out == null && data != null && data.getData() != null) out = new Uri[]{data.getData()};
+            if (out == null && cameraUri != null) out = new Uri[]{cameraUri};
         }
+        // the empty place kept for a camera photo is not left in the gallery when no photo was taken
+        boolean used = false;
+        if (out != null) for (Uri u : out) if (u.equals(cameraUri)) used = true;
+        if (cameraUri != null && !used) try { getContentResolver().delete(cameraUri, null, null); } catch (Exception ignored) { }
+        cameraUri = null;
         fileCallback.onReceiveValue(out);
         fileCallback = null;
     }
@@ -406,6 +420,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void openUrl(String url) {
             ui.post(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception e) { Toast.makeText(MainActivity.this, "No app can open this", Toast.LENGTH_LONG).show(); } });
         }
+        // this app hands over several photos picked at once (apps without this lose them)
+        @JavascriptInterface public boolean manyPhotos() { return true; }
         @JavascriptInterface public boolean hasSecondScreen() { return secondScreen() != null; }
         @JavascriptInterface public void sendToDisplay(String json) { ui.post(() -> { if (cds != null && cds.isShowing()) cds.send(json); }); }
         @JavascriptInterface public boolean print(String base64) {

@@ -48,3 +48,6 @@ export function tell(method, ...args) {
   }
 }
 export const appHas = (method) => typeof app()?.[method] === 'function'
+// Several photos in one go from the gallery: Android apps from before 25 Dec 2026 lose them all when more than one can
+// be picked, so there the page asks for one at a time.
+export const canPickMany = () => !inApp() || appHas('manyPhotos')

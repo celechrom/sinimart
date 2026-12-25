@@ -1,6 +1,6 @@
 // Back Office → Expenses and Profit & loss.
 import { useState, useRef, useMemo } from 'react'
-import { Camera, Plus, Download, Trash2, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react'
+import { Camera, Images, Plus, Download, Trash2, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react'
 import { photoForAi, aiCall, aiReady } from '../ai/ai'
 import { money, r2, uid, downloadFile, fmtDate, rightNow } from '../core/format'
 import { useStore } from '../core/store'
@@ -33,6 +33,7 @@ export function Expenses({ db, setDb, user, cloud }) {
   const [edit, setEdit] = useState(null)
   const [reading, setReading] = useState(false)
   const camRef = useRef()
+  const galleryRef = useRef()
   const [a, b] = monthRange(month)
   const list = expensesIn(db, a, b, storeId).sort((x, y) => y.date - x.date)
   const byCat = {}
@@ -138,6 +139,16 @@ export function Expenses({ db, setDb, user, cloud }) {
             e.target.value = ''
           }}
         />
+        <input
+          ref={galleryRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            fromPhoto(e.target.files[0])
+            e.target.value = ''
+          }}
+        />
         <button
           className="btn primary"
           disabled={reading || !aiReady(cloud)}
@@ -146,6 +157,10 @@ export function Expenses({ db, setDb, user, cloud }) {
         >
           <Camera size={18} />
           {reading ? 'Reading…' : 'PHOTO OF BILL (AI)'}
+        </button>
+        <button className="btn" disabled={reading || !aiReady(cloud)} onClick={() => galleryRef.current.click()}>
+          <Images size={18} />
+          FROM GALLERY
         </button>
         <button className="btn" onClick={() => setEdit(blank())}>
           <Plus size={18} />

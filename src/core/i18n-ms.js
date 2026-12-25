@@ -714,7 +714,7 @@ export const MS = {
   // receive stock
   'READ WITH AI': 'BACA DENGAN AI',
   'SCAN INVOICE': 'IMBAS INVOIS',
-  'Upload pages': 'Muat naik halaman',
+  'FROM GALLERY': 'DARI GALERI',
   'Enter manually': 'Masukkan sendiri',
   Invoice: 'Invois',
   Lines: 'Baris',

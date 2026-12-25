@@ -568,6 +568,7 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
       </div>
       <Field label="Add item (search or scan barcode)">
         <input
+          aria-label="Add item (search or scan barcode)"
           className="input"
           value={q}
           onChange={(e) => setQ(e.target.value)}

@@ -1,5 +1,6 @@
 // Item pictures: AI matches photos to the items they show.
 import { useState, useRef } from 'react'
+import { canPickMany } from '../core/native'
 import { findBarcode } from '../items/catalog'
 import { bestMatch, NotReady, ItemSelect } from './aiParts'
 import { photoForAi, aiCall, aiReady } from './ai'
@@ -113,7 +114,7 @@ export function PhotoMatch({ db, setDb, cloud }) {
           ref={ref}
           type="file"
           accept="image/*"
-          multiple
+          multiple={canPickMany()}
           style={{ display: 'none' }}
           onChange={(e) => {
             run(e.target.files)
