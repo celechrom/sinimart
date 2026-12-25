@@ -1,4 +1,4 @@
-// Back Office → Reports → Activity log: who did what, when and where.
+// Back Office → Sales → Activity log: who did what, when and where.
 import { useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
 import { money, addDays, startOfDay, downloadFile, toCsv, fmtDT, rightNow } from '../core/format'

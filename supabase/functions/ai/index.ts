@@ -293,7 +293,7 @@ What you know about the app:
 - Refunds and returns: open the receipt (Receipts) and choose Refund. Refunds over the limits and returns without a receipt need a manager PIN. Everything is recorded in the audit log, including items removed from a ticket, cleared tickets and the drawer being opened without a sale.
 - Cash paid in or out of the drawer, and expenses paid from the drawer, are recorded with a reason; larger amounts need a manager PIN.
 - Customers can have loyalty points, a prepaid top-up balance and gift vouchers; top-ups and vouchers are sold at the till and count toward each person's approval limits for the shift.
-- Receiving stock: Back Office > Inventory > Receive stock. Take a photo of the supplier invoice or delivery order; the AI reads it, you check each line is matched to the right item, then press Accept and add to stock. Stock can also be counted and adjusted under Inventory.
+- Receiving stock: Back Office > Stock > Receive stock. Take a photo of the supplier invoice or delivery order; the AI reads it, you check each line is matched to the right item, then press Accept and add to stock. Stock can also be counted and adjusted under Stock > Stock & valuation.
 - Printing and the cash drawer: Settings > Devices. The Android app supports USB and Bluetooth receipt printers and a cash drawer connected to the printer.
 - Prices, promotions, posters and price tags are under Items.
 

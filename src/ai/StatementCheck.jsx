@@ -1,4 +1,4 @@
-// Inventory → Statement check (AI): a supplier's statement compared with the deliveries accepted.
+// Stock → Statement check: a supplier's statement compared with the deliveries accepted.
 import { normText } from '../stock/ocr/parse'
 import { r2, money } from '../core/format'
 import { useState } from 'react'

@@ -1,4 +1,4 @@
-// AI assistant → Morning report: the daily message to the owner's phone, the loss watch and the weekly order list.
+// AI help → Morning report: the daily message to the owner's phone, the loss watch and the weekly order list.
 import { useState } from 'react'
 import { myDayStart, ymd, aiCall, aiReady, DAY } from './ai'
 import { AiText } from './aiParts'

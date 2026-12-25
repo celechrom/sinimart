@@ -19,10 +19,10 @@ export async function aiCall(cloud, job, body = {}) {
     if (error.context?.name === 'TimedOut') throw new Error('The AI took too long to answer — try again')
     if (/Failed to send/i.test(error.message || ''))
       throw new Error(
-        'Could not reach the AI — check the internet. If the internet is fine, set it up in Supabase (AI assistant → Setup)',
+        'Could not reach the AI — check the internet. If the internet is fine, set it up in Supabase (AI help → Setup)',
       )
     if (status === 404 || /not found|non-2xx/i.test(error.message || ''))
-      throw new Error('AI is not set up in Supabase yet (AI assistant → Setup)')
+      throw new Error('AI is not set up in Supabase yet (AI help → Setup)')
     throw new Error(error.message || 'AI request failed')
   }
   if (!data?.ok) throw new Error(data?.error || 'AI request failed')

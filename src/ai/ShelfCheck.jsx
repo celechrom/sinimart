@@ -1,4 +1,4 @@
-// Inventory → Shelf check (AI): gaps and stock mismatches seen on a shelf photo.
+// Stock → Shelf check: gaps and stock mismatches seen on a shelf photo.
 import { useStore } from '../core/store'
 import { useState } from 'react'
 import { aiCall, aiReady } from './ai'

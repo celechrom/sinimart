@@ -1,4 +1,4 @@
-// Items → Promotion ideas (AI): bundles and discounts for slow, overstocked or near-expiry stock.
+// Items → Promotion ideas: bundles and discounts for slow, overstocked or near-expiry stock.
 import { useStore } from '../core/store'
 import { useState, useMemo } from 'react'
 import { daysTo } from '../stock/batches'

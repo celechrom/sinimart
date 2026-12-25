@@ -7,6 +7,7 @@
 // exactly what it left on its device. The pages that differ are written to tests/e2e/.build/screens/.
 // One difference is expected: Back Office → Devices shows the address the app was opened from, and the two builds
 // are served from two addresses here.
+import { officePages } from '../../tests/e2e/helpers.mjs'
 import { chromium } from 'playwright'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -278,15 +279,7 @@ async function walk(S, into) {
   await bo.waitForSelector('.login')
   await bo.keyboard.type('1234')
   await bo.waitForSelector('.bo-main')
-  while (
-    await bo.evaluate(() => {
-      const g = document.querySelector('.bo-nav .grp-btn[aria-expanded="false"]')
-      g?.click()
-      return !!g
-    })
-  )
-    await bo.waitForTimeout(30)
-  const sections = await bo.locator('.bo-nav [data-page]').evaluateAll((els) => els.map((e) => e.dataset.page))
+  const sections = await officePages(bo)
   for (const s of sections) {
     await bo.evaluate((h) => {
       location.hash = h

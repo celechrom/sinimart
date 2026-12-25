@@ -1,4 +1,4 @@
-// Inventory → Expiry from photo (AI): expiry dates read from photos and added to the Expiry list.
+// Stock → Expiry from photo: expiry dates read from photos and added to the Expiry list.
 import { useStore } from '../core/store'
 import { useState } from 'react'
 import { aiCall, aiReady } from './ai'

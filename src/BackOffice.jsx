@@ -44,12 +44,10 @@ import {
   MonitorSmartphone,
   Rocket,
   Menu,
-  ChevronRight,
-  ChevronDown,
+  House,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { versionText } from './core/channel'
-import { readJson, writeJson } from './core/device'
+import { BoMenu } from './BoMenu'
 import { hideNonMoving } from './stock/stockRules'
 import { RequireStore, useStore } from './core/store'
 import { PastTickets } from './sales/PastTickets'
@@ -98,102 +96,212 @@ import { GoLive } from './settings/GoLive'
 import { DevicesPage } from './settings/DevicesPage'
 import { can } from './core/perms'
 
-// [key, label, icon, permission, page] — the menu and the pages come from this one list
 const TicketsPage = (p) => <PastTickets db={p.db} setDb={p.setDb} user={p.user} storeId={useStore().storeId} />
 const ReceivePage = (p) => (
   <RequireStore db={p.db} label="receiving stock">
     <ReceiveStock {...p} />
   </RequireStore>
 )
-const SECTIONS = [
+// The menu: [name, icon, [[heading, pages]], other words the search finds it by]. A page is
+// [key, label, icon, permission, page, other words the search finds it by]. The menu and the pages come from this one list.
+const MENU = [
   [
-    'Reports',
-    [
-      ['dashboard', 'Sales summary', BarChart3, 'bo.reports', Dashboard],
-      ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports', MonthlyReport],
-      ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports', SalesByItem],
-      ['discountsreport', 'Discounts & promos', Percent, 'bo.reports', DiscountsReport],
-      ['receipts', 'Receipts', ReceiptText, 'bo.reports', Receipts],
-      ['shift', 'Shifts', Clock, 'bo.reports', Shifts],
-      ['audit', 'Void log', ShieldAlert, 'bo.reports', AuditLog],
-      ['activity', 'Activity log', ScrollText, 'bo.reports', ActivityLog],
-      ['tickets', 'Past tickets', History, 'bo.reports', TicketsPage],
-      ['expenses', 'Expenses', Wallet, 'bo.expenses', Expenses],
-      ['pl', 'Profit & loss', Scale, 'bo.expenses', ProfitLoss],
-      ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports', AccountingExport],
-      ['monthend', 'Month-end pack (AI)', Sparkles, 'bo.reports', MonthEnd],
-    ],
+    'Home',
+    House,
+    [['', [['dashboard', 'Sales summary', BarChart3, 'bo.reports', Dashboard, 'home today dashboard']]]],
+    '',
   ],
   [
-    'Quotes & invoices',
+    'Sales',
+    BarChart3,
     [
-      ['quotes', 'Quotations', FileText, 'bo.documents', Quotations],
-      ['invoices', 'Invoices', FileCheck, 'bo.documents', Invoices],
-      ['bills', 'Bills', FileClock, 'bo.documents', Bills],
+      [
+        'Reports',
+        [
+          ['monthly', 'Monthly & yearly', CalendarRange, 'bo.reports', MonthlyReport, ''],
+          ['salesbyitem', 'Sales by item', ListOrdered, 'bo.reports', SalesByItem, ''],
+          ['discountsreport', 'Discounts & promos', Percent, 'bo.reports', DiscountsReport, ''],
+        ],
+      ],
+      [
+        'Records',
+        [
+          ['receipts', 'Receipts', ReceiptText, 'bo.reports', Receipts, 'refund reprint sale'],
+          ['tickets', 'Past tickets', History, 'bo.reports', TicketsPage, 'deleted saved open'],
+        ],
+      ],
+      [
+        'Checks',
+        [
+          ['shift', 'Shifts', Clock, 'bo.reports', Shifts, 'cash drawer closing float'],
+          ['audit', 'Void log', ShieldAlert, 'bo.reports', AuditLog, 'delete remove refund cancelled'],
+          ['activity', 'Activity log', ScrollText, 'bo.reports', ActivityLog, 'history who changed'],
+        ],
+      ],
     ],
+    'reports',
   ],
   [
-    'AI assistant',
+    'Money',
+    Wallet,
     [
-      ['ai', 'What AI can do', Sparkles, 'bo.ai', AiHome],
-      ['ask', 'Ask AI', MessageCircle, 'bo.ai', AskAi],
-      ['morning', 'Morning report', Sunrise, 'bo.ai', MorningReport],
-      ['checkup', 'Item check-up', ListChecks, 'bo.items', ItemCheckup],
-      ['help', 'Help box', MessageCircle, 'bo.ai', HelpBox],
+      [
+        'Costs and profit',
+        [
+          ['expenses', 'Expenses', Wallet, 'bo.expenses', Expenses, 'bill rent salary photo ai'],
+          ['pl', 'Profit & loss', Scale, 'bo.expenses', ProfitLoss, 'profit loss'],
+        ],
+      ],
+      [
+        'Documents',
+        [
+          ['quotes', 'Quotations', FileText, 'bo.documents', Quotations, ''],
+          ['invoices', 'Invoices', FileCheck, 'bo.documents', Invoices, ''],
+          ['bills', 'Bills', FileClock, 'bo.documents', Bills, ''],
+        ],
+      ],
+      [
+        'For the accountant',
+        [
+          ['accounting', 'Accounting export', FileSpreadsheet, 'bo.reports', AccountingExport, ''],
+          ['monthend', 'Month-end pack', Sparkles, 'bo.reports', MonthEnd, 'ai accountant'],
+        ],
+      ],
     ],
+    'reports',
   ],
   [
     'Items',
+    Package,
     [
-      ['items', 'Item list', Package, 'bo.items', Items],
-      ['categories', 'Categories', Layers, 'bo.items', Categories],
-      ['discounts', 'Discounts', Tag, 'bo.items', Discounts],
-      ['promotions', 'Promotions', Megaphone, 'bo.promotions', Promotions],
-      ['pricing', 'Bulk pricing', TrendingUp, 'bo.items', BulkPricing],
-      ['labels', 'Price tags', Tags, 'bo.items', LabelsPage],
-      ['posters', 'Posters', ImageIcon, 'bo.promotions', Posters],
-      ['promoai', 'Promotion ideas (AI)', Sparkles, 'bo.promotions', AiPromo],
-      ['photomatch', 'Item pictures (AI)', Camera, 'bo.items', PhotoMatch],
+      [
+        'Products',
+        [
+          ['items', 'Item list', Package, 'bo.items', Items, ''],
+          ['categories', 'Categories', Layers, 'bo.items', Categories, ''],
+          ['photomatch', 'Item pictures', Camera, 'bo.items', PhotoMatch, 'ai photo'],
+          ['checkup', 'Item check-up', ListChecks, 'bo.items', ItemCheckup, 'ai duplicate'],
+        ],
+      ],
+      [
+        'Prices',
+        [
+          ['pricing', 'Bulk pricing', TrendingUp, 'bo.items', BulkPricing, 'change price'],
+          ['discounts', 'Discounts', Tag, 'bo.items', Discounts, ''],
+          ['promotions', 'Promotions', Megaphone, 'bo.promotions', Promotions, ''],
+          ['promoai', 'Promotion ideas', Sparkles, 'bo.promotions', AiPromo, 'ai'],
+        ],
+      ],
+      [
+        'Print',
+        [
+          ['labels', 'Price tags', Tags, 'bo.items', LabelsPage, 'label sticker barcode print'],
+          ['posters', 'Posters', ImageIcon, 'bo.promotions', Posters, ''],
+        ],
+      ],
     ],
+    '',
   ],
   [
-    'Inventory',
+    'Stock',
+    Truck,
     [
-      ['receive', 'Receive stock', ScanLine, 'bo.approveStock', ReceivePage],
-      ['purchase', 'Purchase orders', ClipboardList, 'bo.inventory', PurchaseOrders],
-      ['transfers', 'Transfers', Truck, 'bo.inventory', Transfers],
-      ['inventory', 'Stock & valuation', Boxes, 'bo.inventory', Inventory],
-      ['expiry', 'Expiry dates', CalendarClock, 'bo.inventory', Expiry],
-      ['slow', 'Slow-moving stock', Snail, 'bo.inventory', SlowMovers],
-      ['suppliers', 'Suppliers', Factory, 'bo.inventory', Suppliers],
-      ['reorder', 'AI reorder', Sparkles, 'bo.inventory', AiReorder],
-      ['statement', 'Statement check (AI)', Sparkles, 'bo.inventory', StatementCheck],
-      ['shelf', 'Shelf check (AI)', Camera, 'bo.inventory', ShelfCheck],
-      ['expiryphoto', 'Expiry from photo (AI)', Camera, 'bo.inventory', ExpiryPhoto],
+      [
+        'Coming in',
+        [
+          ['receive', 'Receive stock', ScanLine, 'bo.approveStock', ReceivePage, 'invoice delivery scan photo ai'],
+          ['purchase', 'Purchase orders', ClipboardList, 'bo.inventory', PurchaseOrders, ''],
+          ['suppliers', 'Suppliers', Factory, 'bo.inventory', Suppliers, ''],
+          ['statement', 'Statement check', Sparkles, 'bo.inventory', StatementCheck, 'ai'],
+          ['reorder', 'AI reorder', Sparkles, 'bo.inventory', AiReorder, 'order buy'],
+        ],
+      ],
+      [
+        'In the shops',
+        [
+          ['inventory', 'Stock & valuation', Boxes, 'bo.inventory', Inventory, 'count adjust value'],
+          ['transfers', 'Transfers', Truck, 'bo.inventory', Transfers, ''],
+          ['shelf', 'Shelf check', Camera, 'bo.inventory', ShelfCheck, 'ai photo'],
+        ],
+      ],
+      [
+        'Watch',
+        [
+          ['expiry', 'Expiry dates', CalendarClock, 'bo.inventory', Expiry, ''],
+          ['expiryphoto', 'Expiry from photo', Camera, 'bo.inventory', ExpiryPhoto, 'ai'],
+          ['slow', 'Slow-moving stock', Snail, 'bo.inventory', SlowMovers, 'not selling'],
+        ],
+      ],
     ],
+    'inventory',
   ],
   [
     'People',
+    Users,
     [
-      ['customers', 'Customers', Users, 'bo.customers', Customers],
-      ['credit', 'Credit & prepaid', BookUser, 'bo.customers', CreditAccounts],
-      ['vouchers', 'Gift vouchers', Gift, 'bo.customers', VouchersPage],
-      ['employees', 'Employees', UserCog, 'bo.employees', Employees],
-      ['roles', 'Roles & access', ShieldCheck, 'bo.employees', Roles],
-      ['timecards', 'Timecards', Timer, 'bo.employees', Timecards],
+      [
+        'Customers',
+        [
+          ['customers', 'Customers', Users, 'bo.customers', Customers, ''],
+          ['credit', 'Credit & prepaid', BookUser, 'bo.customers', CreditAccounts, 'hutang owe debt'],
+          ['vouchers', 'Gift vouchers', Gift, 'bo.customers', VouchersPage, 'gift card'],
+        ],
+      ],
+      [
+        'Staff',
+        [
+          ['employees', 'Employees', UserCog, 'bo.employees', Employees, 'staff pin'],
+          ['roles', 'Roles & access', ShieldCheck, 'bo.employees', Roles, 'permission'],
+          ['timecards', 'Timecards', Timer, 'bo.employees', Timecards, 'clock hours'],
+        ],
+      ],
     ],
+    '',
+  ],
+  [
+    'AI help',
+    MessageCircle,
+    [
+      [
+        'Ask',
+        [
+          ['ask', 'Ask AI', MessageCircle, 'bo.ai', AskAi, 'question'],
+          ['help', 'Help box', MessageCircle, 'bo.ai', HelpBox, ''],
+        ],
+      ],
+      [
+        'Set up',
+        [
+          ['ai', 'What AI can do', Sparkles, 'bo.ai', AiHome, ''],
+          ['morning', 'Morning report', Sunrise, 'bo.ai', MorningReport, ''],
+        ],
+      ],
+    ],
+    'assistant',
   ],
   [
     'Settings',
+    Settings,
     [
-      ['settings', 'Settings', Settings, 'bo.settings', SettingsPage],
-      ['shops', 'Shops', Store, 'bo.settings', Shops],
-      ['devices', 'Devices', MonitorSmartphone, 'bo.settings', DevicesPage],
-      ['golive', 'Go live', Rocket, 'bo.settings', GoLive],
+      [
+        'Business',
+        [
+          ['settings', 'Settings', Settings, 'bo.settings', SettingsPage, 'printer receipt cloud tax payment'],
+          ['shops', 'Shops', Store, 'bo.settings', Shops, 'store branch address'],
+        ],
+      ],
+      [
+        'Tills',
+        [
+          ['devices', 'Devices', MonitorSmartphone, 'bo.settings', DevicesPage, 'till phone'],
+          ['golive', 'Go live', Rocket, 'bo.settings', GoLive, ''],
+        ],
+      ],
     ],
+    '',
   ],
 ]
-export const BO_SECTION_KEYS = SECTIONS.flatMap(([, l]) => l.map((x) => x[0]))
+export const BO_SECTION_KEYS = MENU.flatMap(([, , heads]) => heads.flatMap(([, l]) => l.map((x) => x[0])))
 export default function BackOffice({ db, setDb, user, section, setSection, topRight, subBar, cloud }) {
   const [nav, setNav] = useState(false)
   // once a day, a minute after Back Office opens (the other shops' sales have arrived by then): hide non-moving items
@@ -225,25 +333,21 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [nav])
-  const allowed = SECTIONS.map(([g, l]) => [g, l.filter((x) => can(db, user, x[3]))]).filter(([, l]) => l.length)
-  const flat = allowed.flatMap(([, l]) => l)
+  // only what this person may open; a group with nothing left is not shown
+  const groups = MENU.map(([name, Icon, heads, words]) => ({
+    name,
+    Icon,
+    words,
+    heads: heads.map(([h, l]) => [h, l.filter((x) => can(db, user, x[3]))]).filter(([, l]) => l.length),
+  })).filter((g) => g.heads.length)
+  const flat = groups.flatMap((g) => g.heads.flatMap(([, l]) => l))
   const cur = flat.find((x) => x[0] === section) || flat[0]
   const isManager = can(db, user, 'bo.approveStock')
   const props = { db, setDb, user, isManager, cloud }
-  // menu groups fold away; the group of the open page always stays open
-  // groups start folded (only the one holding the current page is open); what the person opens or folds is remembered
-  const [closed, setClosed] = useState(() => readJson('sinimart-bo-groups2', null))
-  const shut = (g, list) => (closed === null || closed.includes(g)) && !list.some((x) => x[0] === cur?.[0])
-  const toggleGrp = (g) => {
-    const names = allowed.map(([n]) => n).filter(Boolean)
-    const was = closed === null ? names : closed
-    const n = was.includes(g) ? was.filter((x) => x !== g) : [...was, g]
-    setClosed(n)
-    writeJson('sinimart-bo-groups2', n)
-  }
   const pending = db.receivings.filter((r) => r.status === 'pending').length
-  const sec = cur?.[0],
-    Page = cur?.[4]
+  const Page = cur?.[4]
+  // work waiting on a page
+  const counts = { receive: pending, pricing: (db.priceAlerts || []).length, labels: (db.tagQueue || []).length }
   return (
     <>
       <header className="topbar bo-top">
@@ -255,55 +359,16 @@ export default function BackOffice({ db, setDb, user, section, setSection, topRi
       </header>
       {subBar}
       <div className="bo">
-        <nav className={'bo-nav' + (nav ? ' open' : '')}>
-          {allowed.map(([g, list]) => (
-            <div key={g || 'x'}>
-              {g && (
-                <div
-                  role="button"
-                  tabIndex={0}
-                  className="grp grp-btn"
-                  aria-expanded={!shut(g, list)}
-                  onClick={() => toggleGrp(g)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      toggleGrp(g)
-                    }
-                  }}
-                >
-                  {shut(g, list) ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-                  {g}
-                </div>
-              )}
-              {!shut(g, list) &&
-                list.map(([k, l, Ic]) => (
-                  <button
-                    key={k}
-                    data-page={k}
-                    className={sec === k ? 'on' : ''}
-                    onClick={() => {
-                      setSection(k)
-                      setNav(false)
-                    }}
-                  >
-                    <Ic size={18} />
-                    {l}
-                    {k === 'receive' && pending > 0 && <span className="nav-count">{pending}</span>}
-                    {k === 'pricing' && (db.priceAlerts || []).length > 0 && (
-                      <span className="nav-count">{db.priceAlerts.length}</span>
-                    )}
-                    {k === 'labels' && (db.tagQueue || []).length > 0 && (
-                      <span className="nav-count">{db.tagQueue.length}</span>
-                    )}
-                  </button>
-                ))}
-            </div>
-          ))}
-          <div className="muted small" style={{ padding: '14px 12px' }}>
-            Build: {versionText()}
-          </div>
-        </nav>
+        <BoMenu
+          groups={groups}
+          cur={cur?.[0]}
+          open={nav}
+          counts={counts}
+          onPick={(k) => {
+            setSection(k)
+            setNav(false)
+          }}
+        />
         <main className="bo-main" onClick={() => nav && setNav(false)}>
           {Page ? (
             <Page {...props} go={setSection} />

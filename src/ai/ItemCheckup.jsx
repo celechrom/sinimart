@@ -1,4 +1,4 @@
-// AI assistant → Item check-up: the same item twice, items with no category, prices below cost, items bought together.
+// Items → Item check-up: the same item twice, items with no category, prices below cost, items bought together.
 import { AiText } from './aiParts'
 import { r2, money } from '../core/format'
 import { useState, useMemo } from 'react'

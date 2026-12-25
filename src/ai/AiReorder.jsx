@@ -1,4 +1,4 @@
-// Inventory → AI reorder: what to order from each supplier, from sales, stock and what is on its way.
+// Stock → AI reorder: what to order from each supplier, from sales, stock and what is on its way.
 import { useStore } from '../core/store'
 import { useState, useMemo } from 'react'
 import { incomingOf } from '../stock/poRules'
@@ -247,7 +247,7 @@ export function AiReorder({ db, setDb, user, cloud, go }) {
         <div className="muted small" style={{ marginTop: 8 }}>
           Purchase orders are saved as drafts — find them under{' '}
           <button className="btn ghost sm" onClick={() => go?.('purchase')}>
-            Inventory → Purchase orders
+            Stock → Purchase orders
           </button>
           .
         </div>

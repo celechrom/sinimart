@@ -2,7 +2,7 @@
 // no errors, nothing cut off, readable colours, every control has a name.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { builds, launch, device, problems } from './helpers.mjs'
+import { builds, launch, device, problems, officePages } from './helpers.mjs'
 import { serve } from './serve.mjs'
 
 // the pages are read from the apps' own menus, so a new page is checked without changing this test
@@ -36,22 +36,14 @@ for (const [name, width, height, dark] of [
     found.push(...(await problems(d.page, 'sign in')))
     await d.page.keyboard.type('1234')
     await d.page.waitForSelector('.bo-main')
-    // the menu starts folded: only the group of the current page is open
+    // only the pages of one main choice are shown at a time
     const shown = await d.page.locator('.bo-nav button[data-page]').count()
-    while (
-      await d.page.evaluate(() => {
-        const g = document.querySelector('.bo-nav .grp-btn[aria-expanded="false"]')
-        g?.click()
-        return !!g
-      })
-    )
-      await d.page.waitForTimeout(30)
-    const sections = (await pagesIn(d.page, '.bo-nav')).map(([k]) => k)
+    const sections = await officePages(d.page)
     assert.ok(
-      shown < sections.length / 2,
+      shown < sections.length / 3,
       `the menu shows ${shown} of ${sections.length} pages before any group is opened`,
     )
-    assert.ok(sections.length >= 40, `only ${sections.length} pages in the menu`)
+    assert.ok(sections.length >= 51, `only ${sections.length} pages in the menu`)
     for (const s of sections) {
       await d.page.evaluate((h) => {
         location.hash = h

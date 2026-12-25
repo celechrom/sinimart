@@ -6,7 +6,7 @@
 //   npm run bench:screens 90 1                          the same at computer speed (default 4 = tablet)
 //   BENCH_BUILD=/path/to/another/dist npm run bench:screens   another build, to compare
 //   BENCH_ONLY=activity,labels,slow npm run bench:screens 90  only these Back Office pages (and no till pages)
-import { launch, builds } from '../e2e/helpers.mjs'
+import { launch, builds, officePages } from '../e2e/helpers.mjs'
 import { serve } from '../e2e/serve.mjs'
 import { shopData } from './shopdata.mjs'
 
@@ -117,18 +117,8 @@ await bo.keyboard.type('1234')
 await bo.waitForSelector('.bo-main')
 await throttle(bo)
 await bo.waitForTimeout(settle)
-while (
-  await bo.evaluate(() => {
-    const g = document.querySelector('.bo-nav .grp-btn[aria-expanded="false"]')
-    g?.click()
-    return !!g
-  })
-)
-  await bo.waitForTimeout(30)
 const only = (process.env.BENCH_ONLY || '').split(',').filter(Boolean)
-const sections = (await bo.locator('.bo-nav [data-page]').evaluateAll((els) => els.map((e) => e.dataset.page))).filter(
-  (s) => !only.length || only.includes(s),
-)
+const sections = (await officePages(bo)).filter((s) => !only.length || only.includes(s))
 for (const s of sections) {
   const m = await measure(bo, () =>
     bo.evaluate((h) => {

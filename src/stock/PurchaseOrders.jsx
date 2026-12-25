@@ -1,4 +1,4 @@
-// Back Office → Inventory → Purchase orders: the list, the order editor, receiving a delivery against an order.
+// Back Office → Stock → Purchase orders: the list, the order editor, receiving a delivery against an order.
 import { money, isoDay, r2, uid, fmtDate, fmtDT } from '../core/format'
 import { useStore } from '../core/store'
 import { useState } from 'react'

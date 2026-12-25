@@ -1,4 +1,4 @@
-// Reports → Month-end pack (AI): the month's numbers per shop with a write-up.
+// Money → Month-end pack: the month's numbers per shop with a write-up.
 import { useState } from 'react'
 import { money, downloadFile, toCsv, r2 } from '../core/format'
 import { aiCall, aiReady } from './ai'

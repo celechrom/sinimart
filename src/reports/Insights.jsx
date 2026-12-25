@@ -504,7 +504,7 @@ export function AccountingExport({ db, cloud }) {
     ],
     [
       'Expenses',
-      'Bills paid: rent, utilities, wages, repairs… (Reports → Expenses)',
+      'Bills paid: rent, utilities, wages, repairs… (Money → Expenses)',
       () => downloadFile(`expenses-${tag}.csv`, expensesCsv(db, expensesIn(db, a, b, storeId))),
       !expensesIn(db, a, b, storeId).length,
     ],

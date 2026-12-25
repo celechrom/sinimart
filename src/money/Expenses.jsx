@@ -530,7 +530,7 @@ export function ProfitLoss({ db, cloud }) {
       </div>
       <div className="muted small">
         Cost of goods uses each item's cost when it was sold. Expenses recorded for "All shops" are shared out by each
-        shop's sales. Add bills in Reports → Expenses.
+        shop's sales. Add bills in Money → Expenses.
       </div>
     </div>
   )

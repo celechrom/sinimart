@@ -107,8 +107,8 @@ Supabase only (never in the app). One-time setup (owner):
    `supabase/functions/ai/index.ts`, Deploy. Turn **off** "Verify JWT" for it.
 4. Edge Functions → Secrets → `ANTHROPIC_API_KEY` = the key.
 5. SQL Editor → run `supabase/setup.sql` again (adds the AI report function and the 7:00 schedule).
-6. Back Office → AI assistant → What AI can do → Check connection.
+6. Back Office → AI help → What AI can do → Check connection.
 
 Where things are: AI assistant (Ask AI, Morning report, Item check-up), Receive stock → READ WITH AI,
-Items → FROM PHOTO, Items → Posters, Inventory → Expiry → SUGGEST CLEARANCE, Reports → Shifts
-(why is the cash off), Reports → Expenses / Profit & loss, Settings → Owner alerts (Telegram + WhatsApp via CallMeBot).
+Items → FROM PHOTO, Items → Posters, Stock → Expiry dates → SUGGEST CLEARANCE, Sales → Shifts
+(why is the cash off), Money → Expenses / Profit & loss, Settings → Owner alerts (Telegram + WhatsApp via CallMeBot).

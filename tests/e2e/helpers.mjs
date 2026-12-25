@@ -462,3 +462,18 @@ export async function pressedLook(page, target) {
   await page.mouse.up() // let go somewhere else, so nothing is pressed for real
   return held === resting ? '' : held
 }
+
+// every page of the Back Office menu, in menu order: each main choice is opened in turn
+export async function officePages(page) {
+  const all = []
+  const look = () => page.locator('.bo-nav [data-page]').evaluateAll((els) => els.map((e) => e.dataset.page))
+  const groups = await page.locator('.bo-nav [data-group]').evaluateAll((els) => els.map((e) => e.dataset.group))
+  for (const g of groups) {
+    const b = page.locator(`.bo-nav [data-group="${g}"]`)
+    if (await b.getAttribute('data-page')) continue
+    await b.evaluate((e) => e.click())
+    await page.waitForTimeout(30)
+    all.push(...(await look()))
+  }
+  return [...new Set(all)]
+}

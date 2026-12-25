@@ -1,4 +1,4 @@
-// AI assistant → Ask AI: questions about sales, stock and expenses, in English or Malay.
+// AI help → Ask AI: questions about sales, stock and expenses, in English or Malay.
 import { useState, useRef } from 'react'
 import { readJson, writeJson } from '../core/device'
 import { aiCall, aiReady } from './ai'
