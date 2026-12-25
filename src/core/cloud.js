@@ -715,6 +715,9 @@ async function fetchStock(client, orgId) {
       .from('stock_levels')
       .select('item_id,store_id,qty')
       .eq('org_id', orgId)
+      // without a fixed order the pages overlap, and an item that is in none of them would show 0
+      .order('item_id')
+      .order('store_id')
       .range(from, from + 999)
     if (error) throw error
     for (const r of data) out[r.item_id + '|' + r.store_id] = Number(r.qty)
