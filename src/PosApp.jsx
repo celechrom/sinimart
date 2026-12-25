@@ -1,6 +1,6 @@
 // Sini Mart POS — the counter app (sales, receipts, shift, receive stock)
 import { useCameraScanning } from './devices/Scanner'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import {
   MessageCircle,
   Package,
@@ -71,6 +71,8 @@ import { withLog, withLogs } from './sales/ticketEvents'
 
 const TRAIN = 'sinimart-training'
 
+// the headings in the menu: each stands before the page it names
+const MENU_GROUPS = { pos: 'Selling', items: 'Stock', voids: 'More' }
 export default function PosApp() {
   const [db, setDb, cloud] = useSharedDb('pos', { say: toast, onStalled: (s) => tellSyncStalled('pos', s) })
   const [cloudOpen, setCloudOpen] = useState(false)
@@ -468,11 +470,7 @@ export default function PosApp() {
         <div className="app">
           <header className="topbar">
             <h1 className="title">Open the shift</h1>
-            <button
-              className="btn sm"
-              style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.6)' }}
-              onClick={() => setUser(null)}
-            >
+            <button className="btn sm ghost" onClick={() => setUser(null)}>
               <Lock size={16} />
               Lock
             </button>
@@ -568,7 +566,8 @@ export default function PosApp() {
               <button className="iconbtn" onClick={() => setDrawer(true)} aria-label="Menu">
                 <Menu size={24} />
               </button>
-              <h1 className="title">{title}</h1>
+              <h1 className="title short">{title}</h1>
+              <span className="where">{storeName(db, storeId)}</span>
             </header>
             <main className="bo-main">
               {page ? page[4]() : <div className="empty">Your role can't open this page</div>}
@@ -594,20 +593,22 @@ export default function PosApp() {
               </div>
               <nav>
                 {nav.map(([k, label, Ic]) => (
-                  <button
-                    key={k}
-                    data-page={k}
-                    className={view === k ? 'active' : ''}
-                    onClick={() => {
-                      setView(k)
-                      setDrawer(false)
-                    }}
-                  >
-                    <Ic size={22} />
-                    {label}
-                    {k === 'receive' && pending > 0 && isManager && <span className="nav-count">{pending}</span>}
-                    {k === 'transfers' && incoming > 0 && <span className="nav-count">{incoming}</span>}
-                  </button>
+                  <Fragment key={k}>
+                    {MENU_GROUPS[k] && <div className="nav-group">{MENU_GROUPS[k]}</div>}
+                    <button
+                      data-page={k}
+                      className={view === k ? 'active' : ''}
+                      onClick={() => {
+                        setView(k)
+                        setDrawer(false)
+                      }}
+                    >
+                      <Ic size={22} />
+                      {label}
+                      {k === 'receive' && pending > 0 && isManager && <span className="nav-count">{pending}</span>}
+                      {k === 'transfers' && incoming > 0 && <span className="nav-count">{incoming}</span>}
+                    </button>
+                  </Fragment>
                 ))}
                 <button
                   onClick={() => {

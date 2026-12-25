@@ -7,7 +7,7 @@ import { trapTab } from './focus'
 // Escape closes only the top dialog (one press = one dialog, D10).
 // onEnter: Enter in a text/number field saves the dialog, like the SAVE button.
 const modalStack = []
-export function Modal({ title, onClose, children, footer, wide, headExtra, onEnter }) {
+export function Modal({ title, onClose, children, footer, wide, full, headExtra, onEnter }) {
   const me = useRef({})
   const box = useRef(null)
   const titleId = useId()
@@ -59,7 +59,7 @@ export function Modal({ title, onClose, children, footer, wide, headExtra, onEnt
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={'modal' + (wide ? ' wide' : '') + (touched ? '' : ' untouched')}
+        className={'modal' + (wide ? ' wide' : '') + (touched ? '' : ' untouched') + (full ? ' full' : '')}
         onInput={touched ? undefined : () => setTouched(true)}
         onChange={touched ? undefined : () => setTouched(true)}
       >
@@ -75,18 +75,6 @@ export function Modal({ title, onClose, children, footer, wide, headExtra, onEnt
       </div>
     </div>
   )
-}
-
-// White or near-black text, whichever is easier to read on this colour
-export function textOn(hex) {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || ''))
-  if (!m) return '#fff'
-  const [r, g, b] = m.slice(1).map((h) => {
-    const c = parseInt(h, 16) / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  })
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
-  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.0561 ? '#fff' : '#111'
 }
 
 // A row that acts as a button (lists of tickets, customers…): reachable with Tab and Enter, announced as a button

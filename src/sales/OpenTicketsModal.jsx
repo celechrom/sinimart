@@ -12,11 +12,14 @@ import { TICKET_NAME_MAX } from '../core/valid'
 import { can, roleOf } from '../core/perms'
 import { finder } from '../core/search'
 
+const OLD_MS = 14 * 86400000 // a ticket older than this is marked
+
 // Open tickets: search, sort, comment, assign to staff, merge, delete
 export function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId, onOpen, onClose }) {
   const s = db.settings
   const m = (n) => money(n, s)
   const [q, setQ] = useState('')
+  const [opened] = useState(() => Date.now())
   const [sort, setSort] = useState('time')
   const [sel, setSel] = useState(null) // null = not selecting, [] = selecting
   const [act, setAct] = useState(null) // 'assign' | 'merge'
@@ -128,7 +131,7 @@ export function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId,
   const staff = db.employees.filter((e) => !e.storeIds?.length || e.storeIds.includes(storeId))
   return (
     <Modal
-      wide
+      full
       title="Open tickets"
       onClose={onClose}
       footer={
@@ -195,59 +198,72 @@ export function OpenTicketsModal({ db, setDb, user, storeId, tickets, currentId,
           </button>
         )}
       </div>
-      {rows.map(({ t, c, cust }) => (
-        <div
-          key={t.id}
-          className="list-item"
-          {...rowButton(() => (sel ? t.id !== currentId && toggle(t.id) : onOpen(t)))}
-        >
-          {sel && (
-            <input
-              type="checkbox"
-              aria-label={'Select ' + t.name}
-              disabled={t.id === currentId}
-              checked={sel.includes(t.id)}
-              readOnly
-            />
-          )}
-          <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-            <b>{t.name}</b>
-            {t.id === currentId && (
-              <span className="badge" style={{ marginLeft: 6 }}>
-                on screen
-              </span>
+      <div className="tk-grid">
+        {rows.map(({ t, c, cust }) => (
+          <div
+            key={t.id}
+            className="list-item"
+            {...rowButton(() => (sel ? t.id !== currentId && toggle(t.id) : onOpen(t)))}
+          >
+            {sel && (
+              <input
+                type="checkbox"
+                aria-label={'Select ' + t.name}
+                disabled={t.id === currentId}
+                checked={sel.includes(t.id)}
+                readOnly
+              />
             )}
-            {cust && (
-              <span className="badge gray" style={{ marginLeft: 6 }}>
-                {cust.name}
-              </span>
-            )}
-            {t.comment && (
-              <div className="small">
-                <MessageSquare size={11} /> {t.comment}
+            <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+              <b>{t.name}</b>
+              {t.id === currentId && (
+                <span className="badge" style={{ marginLeft: 6 }}>
+                  on screen
+                </span>
+              )}
+              {opened - t.createdAt > OLD_MS && (
+                <span className="badge amber" style={{ marginLeft: 6 }}>
+                  over 2 weeks
+                </span>
+              )}
+              {cust && (
+                <span className="badge gray" style={{ marginLeft: 6 }}>
+                  {cust.name}
+                </span>
+              )}
+              {t.comment && (
+                <div className="small">
+                  <MessageSquare size={11} /> {t.comment}
+                </div>
+              )}
+              <div className="small muted">
+                {name(t.employeeId)} · {c.qty} item{c.qty === 1 ? '' : 's'} ·{' '}
+                {new Date(t.updatedAt || t.createdAt).toLocaleString('en-GB', {
+                  day: '2-digit',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+                {t.updatedBy && t.updatedBy !== t.employeeId ? ` · last change ${name(t.updatedBy)}` : ''}
               </div>
-            )}
-            <div className="small muted">
-              {name(t.employeeId)} · {c.qty} item{c.qty === 1 ? '' : 's'} ·{' '}
-              {new Date(t.updatedAt || t.createdAt).toLocaleString('en-GB', {
-                day: '2-digit',
-                month: 'short',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-              {t.updatedBy && t.updatedBy !== t.employeeId ? ` · last change ${name(t.updatedBy)}` : ''}
+            </div>
+            <div style={{ flex: 'none', textAlign: 'right' }}>
+              <b className="tnum">{m(c.total)}</b>
+              {paidOf(t) > 0 && (
+                <div className="small muted tnum">
+                  Paid {m(paidOf(t))} · Balance {m(r2(c.total - paidOf(t)))}
+                </div>
+              )}
             </div>
           </div>
-          <div style={{ flex: 'none', textAlign: 'right' }}>
-            <b className="tnum">{m(c.total)}</b>
-            {paidOf(t) > 0 && (
-              <div className="small muted tnum">
-                Paid {m(paidOf(t))} · Balance {m(r2(c.total - paidOf(t)))}
-              </div>
-            )}
-          </div>
+        ))}
+      </div>
+      {rows.length > 1 && (
+        <div className="row tk-total">
+          <span className="grow muted">Still to be paid</span>
+          <b className="tnum">{m(r2(rows.reduce((a, { t, c }) => a + c.total - paidOf(t), 0)))}</b>
         </div>
-      ))}
+      )}
       {!rows.length && (
         <div className="empty">
           {tickets.length ? 'No tickets match' : 'No open tickets. Press SAVE on a sale to keep it here.'}

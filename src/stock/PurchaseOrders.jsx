@@ -307,11 +307,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
           <ArrowLeft size={24} />
         </button>
         <div className="title">{p.no || 'New purchase order'}</div>
-        {p.status !== 'draft' && (
-          <span className="badge" style={{ background: '#fff' }}>
-            {PO_STATUS[p.status][0]}
-          </span>
-        )}
+        {p.status !== 'draft' && <span className="badge">{PO_STATUS[p.status][0]}</span>}
       </div>
       <div className="rv-body">
         <div className="rv-main" style={{ maxWidth: 1100, margin: '0 auto' }}>

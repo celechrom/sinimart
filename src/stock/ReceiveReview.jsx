@@ -225,11 +225,7 @@ export function Review({ db, setDb, user, isManager, draft, onClose }) {
         <div className="title">
           {readOnly ? 'Receiving' : d.source === 'manual' ? 'Receive stock' : 'Review scanned invoice'}
         </div>
-        {d.status !== 'new' && (
-          <span className="badge" style={{ background: '#fff' }}>
-            {STATUS[d.status][0]}
-          </span>
-        )}
+        {d.status !== 'new' && <span className="badge">{STATUS[d.status][0]}</span>}
       </div>
       <div className="rv-body">
         {d.previews?.length > 0 && (

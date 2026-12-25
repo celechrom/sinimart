@@ -24,7 +24,12 @@ test('scanning after tapping an item adds only the scanned item', { timeout: 900
   await page.getByRole('button', { name: 'Menu', exact: true }).waitFor()
 
   const lines = async () =>
-    (await page.locator('.ticket .tline .nm').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim())
+    (await page.locator('.ticket .tline .nm').allInnerTexts()).map((t) =>
+      t
+        .replace(/\s+/g, ' ')
+        .replace(/ RM [\d.]+ each/, '')
+        .trim(),
+    )
   // tap a different item with the finger / mouse (its tile now has the focus)
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByPlaceholder(/Search name, SKU/).fill('Cola Can')
@@ -54,7 +59,7 @@ test('scanning after tapping an item adds only the scanned item', { timeout: 900
   await page.waitForFunction(
     (t) =>
       [...document.querySelectorAll('.ticket .tline .nm')].some(
-        (n) => n.innerText.toLowerCase().startsWith(t) && /x 2$/.test(n.innerText.trim()),
+        (n) => n.innerText.toLowerCase().startsWith(t) && /x 2\s+RM [\d.]+ each$/.test(n.innerText.trim()),
       ),
     tapped.toLowerCase().slice(0, 12),
   )

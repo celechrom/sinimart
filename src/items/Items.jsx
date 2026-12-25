@@ -6,7 +6,7 @@ import { money, downloadFile, toCsv, parseTable, uid, r2 } from '../core/format'
 import { useImage, deleteImage } from '../core/images'
 import { useMore } from '../core/more'
 import { useStore } from '../core/store'
-import { textOn, initials, toast, askConfirm, Toolbar, SearchBox, rowButton } from '../core/ui'
+import { initials, toast, askConfirm, Toolbar, SearchBox, rowButton } from '../core/ui'
 import { askScan } from '../devices/Scanner'
 import { matchesText, levelsOf, findCode, priceOf } from './catalog'
 import { packFactors, importItemRows, packGroups, previewItemImport } from './itemImport'
@@ -21,6 +21,7 @@ import { ALL, storeName } from '../core/shops'
 import { can } from '../core/perms'
 import { stockOf, addStock, setStock, holderOf } from '../stock/levels'
 import { ImportPreview, PasteItems } from './ImportPreview'
+import { softVars } from '../core/soft'
 
 export function ItemThumb({ db, item, size = 32 }) {
   const img = useImage(item.image)
@@ -31,15 +32,14 @@ export function ItemThumb({ db, item, size = 32 }) {
   const color = item.color || db.categories.find((c) => c.id === item.categoryId)?.color || '#9e9e9e'
   return (
     <span
-      className="dot"
+      className="dot soft"
       data-notr
       style={{
         width: size,
         height: size,
-        borderRadius: 6,
-        background: color,
-        color: textOn(color),
-        fontSize: 11,
+        borderRadius: size * 0.25,
+        ...softVars(color),
+        fontSize: Math.max(12, Math.round(size * 0.36)),
         fontWeight: 700,
         display: 'flex',
         alignItems: 'center',

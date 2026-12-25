@@ -329,7 +329,7 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
       ) : (
         <div className="card card-pad" style={{ maxWidth: 620 }}>
           <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
-            <h4 className="grow" style={{ margin: 0 }}>
+            <h4 style={{ margin: 0, flex: '1 1 160px' }}>
               Current shift{cur.deviceId && openHere.length > 0 ? ' · ' + clip(tillName(db, cur.deviceId), 24) : ''}
             </h4>
             {!till && openHere.length > 1 && (

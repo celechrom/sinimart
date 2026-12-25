@@ -2,6 +2,7 @@
 import { memo } from 'react'
 import { useImage } from '../core/images'
 import { initials } from '../core/ui'
+import { softVars } from '../core/soft'
 
 // One item as a tile (the shelves, search results) or as a row (search results shown as a list).
 // The screen works out what is shown besides the item itself and hands it over as plain values:
@@ -18,18 +19,27 @@ export const ItemTile = memo(function ItemTile({ item, color, price, promo, low,
       onClick={() => onTap(item, slot)}
     >
       <TileArt item={item} color={color} />
-      {item.trackStock && !item.hasVariants && (
-        <span className={'stockpill' + (item.stock <= 0 ? ' out' : low ? ' low' : '')}>
-          {item.stock <= 0 ? 'OUT' : item.stock}
-        </span>
-      )}
-      {sets != null && <span className="stockpill">{sets} sets</span>}
-      {item.hasVariants && <span className="stockpill">{options} options</span>}
       {promo != null && <span className="promopill">{promo}</span>}
       {(item.units || []).some((u) => u.price != null && u.price !== '') && <span className="unitpill">PACKS</span>}
       <div className="meta">
         <div className="n">{item.name}</div>
-        <div className="p">{price}</div>
+        <div className="p">
+          <span className="pr">{price}</span>
+          {item.trackStock && !item.hasVariants && (
+            <span className={'stockpill' + (item.stock <= 0 ? ' out' : low ? ' low' : '')}>
+              {item.stock <= 0 ? (
+                'OUT'
+              ) : (
+                <>
+                  {item.stock}
+                  <span className="w"> left</span>
+                </>
+              )}
+            </span>
+          )}
+          {sets != null && <span className="stockpill">{sets} sets</span>}
+          {item.hasVariants && <span className="stockpill">{options} options</span>}
+        </div>
       </div>
     </button>
   )
@@ -57,20 +67,8 @@ export function TileArt({ item, color }) {
   const img = useImage(item.image)
   if (img) return <div className="photo" style={{ backgroundImage: `url(${img})` }} />
   return (
-    <div className="swatch" style={{ background: color, color: inkOn(color) }} aria-hidden="true">
+    <div className="swatch soft" style={softVars(color)} aria-hidden="true">
       {initials(item.name)}
     </div>
   )
-}
-
-// white letters on dark tiles, dark letters on light ones (yellow, lime…), so they stay readable
-export function inkOn(hex) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '')
-  if (!m) return '#fff'
-  const [r, g, b] = [0, 2, 4].map((i) => {
-    const v = parseInt(m[1].slice(i, i + 2), 16) / 255
-    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-  })
-  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b
-  return 1.05 / (L + 0.05) >= 3 ? '#fff' : '#1a1a1a'
 }

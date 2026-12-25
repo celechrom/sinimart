@@ -150,6 +150,8 @@ for (const [name, width, height] of [
     await page.getByRole('cell', { name: /00001/ }).click()
     await button('REFUND', { exact: true }).click()
     await look('refund')
+    assert.ok(await dialog.getByRole('button', { name: 'REFUND', exact: true }).isDisabled(), 'nothing is chosen yet')
+    await dialog.getByRole('button', { name: 'Whole receipt' }).click()
     await dialog.getByRole('button', { name: /^REFUND RM 3\.50/ }).click()
     await seeText("This can't be undone")
     await look('confirm refund')
@@ -182,7 +184,7 @@ for (const [name, width, height] of [
     await menu('Price check')
     await page.keyboard.type(code)
     await page.keyboard.press('Enter')
-    await page.getByText('Sini Mart Riana Green').first().waitFor()
+    await page.locator('.row.small').filter({ hasText: 'Sini Mart Riana Green' }).first().waitFor()
     const stockLine = await page.locator('.row.small').filter({ hasText: 'Sini Mart Riana Green' }).first().innerText()
     assert.match(stockLine, /\b9\b/, '10 in stock, 2 sold, 1 returned: ' + stockLine)
 

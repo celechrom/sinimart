@@ -150,13 +150,10 @@ export default function ReceiveStock({ db, setDb, user, isManager, cloud }) {
 
   return (
     <>
-      <div
-        className="card card-pad"
-        style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap', background: 'var(--brand-50)' }}
-      >
+      <div className="card card-pad" style={{ display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
         <ScanLine size={40} color="var(--brand-600)" />
         <div style={{ flex: 1, minWidth: 220 }}>
-          <b style={{ fontSize: 17 }}>Scan a supplier invoice or delivery order</b>
+          <b style={{ fontSize: 21, letterSpacing: '-.015em' }}>Scan a supplier invoice or delivery order</b>
           <div className="muted small">
             Take a clear, flat photo of each page (up to 6). <Sparkles size={12} /> AI reads it and matches the items,
             then they are reviewed {isManager ? 'and accepted' : 'by a manager'} before stock changes.

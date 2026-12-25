@@ -223,6 +223,11 @@ export const MS = {
   // Payment
   Payment: 'Bayaran',
   'CASH RECEIVED': 'TUNAI DITERIMA',
+  Selling: 'Jualan',
+  left: 'lagi',
+  each: 'seunit',
+  'over 2 weeks': 'lebih 2 minggu',
+  'Still to be paid': 'Belum dibayar',
   'OR PAY BY': 'ATAU BAYAR DENGAN',
   Exact: 'Jumlah tepat',
   'Already paid': 'Sudah dibayar',
@@ -274,8 +279,8 @@ export const MS = {
   Print: 'Cetak',
   'No receipts in this period': 'Tiada resit dalam tempoh ini',
   All: 'Semua',
-  'Select quantities to refund. Stock is returned automatically.':
-    'Pilih kuantiti untuk dibayar balik. Stok dikembalikan secara automatik.',
+  'Choose what is coming back. Stock is returned automatically.':
+    'Pilih barang yang dipulangkan. Stok dikembalikan secara automatik.',
   'Choose what the customer is bringing back. Then scan the new items — the customer pays or gets back only the difference.':
     'Pilih barang yang dipulangkan pelanggan. Kemudian imbas barang baharu — pelanggan hanya bayar atau terima beza.',
   'Now scan the new items — the returned items are already on the ticket':
@@ -1100,6 +1105,8 @@ const MONTH_MS = {
 }
 // Text with numbers or names inside
 export const MS_PATTERNS = [
+  [/^One less (.+)$/, 'Kurang satu $1'],
+  [/^One more (.+)$/, 'Tambah satu $1'],
   [/^Change (\D{0,4}[\d,]+\.\d\d)$/, 'Baki $1'],
   [/^(\D{0,4}[\d,]+\.\d\d) short$/, 'Kurang $1'],
   [/^Show more \((\d+) more\)$/, 'Papar lagi ($1 lagi)'],

@@ -9,7 +9,7 @@ import { clip } from '../core/valid'
 import { tillName } from '../core/shifts'
 import { signed } from '../reports/Dashboard'
 import { payInOut } from './money'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Minus, Plus } from 'lucide-react'
 
 // (part of Shifts)
 export function OpenShiftCard({
@@ -217,6 +217,7 @@ export function CashMovePopup({ mv, blind, summarize, cur, cashErr, m, training,
       }
       return (
         <Modal
+          wide
           title={(mv.kind === 'in' ? 'Pay in' : 'Pay out') + (training ? ' (training)' : '')}
           onClose={() => setMv(null)}
           footer={
@@ -287,9 +288,11 @@ export function CloseShiftForm({
     (() => {
       const exp = summarize(cur).expected
       const fromCount = countTotal(closing.counts)
+      const setCount = (d, v) => setClosing({ ...closing, actual: '', counts: { ...closing.counts, [d]: v } })
       const actual = closing.actual === '' ? fromCount : Number(closing.actual) || 0
       return (
         <Modal
+          wide
           title="Close shift"
           onClose={() => setClosing(null)}
           footer={
@@ -407,24 +410,44 @@ export function CloseShiftForm({
           <Field label="Count the cash in the drawer, note by note">
             <div className="denoms">
               {DENOMS.map((d) => (
-                <label key={d}>
-                  <span>RM{d >= 1 ? d : d.toFixed(2)}</span>
-                  <input
-                    className="input"
-                    type="number"
-                    inputMode="numeric"
-                    min="0"
-                    step="1"
-                    aria-label={'Number of RM' + d}
-                    value={closing.counts[d] ?? ''}
-                    onChange={(e) => {
-                      const v =
-                        e.target.value === '' ? '' : String(Math.max(0, Math.floor(Number(e.target.value) || 0)))
-                      setClosing({ ...closing, actual: '', counts: { ...closing.counts, [d]: v } })
-                    }}
-                  />
-                  <b className="tnum small">{Number(closing.counts[d]) || 0 ? m(d * Number(closing.counts[d])) : ''}</b>
-                </label>
+                <div className="denom" key={d}>
+                  <span className="dn">
+                    RM{d >= 1 ? d : d.toFixed(2)}
+                    <b className="tnum small">
+                      {Number(closing.counts[d]) || 0 ? m(d * Number(closing.counts[d])) : ''}
+                    </b>
+                  </span>
+                  <div className="qty-ctl">
+                    <button
+                      aria-label={'One less RM' + d}
+                      disabled={!(Number(closing.counts[d]) > 0)}
+                      onClick={() => setCount(d, String(Number(closing.counts[d]) - 1))}
+                    >
+                      <Minus size={18} />
+                    </button>
+                    <input
+                      className="input"
+                      type="number"
+                      inputMode="numeric"
+                      min="0"
+                      step="1"
+                      aria-label={'Number of RM' + d}
+                      placeholder="0"
+                      value={closing.counts[d] ?? ''}
+                      onChange={(e) => {
+                        const v =
+                          e.target.value === '' ? '' : String(Math.max(0, Math.floor(Number(e.target.value) || 0)))
+                        setCount(d, v)
+                      }}
+                    />
+                    <button
+                      aria-label={'One more RM' + d}
+                      onClick={() => setCount(d, String((Number(closing.counts[d]) || 0) + 1))}
+                    >
+                      <Plus size={18} />
+                    </button>
+                  </div>
+                </div>
               ))}
             </div>
           </Field>
@@ -457,7 +480,7 @@ export function CloseShiftForm({
               )}
             </Field>
           </div>
-          {!blind && (
+          {!blind && (closing.actual !== '' || Object.values(closing.counts).some((n) => n !== '')) && (
             <div className="muted">
               Difference:{' '}
               <b

@@ -118,10 +118,7 @@ export function Expenses({ db, setDb, user, cloud }) {
   }
   return (
     <div style={{ maxWidth: 980 }}>
-      <div
-        className="card card-pad"
-        style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap', background: 'var(--brand-50)' }}
-      >
+      <div className="card card-pad" style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 220 }}>
           <b style={{ fontSize: 17 }}>Bills and expenses</b>
           <div className="muted small">

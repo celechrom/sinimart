@@ -480,6 +480,6 @@ test('a scan right after a ticket-line pop-up closes adds the scanned item', { t
   await context.close()
   assert.deepEqual(
     { popup, lines: lines.map((l) => l.replace(/\s+/g, ' ').trim()) },
-    { popup: 0, lines: ['COLA CAN 320ML x 2 RM 5.00'] },
+    { popup: 0, lines: ['COLA CAN 320ML x 2 RM 2.50 each RM 5.00'] },
   )
 })

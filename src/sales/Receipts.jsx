@@ -1,6 +1,6 @@
 // Receipts (Back Office and till): reprint, refund, exchange.
 import { useState, useMemo } from 'react'
-import { Search, Download, Undo2, Repeat, MessageCircle, Printer } from 'lucide-react'
+import { Search, Download, Undo2, Repeat, MessageCircle, Printer, Minus, Plus } from 'lucide-react'
 import { notify } from '../core/alerts'
 import { loadCfg, nextDeviceNo } from '../core/cloud'
 import { money, downloadFile, toCsv, fmtDT, r2, openExternal, waLink, rightNow } from '../core/format'
@@ -75,6 +75,11 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
       ]),
     )
 
+  // how many of line i come back: between none and what is left of it
+  const setBack = (i, n, left) => {
+    setRefunding(refunding.map((x, k) => (k === i ? Math.max(0, Math.min(left, n)) : x)))
+    setSplit(null)
+  }
   // what a refund of these quantities would be: value of the lines, amount to give back, split per payment method
   const refundPlan = (qtys) => {
     const orig = selR
@@ -286,7 +291,7 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
                     onClick={() => {
                       setMode('refund')
                       setSplit(null)
-                      setRefunding(selR.lines.map((l) => (l.qty < 0 ? 0 : r2(l.qty - (l.refundedQty || 0)))))
+                      setRefunding(selR.lines.map(() => 0)) // nothing comes back until it is chosen
                     }}
                   >
                     <Undo2 size={16} />
@@ -412,11 +417,11 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
             )
           }
         >
-          <div className="row" style={{ marginBottom: 8 }}>
-            <span className="grow muted small">
+          <div className="row" style={{ marginBottom: 8, flexWrap: 'wrap' }}>
+            <span className="muted small" style={{ flex: '1 1 220px' }}>
               {mode === 'exchange'
                 ? 'Choose what the customer is bringing back. Then scan the new items — the customer pays or gets back only the difference.'
-                : 'Select quantities to refund. Stock is returned automatically.'}
+                : 'Choose what is coming back. Stock is returned automatically.'}
             </span>
             <button
               className="btn sm"
@@ -462,24 +467,35 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
                     · {left} of {l.qty} can come back
                   </div>
                 </div>
-                <input
-                  aria-label={'Quantity to give back: ' + l.name}
-                  className="input"
-                  style={{ width: 90 }}
-                  type="number"
-                  min="0"
-                  max={left}
-                  step={whole ? 1 : 'any'}
-                  disabled={left <= 0}
-                  value={refunding[i]}
-                  onChange={(e) => {
-                    const v = [...refunding]
-                    const n = Number(e.target.value) || 0
-                    v[i] = Math.max(0, Math.min(left, whole ? Math.floor(n) : n))
-                    setRefunding(v)
-                    setSplit(null)
-                  }}
-                />
+                <div className="qty-ctl">
+                  <button
+                    aria-label={'One less back: ' + l.name}
+                    disabled={!(Number(refunding[i]) > 0)}
+                    onClick={() => setBack(i, r2(Number(refunding[i]) - 1), left)}
+                  >
+                    <Minus size={18} />
+                  </button>
+                  <input
+                    aria-label={'Quantity to give back: ' + l.name}
+                    type="number"
+                    min="0"
+                    max={left}
+                    step={whole ? 1 : 'any'}
+                    disabled={left <= 0}
+                    value={refunding[i]}
+                    onChange={(e) => {
+                      const n = Number(e.target.value) || 0
+                      setBack(i, whole ? Math.floor(n) : n, left)
+                    }}
+                  />
+                  <button
+                    aria-label={'One more back: ' + l.name}
+                    disabled={!(Number(refunding[i]) < left)}
+                    onClick={() => setBack(i, r2(Number(refunding[i]) + 1), left)}
+                  >
+                    <Plus size={18} />
+                  </button>
+                </div>
               </div>
             )
           })}

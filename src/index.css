@@ -3,16 +3,16 @@
      brightest shade of it that reads clearly (4.6:1, WCAG AA); the bright orange stays for highlights. */
   --brand-bright: #ff7518;
   --brand: #c65000;
-  --brand-600: #ab4500;
+  --brand-600: #a84400;
   --brand-700: #9a3e00;
-  --brand-50: #fff3ea;
+  --brand-50: #fff0e5;
   --brand-100: #ffe2cc;
-  --bg: #f3f3f3;
+  --bg: #f2f2f7;
   --surface: #ffffff;
-  --surface-2: #fafafa;
-  --line: #e4e4e4;
-  --text: #222222;
-  --muted: #6b6b6b;
+  --surface-2: #f2f2f7;
+  --line: #e0e0e5;
+  --text: #1c1c1e;
+  --muted: #636366;
   --danger: #c62828;
   --ok: #2e7d32;
   --warn: #995b00;
@@ -28,16 +28,18 @@
   --ok-bg: #e8f5e9;
   /* the tint laid over a button while it is held down */
   --press: rgba(0,0,0,.12);
-  --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
-  --radius: 10px;
-  font-family: 'Inter', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+  --shadow: none; /* cards stand out by their colour on the grey, not by a shadow */
+  --radius: 18px;
+  --fill: #e3e3e9; /* search boxes, the track of a joined row of buttons */
+  --picked: #ffffff; /* the picked button in that track */
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
 :root.dark {
-  --bg: #121212; --surface: #1e1e1e; --surface-2: #252525; --line: #333; --text: #ececec; --muted: #a0a0a0;
-  --brand-50: #2a1c12; --brand-100: #3a2414;
+  --bg: #000000; --surface: #1c1c1e; --surface-2: #2c2c2e; --line: #38383a; --text: #f2f2f7; --muted: #aeaeb2; --fill: #2c2c2e; --picked: #636366;
+  --brand-50: #3a2414; --brand-100: #3a2414;
   --brand-600: #ff9a55; --brand-700: #ffab70; --danger: #ef6b6b; --ok: #5cbf63; --warn: #e0a040; --focus: #ffffff;
   --danger-bg: #3a1a1a; --ok-bg: #16301a; --press: rgba(255,255,255,.16);
 }
@@ -555,7 +557,7 @@ img, video, canvas { max-width: 100%; }
 :where(button, a, select, summary, [role=button], [tabindex]):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .input:focus-visible { box-shadow: 0 0 0 3px var(--brand-100), 0 0 0 5px var(--focus); }
-:where(.topbar, .login, .drawer-head, .cds-side, .splash) :focus-visible { outline-color: #fff; }
+:where(.cds-side, .splash) :focus-visible { outline-color: #fff; }
 .more-row { display: flex; justify-content: center; padding: 12px; }
 .crash { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--bg); }
 .crash-card { max-width: 420px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 24px; display: flex; flex-direction: column; gap: 14px; }
@@ -786,7 +788,7 @@ img, video, canvas { max-width: 100%; }
 :where(:root.dark) a { color: var(--brand-600); }
 
 /* the keyboard mark was missing on these, or white on a white card */
-.topbar select:focus-visible, .topbar .search:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.topbar select:focus-visible, .topbar .search:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .qty-ctl input:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 .switch input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
 .login-card :focus-visible { outline-color: var(--focus); }
@@ -811,7 +813,7 @@ img, video, canvas { max-width: 100%; }
 
 /* A button that is held down looks pressed (the grey tap flash is switched off, so this takes its place).
    On orange, red and dark fills the tint is always dark, so white words stay readable. */
-.btn.primary, .charge, .topbar, .drawer-head, .tline-del, .update-bar, .cattabs button.on, .seg button.on, .chip.on { --press: rgba(0,0,0,.2); }
+.btn.primary, .charge, .tline-del, .update-bar, .cattabs button.on, .seg button.on, .chip.on { --press: rgba(0,0,0,.2); }
 .toast { --press: rgba(255,255,255,.25); }
 :where(button, .btn, .applink, summary, [role=button]):where(:active):where(:not(:disabled)) { box-shadow: inset 0 0 0 999px var(--press); }
 .ai-tile:active { box-shadow: var(--shadow), inset 0 0 0 999px var(--press); }
@@ -855,16 +857,10 @@ tr[role=button]:focus-visible, .list-item[role=button]:focus-visible { outline: 
 .row-open { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; }
 .row-open:hover { text-decoration: underline; }
 
-/* ---------- pay screens: the calmer look (25 Dec 2026). Colours are set here for these screens only ---------- */
-.payscreen { --bg: #f2f2f7; --line: #e0e0e5; --muted: #636366; --fill: #e3e3e9; --accent: #a84400; }
-:root.dark .payscreen { --bg: #000; --surface: #1c1c1e; --surface-2: #2c2c2e; --line: #38383a; --text: #f2f2f7; --muted: #aeaeb2; --fill: #2c2c2e; --accent: #ff9a55; }
+/* ---------- pay screens: the calmer look (25 Dec 2026) ---------- */
 .payscreen { color: var(--text); }
-.payscreen .topbar { background: var(--bg); color: var(--text); box-shadow: none; --press: rgba(128,128,128,.25); }
-.payscreen .topbar .iconbtn { color: var(--accent); }
-.payscreen .topbar .iconbtn:hover { background: var(--fill); }
-.payscreen .topbar :focus-visible { outline-color: var(--focus); }
-.pay-split, .pay-split:hover { background: transparent; border-color: transparent; color: var(--accent); font-size: 15px; min-height: 44px; }
-.pay-split.on, .pay-split.on:hover { background: var(--accent); color: var(--bg); }
+.pay-split, .pay-split:hover { background: transparent; border-color: transparent; color: var(--brand-600); font-size: 15px; min-height: 44px; }
+.pay-split.on, .pay-split.on:hover { background: var(--brand-600); color: var(--bg); }
 .payscreen .pay-card { border-radius: 20px; box-shadow: none; }
 .payscreen .paytypes button { border-color: transparent; background: var(--bg); border-radius: 16px; min-height: 72px; font-weight: 600; font-size: 16px; }
 .payscreen .paytypes button:hover { background: var(--fill); color: var(--text); }
@@ -914,3 +910,187 @@ tr[role=button]:focus-visible, .list-item[role=button]:focus-visible { outline: 
   .pay-other input { width: 96px; }
   .pay-main.pay-two { padding: 8px 12px 20px; }
 }
+
+/* ---------- The calmer look (25 Dec 2026): grey ground, white cards, orange only on what is pressed next ---------- */
+/* top bar */
+.topbar { background: var(--bg); color: var(--text); box-shadow: none; padding: 0 10px; }
+.topbar .title { font-size: 21px; font-weight: 700; letter-spacing: -.015em; }
+.topbar .title.short { flex: 0 1 auto; }
+.topbar .where { flex: 1; color: var(--muted); font-size: 14px; padding: 4px 8px 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .iconbtn:hover { background: var(--fill); }
+.topbar .search { background: var(--fill); color: var(--text); border-radius: 12px; font-size: 17px; }
+.topbar .search::placeholder { color: var(--muted); }
+.topbar select { color: var(--text); }
+.topbar .applink { color: var(--brand-600); border-color: transparent; background: var(--surface); border-radius: 12px; padding: 8px 14px; font-size: 14px; }
+.topbar .applink:hover { background: var(--fill); }
+.store-switch { background: var(--surface); color: var(--text); border-color: transparent; border-radius: 12px; }
+.sync-dot i { border-color: var(--surface); }
+.sync-dot b { background: var(--fill); color: var(--text); }
+/* buttons */
+.btn { background: var(--surface); border-color: transparent; border-radius: 12px; letter-spacing: 0; color: var(--brand-600); }
+.btn:hover { background: var(--fill); }
+:where(.card, .modal, .ticket, .rv-foot, .login-card, .pay-card) .btn { background: var(--surface-2); }
+:where(.pay-side) .btn { background: var(--surface); }
+:where(.card, .modal, .ticket, .rv-foot, .login-card) .btn:hover { background: var(--fill); }
+.btn.primary { color: #fff; }
+.btn.danger { color: var(--danger); }
+.btn.sm { font-size: 14px; border-radius: 10px; }
+.btn.ghost, :where(.card, .modal, .ticket, .login-card) .btn.ghost { background: transparent; }
+.badge { font-size: 12px; }
+.badge.gray { background: var(--fill); color: var(--text); }
+.small { font-size: 13px; }
+/* boxes and joined buttons */
+.input { border-radius: 12px; }
+.toolbar .input { background: var(--fill); border-color: transparent; }
+.toolbar .input:focus { background: var(--surface); border-color: var(--brand); }
+.field label { font-size: 13px; text-transform: none; letter-spacing: 0; }
+.seg { border: 0; background: var(--fill); border-radius: 12px; padding: 3px; }
+.seg button { border-radius: 9px; font-size: 14px; }
+.seg button + button { border-left: 0; }
+.seg button.on { background: var(--picked); color: var(--text); --press: rgba(0,0,0,.12); }
+.cattabs { gap: 8px; }
+.cattabs button, .cattabs button.pagetab { border-color: transparent; font-size: 14px; color: var(--text); padding: 8px 16px; }
+.cattabs button.on, .cattabs button.pagetab.on { background: var(--text); color: var(--bg); border-color: transparent; }
+.chip { border-color: transparent; font-size: 14px; }
+:where(.card, .modal) .chip { background: var(--surface-2); }
+.switch input:checked + span { background: #1e7a3c; }
+.qty-ctl { background: var(--surface-2); border-radius: 12px; width: fit-content; }
+.qty-ctl button { border: 0; background: transparent; display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
+.qty-ctl button:first-child, .qty-ctl button:last-child { border-radius: 12px; }
+.qty-ctl button:disabled { color: var(--muted); opacity: .6; }
+.qty-ctl input { width: 64px; border: 0; background: transparent; color: var(--text); font-weight: 600; appearance: textfield; -moz-appearance: textfield; }
+.qty-ctl input::-webkit-inner-spin-button, .qty-ctl input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* lists and pop-ups */
+.tbl { font-size: 15px; }
+.tbl th { font-size: 13px; }
+.tbl td { padding: 13px 14px; }
+.tbl th:first-child { border-top-left-radius: var(--radius); }
+.tbl th:last-child { border-top-right-radius: var(--radius); }
+.tbl tbody tr:last-child td { border-bottom-color: transparent; }
+.kpis { grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); }
+.kpi { border-right: 0; }
+.kpi .l { font-size: 14px; font-weight: 400; }
+.kpi .v { font-size: 25px; letter-spacing: -.02em; }
+.minibar > i { background: var(--brand-bright); }
+.modal { border-radius: 20px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+.modal-head { border-bottom: 0; }
+.modal-head h3 { font-size: 20px; letter-spacing: -.01em; }
+.modal-body { padding-top: 6px; }
+.modal-foot { border-top: 0; }
+.modal.full { max-width: 1120px; }
+.toast { border-radius: 14px; }
+.shelfmenu { box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.rv-warn, .signin-again { border-radius: 12px; }
+.rv-pick { border-radius: 12px; }
+/* menus */
+.drawer { width: 320px; }
+.drawer-head { background: var(--surface); color: var(--text); padding: 20px 18px 8px; }
+.drawer-head img { background: var(--brand); border-radius: 12px; padding: 5px; width: 46px; }
+.drawer-head .small { color: var(--muted); }
+.drawer nav { padding: 4px 12px 12px; }
+.drawer nav button { gap: 14px; padding: 12px; border-radius: 12px; font-size: 16px; font-weight: 400; min-height: 48px; }
+.drawer nav button.active { font-weight: 600; }
+.drawer nav .nav-group { padding: 14px 12px 4px; font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.bo-nav button { width: calc(100% - 16px); margin: 1px 8px; padding: 9px 12px; font-size: 15px; border-radius: 10px; }
+.bo-nav .grp { text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 600; }
+.bo-shopbar { background: var(--bg); border-bottom: 0; }
+.nav-count { font-size: 13px; padding: 2px 8px; }
+/* selling: item squares */
+.soft { background: var(--sl); color: var(--sli); }
+:root.dark .soft { background: var(--sd); color: var(--sdi); }
+.tile { border-radius: 16px; }
+.tile .swatch, .tile .photo { margin: 6px 6px 0; border-radius: 11px; }
+.tile .swatch.soft { color: var(--sli); }
+:root.dark .tile .swatch.soft { color: var(--sdi); }
+.tile .meta { padding: 7px 12px 10px; }
+.tile .meta .p, .pos-grid:not(.as-list) .tile .meta .p { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 16px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; }
+.tile .stockpill, .tile .stockpill.low, .tile .stockpill.out { position: static; background: none; padding: 0; border-radius: 0; font-size: 13px; font-weight: 400; color: var(--muted); }
+.tile .stockpill.low { color: var(--warn); font-weight: 700; }
+.tile .stockpill.out { color: var(--danger); font-weight: 700; }
+.pos-grid:not(.as-list) .tile { height: 196px; }
+.pos-grid:not(.as-list) .tile .meta .n { min-height: 2.4em; -webkit-line-clamp: 3; }
+.tile .promopill { top: 12px; left: 12px; border-radius: 8px; font-size: 11px; }
+.tile .unitpill { top: 12px; right: 12px; border-radius: 8px; font-size: 11px; }
+@container (max-width: 150px) { .tile .meta { padding: 6px 8px 8px; } .tile .meta .p { font-size: 14px; } .tile .stockpill .w { display: none; } }
+@container (max-height: 96px) { .tile .meta { border-left-width: 5px; } }
+/* squares too small for the number beside the price: only low and sold out are shown, in the corner */
+@container (max-width: 90px) or (max-height: 96px) {
+  .tile .stockpill { display: none; }
+  .tile .stockpill.low, .tile .stockpill.out { display: block; position: absolute; top: 3px; right: 3px; padding: 1px 5px; border-radius: 7px; font-size: 11px; color: #fff; }
+  .tile .stockpill.low { background: var(--warn-solid); }
+  .tile .stockpill.out { background: var(--danger-solid); }
+}
+@container (max-width: 90px) { .tile .meta { padding: 4px 5px; } .tile .meta .n { font-size: 11.5px; overflow-wrap: anywhere; } .tile .meta .p { font-size: 13px; } }
+.shelf-compact .tile .meta { padding: 5px 8px 8px; }
+.shelf-compact .tile .meta .p { font-size: 14px; }
+.shelf-compact .tile .stockpill .w { display: none; }
+.tile.slot-empty { border-radius: 16px; }
+.shelfbar { background: transparent; border-bottom: 0; }
+.shelfbar .iconbtn { color: var(--brand-600); }
+.shelfname { font-size: 17px; }
+/* the ticket */
+.ticket-head { border-bottom: 0; }
+.ticket-head .t { font-size: 21px; font-weight: 700; letter-spacing: -.015em; }
+.ticket-head .iconbtn { color: var(--brand-600); }
+.ticket-actions { border-bottom: 0; gap: 8px; padding: 0 14px 8px; }
+.ticket-actions button { background: var(--surface-2); border-radius: 12px; font-size: 14px; letter-spacing: 0; padding: 10px; }
+.ticket-actions button + button { border-left: 0; }
+.ticket-cust { margin: 0 14px 8px; border-radius: 12px; }
+.tline { padding: 12px 16px; }
+.tline .nm b { font-weight: 600; }
+.tline .nm .x { font-size: 14px; }
+.tline > .tnum { font-weight: 600; }
+.tline.steps { min-height: 84px; }
+/* the number stands between minus and plus; here it is only read out */
+.tline.steps .cnt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tline.steps .nm > div { padding-right: 60px; }
+.tline:not(.steps) .each { display: none; }
+.tqty { position: absolute; right: 14px; bottom: 5px; display: flex; align-items: center; background: var(--surface-2); border-radius: 12px; }
+.tqty button { width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; display: inline-flex; align-items: center; justify-content: center; }
+.tqty span { min-width: 26px; text-align: center; font-weight: 600; }
+.tsum.total { font-size: 17px; align-items: baseline; }
+.tsum.total .tnum { font-size: 30px; letter-spacing: -.02em; }
+.charge { border-radius: 16px; font-size: 20px; letter-spacing: 0; min-height: 60px; margin: 4px 14px 14px; }
+/* sign in */
+.login { background: var(--bg); }
+.login-card { box-shadow: none; background: transparent; width: 330px; }
+.login-card.first-run { background: var(--surface); }
+.pin-dots i { border-color: var(--muted); }
+.pin-dots i.f { background: var(--muted); }
+.keypad { gap: 12px 22px; }
+.keypad button { height: auto; aspect-ratio: 1; border-radius: 50%; border: 0; background: var(--surface); font-size: 28px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; }
+.modal .keypad { max-width: 270px; margin: 0 auto; }
+.modal .keypad button { background: var(--surface-2); }
+/* saved tickets as cards */
+.tk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 12px; }
+.tk-grid .list-item { align-items: flex-start; border-bottom: 0; border-radius: 16px; background: var(--surface-2); padding: 16px; min-height: 104px; }
+.tk-grid .list-item:hover { background: var(--fill); }
+.tk-grid b { font-size: 17px; }
+.tk-total { padding: 16px 4px 4px; }
+.tk-total b { font-size: 25px; letter-spacing: -.02em; }
+/* counting the drawer */
+.denoms { grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 10px; }
+.denom { display: flex; align-items: center; gap: 8px; background: var(--surface-2); border-radius: 14px; padding: 6px 6px 6px 16px; }
+.denom .dn { flex: 1; font-weight: 600; font-size: 16px; }
+.denom .dn b { display: block; color: var(--muted); font-weight: 400; min-height: 16px; }
+.denom .qty-ctl { background: transparent; }
+.denom .qty-ctl input { width: 52px; font-size: 20px; }
+/* customer display: the sale on calm grey, the total large */
+.cds { color: #1c1c1e; }
+.cds-main { background: #f2f2f7; }
+.cds-line { padding: 14px 0; border-bottom-color: #e0e0e5; }
+.cds-line b { font-weight: 600; }
+.cds-q, .cds-sub { color: #636366; }
+.cds-totals { border-top: 1px solid #d1d1d6; }
+.cds-total b { font-size: 2.1em; letter-spacing: -.03em; color: #1c1c1e; }
+.cds-big { font-size: 4.2em; letter-spacing: -.03em; }
+.cds-qr { border-radius: 20px; box-shadow: none; }
+@media (max-width: 640px) {
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  .kpi .v { font-size: clamp(15px, 5.2vw, 24px); }
+  .topbar .where { display: none; }
+  .tline.steps .nm > div { padding-right: 90px; }
+  .tbl:not(.rv-tbl) td { padding: 4px 0; }
+}
+/* a short screen: smaller keys, so the whole PIN pad fits */
+@media (max-height: 780px) { .login-card { width: 280px; padding-top: 12px; padding-bottom: 12px; } .keypad button { font-size: 24px; } }

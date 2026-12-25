@@ -64,6 +64,7 @@ import { withLog, withLogs } from './ticketEvents'
 import { ShelfBar, ShelfArea, ShelfEditBar } from './ShelfParts'
 import { TicketLinePopup } from './TicketLinePopup'
 import { SearchGrid } from './SearchGrid'
+import { softVars } from '../core/soft'
 import { TicketDiscounts } from './TicketDiscounts'
 
 export default function POS({
@@ -237,6 +238,36 @@ export default function POS({
   // eslint-disable-next-line react-hooks/refs -- addLine waits for the age question and must then see the newest answer
   ageOk.current = ticket.ageOk
   // unit: null = piece, or a carton/pack unit { id, name, qty, price }; price null = normal (or price-level) price
+  // is there enough stock for this many more? (Settings decide: warn, ask a manager, or not allowed)
+  const mayTake = async (item, need) => {
+    // selling below zero — warn, ask a manager, or not allowed (Settings)
+    const neg = s.negStockMode || (s.blockNegativeStock ? 'block' : 'warn')
+    const short = item.trackStock && item.stock - inTicket(item.id) - need < 0
+    if (short && neg === 'block') {
+      toast(`${item.name} is out of stock at this shop`)
+      return false
+    }
+    if (short && neg === 'pin' && !isManagerUser(db, user)) {
+      const by = await askManagerPin({
+        db,
+        title: 'Not enough stock',
+        why: `${item.name}: the system shows ${fmtQty(item, Math.max(0, item.stock - inTicket(item.id)))} at this shop. A manager approves selling it anyway.`,
+      })
+      if (!by) return false
+      audit('below_zero', `${item.name} (approved by ${by.name})`)
+    }
+    if (isBundle(item)) {
+      const av = bundleAvail(db, item, storeId)
+      if (av != null && av - inTicket(item.id) - need < 0) {
+        if (neg === 'block') {
+          toast(`${item.name}: not enough items inside in stock`)
+          return false
+        }
+        toast(`${item.name}: only ${Math.max(0, av)} can be made from stock`)
+      }
+    }
+    return true
+  }
   const addLine = async (item, qty = 1, price = null, unit = null) => {
     if (needsAge(item) && !ageOk.current) {
       const ok = await askConfirm(
@@ -263,32 +294,7 @@ export default function POS({
     const uq = unit?.qty || 1
     const sign = ret ? -1 : 1
     const need = qty * uq * sign
-    // selling below zero — warn, ask a manager, or not allowed (Settings)
-    const neg = s.negStockMode || (s.blockNegativeStock ? 'block' : 'warn')
-    const short = !ret && item.trackStock && item.stock - inTicket(item.id) - need < 0
-    if (short && neg === 'block') {
-      toast(`${item.name} is out of stock at this shop`)
-      return
-    }
-    if (short && neg === 'pin' && !isManagerUser(db, user)) {
-      const by = await askManagerPin({
-        db,
-        title: 'Not enough stock',
-        why: `${item.name}: the system shows ${fmtQty(item, Math.max(0, item.stock - inTicket(item.id)))} at this shop. A manager approves selling it anyway.`,
-      })
-      if (!by) return
-      audit('below_zero', `${item.name} (approved by ${by.name})`)
-    }
-    if (!ret && isBundle(item)) {
-      const av = bundleAvail(db, item, storeId)
-      if (av != null && av - inTicket(item.id) - need < 0) {
-        if (neg === 'block') {
-          toast(`${item.name}: not enough items inside in stock`)
-          return
-        }
-        toast(`${item.name}: only ${Math.max(0, av)} can be made from stock`)
-      }
-    }
+    if (!ret && !(await mayTake(item, need))) return
     setTicket((t0) => {
       // ticket history: who started the ticket, who added what, when
       const t = t0.lines.length || t0.log?.length ? t0 : withLog(t0, user, { type: 'create' })
@@ -410,6 +416,25 @@ export default function POS({
         qty: l?.qty,
       }),
     )
+  }
+  // plus and minus on a ticket line: the same rules as adding the item, and as making the quantity smaller
+  const stepLine = async (l, by) => {
+    if (by < 0) {
+      if (blockVoid(l)) return
+      if (l.qty <= 1) return removeLine(l.key)
+      audit('void_qty', `${l.name}: ${l.qty} → ${l.qty - 1}`, l.price)
+    } else {
+      const item = shopItems.find((x) => x.id === l.itemId)
+      if (l.qty >= MAX_QTY || (item && !(await mayTake(item, l.unitQty || 1)))) return
+    }
+    setTicket((t) => {
+      const cur = t.lines.find((x) => x.key === l.key)
+      const to = cur ? cur.qty + by : 0
+      if (to < 1) return t
+      return withLogs({ ...t, lines: t.lines.map((x) => (x.key === l.key ? { ...x, qty: to } : x)) }, user, [
+        { type: 'qty', key: l.key, name: l.name, from: cur.qty, to },
+      ])
+    })
   }
   // a discount with no value in Back Office carries the value the cashier typed (ticket.discountVals)
   const discName = (d, vals) => (isVariableDisc(d) ? `${d.name} (${discLabel(d, vals, m)})` : d?.name)
@@ -777,7 +802,7 @@ export default function POS({
           style={{ '--c': c.color || '#757575' }}
           onClick={() => (editing ? slotTap(i) : openSearch(c.id, false))}
         >
-          <div className="swatch" style={{ background: c.color || '#757575' }}>
+          <div className="swatch soft" style={softVars(c.color || '#757575')}>
             <Layers size={30} />
           </div>
           <div className="meta">
@@ -805,7 +830,7 @@ export default function POS({
         onClick={() => (editing ? slotTap(i) : discountTap(d))}
         style={{ '--c': '#5d6b79', ...(on ? { outline: '3px solid var(--brand)' } : null) }}
       >
-        <div className="swatch" style={{ background: '#5d6b79' }}>
+        <div className="swatch soft" style={softVars('#5d6b79')}>
           <Tag size={30} />
         </div>
         <div className="meta">
@@ -904,7 +929,8 @@ export default function POS({
             </button>
           </>
         ) : null}
-        <h1 className={searching ? 'sr-only' : 'title'}>Sales</h1>
+        <h1 className={searching ? 'sr-only' : 'title short'}>Sales</h1>
+        {!searching && <span className="where">{db.stores.find((x) => x.id === storeId)?.name}</span>}
         <div className="hide-sm" style={{ width: 380 - 120 }} />
       </header>
       <main className="pos">
@@ -1246,6 +1272,7 @@ export default function POS({
               onRemove={(l) => {
                 if (!blockVoid(l)) removeLine(l.key)
               }}
+              onStep={stepLine}
             />
             <TicketDiscounts
               calc={calc}

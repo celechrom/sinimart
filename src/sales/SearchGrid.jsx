@@ -3,6 +3,7 @@ import { Tag, Search } from 'lucide-react'
 import { can } from '../core/perms'
 import { discLabel } from './ticket'
 import { ItemRow, ItemTile } from './ItemTile'
+import { softVars } from '../core/soft'
 
 // (part of POS)
 export function SearchGrid({
@@ -41,7 +42,7 @@ export function SearchGrid({
                 onClick={() => discountTap(d)}
                 style={on ? { outline: '3px solid var(--brand)' } : null}
               >
-                <div className="swatch" style={{ background: '#5d6b79' }}>
+                <div className="swatch soft" style={softVars('#5d6b79')}>
                   <Tag size={34} />
                 </div>
                 <div className="meta">
