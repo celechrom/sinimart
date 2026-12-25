@@ -854,3 +854,63 @@ tr[role=button]:focus-visible, .list-item[role=button]:focus-visible { outline: 
 /* the name in a row that also holds other buttons: it opens the record */
 .row-open { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: inherit; text-align: left; cursor: pointer; }
 .row-open:hover { text-decoration: underline; }
+
+/* ---------- pay screens: the calmer look (25 Dec 2026). Colours are set here for these screens only ---------- */
+.payscreen { --bg: #f2f2f7; --line: #e0e0e5; --muted: #636366; --fill: #e3e3e9; --accent: #a84400; }
+:root.dark .payscreen { --bg: #000; --surface: #1c1c1e; --surface-2: #2c2c2e; --line: #38383a; --text: #f2f2f7; --muted: #aeaeb2; --fill: #2c2c2e; --accent: #ff9a55; }
+.payscreen { color: var(--text); }
+.payscreen .topbar { background: var(--bg); color: var(--text); box-shadow: none; --press: rgba(128,128,128,.25); }
+.payscreen .topbar .iconbtn { color: var(--accent); }
+.payscreen .topbar .iconbtn:hover { background: var(--fill); }
+.payscreen .topbar :focus-visible { outline-color: var(--focus); }
+.pay-split, .pay-split:hover { background: transparent; border-color: transparent; color: var(--accent); font-size: 15px; min-height: 44px; }
+.pay-split.on, .pay-split.on:hover { background: var(--accent); color: var(--bg); }
+.payscreen .pay-card { border-radius: 20px; box-shadow: none; }
+.payscreen .paytypes button { border-color: transparent; background: var(--bg); border-radius: 16px; min-height: 72px; font-weight: 600; font-size: 16px; }
+.payscreen .paytypes button:hover { background: var(--fill); color: var(--text); }
+.payscreen .btn.primary.block { min-height: 64px; border-radius: 18px; font-size: 20px; font-weight: 700; }
+.pay-two .pay-sum { width: 100%; max-width: 560px; text-align: center; }
+.pay-two .pay-side { width: 100%; max-width: 560px; }
+.pay-two .pay-side .pay-card { padding: 0; background: transparent; border-radius: 0; }
+.pay-two .pay-amount { font-size: 56px; line-height: 64px; letter-spacing: -.025em; }
+.pay-two .pay-lines { display: none; }
+.pay-two .pay-side .paytypes { justify-content: stretch; gap: 12px; }
+.pay-two .pay-side .paytypes button { background: var(--surface); flex: 1 1 calc((100% - 24px) / 3); }
+.pay-two .pay-side .paytypes button:hover { background: var(--fill); }
+.pay-h { display: block; margin: 18px 0 10px; font-size: 15px; line-height: 20px; font-weight: 600; color: var(--muted); text-align: left; }
+.pay-two .pay-side .pay-card > .pay-h:first-child { margin-top: 0; }
+.pay-two .quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 12px; }
+.pay-two .quick button { min-height: 76px; padding: 8px 4px; border: 0; border-radius: 16px; background: var(--surface); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.pay-two .quick button:hover { background: var(--fill); color: var(--text); }
+.pay-two .quick b { font-size: 21px; line-height: 26px; }
+.pay-two .quick .chg { font-size: 15px; line-height: 20px; font-weight: 400; color: var(--muted); }
+.pay-other { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 20px; margin-bottom: 12px; border-radius: 16px; background: var(--surface); cursor: text; }
+.pay-other:focus-within { box-shadow: 0 0 0 3px var(--focus); }
+.pay-other .n { flex: 1; text-align: left; }
+.pay-other .note { color: var(--muted); font-size: 15px; white-space: nowrap; }
+.pay-other .note.short { color: var(--danger); font-weight: 600; }
+.pay-other input { width: 130px; min-width: 0; min-height: 44px; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 22px; font-weight: 600; text-align: right; appearance: textfield; -moz-appearance: textfield; }
+.pay-other input::-webkit-inner-spin-button, .pay-other input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.pay-other input::placeholder { color: var(--muted); opacity: 1; }
+@media (min-width: 900px) {
+  .pay-main.pay-two { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 640px); justify-content: center; align-items: stretch; gap: 24px; padding: 8px 24px 24px; }
+  .pay-main.pay-two > * { margin: 0; max-width: none; }
+  .pay-two .pay-sum { text-align: left; background: var(--surface); border-radius: 20px; padding: 24px 28px; display: flex; flex-direction: column; min-height: 0; }
+  .pay-two .pay-amount { margin: 0; }
+  .pay-two .pay-lines { display: block; flex: 1 1 0; min-height: 80px; overflow-y: auto; margin-top: 18px; border-top: 1px solid var(--line); }
+  .pay-line { display: flex; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
+  .pay-line .q { color: var(--muted); min-width: 28px; }
+  .pay-line .n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .pay-two .pay-sum .pay-card { padding: 0; }
+  .pay-two .pay-side > .pay-card:first-child { margin-top: 0; }
+}
+@media (max-width: 480px) {
+  .pay-two .pay-amount { font-size: clamp(30px, 11vw, 56px); line-height: 1.15; }
+  .pay-two .quick { gap: 8px; }
+  .pay-two .quick button { font-size: 14px; min-height: 64px; padding: 8px 2px; }
+  .pay-two .quick b { font-size: 16px; line-height: 20px; }
+  .pay-two .quick .chg { font-size: 13px; line-height: 16px; }
+  .pay-other { padding: 0 14px; }
+  .pay-other input { width: 96px; }
+  .pay-main.pay-two { padding: 8px 12px 20px; }
+}

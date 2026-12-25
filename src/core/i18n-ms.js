@@ -223,6 +223,9 @@ export const MS = {
   // Payment
   Payment: 'Bayaran',
   'CASH RECEIVED': 'TUNAI DITERIMA',
+  'OR PAY BY': 'ATAU BAYAR DENGAN',
+  Exact: 'Jumlah tepat',
+  'Already paid': 'Sudah dibayar',
   'AMOUNT FOR THIS PAYMENT': 'JUMLAH UNTUK BAYARAN INI',
   SPLIT: 'ASING',
   'Total amount due': 'Jumlah perlu dibayar',
@@ -1097,6 +1100,8 @@ const MONTH_MS = {
 }
 // Text with numbers or names inside
 export const MS_PATTERNS = [
+  [/^Change (\D{0,4}[\d,]+\.\d\d)$/, 'Baki $1'],
+  [/^(\D{0,4}[\d,]+\.\d\d) short$/, 'Kurang $1'],
   [/^Show more \((\d+) more\)$/, 'Papar lagi ($1 lagi)'],
   [/^Brought back as "(.+)"$/, 'Dikembalikan sebagai "$1"'],
   [

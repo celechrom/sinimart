@@ -311,6 +311,15 @@ export default function Payment({
   // cash has no tile of its own: tap an amount (pays at once), or type it and press the orange button
   const cashType = s.paymentTypes.find((t) => !RESERVED_PAY.test(t) && isCashPay(s, t))
   const otherTypes = payTypes.filter((t) => !isCashPay(s, t))
+  // what goes back to the customer, said before anything is pressed
+  const changeOf = (v) => (r2(v - cashDue) > 0 ? `Change ${m(r2(v - cashDue))}` : 'Exact')
+  const typedCash = Number(cash) > 0 ? r2(Number(cash)) : 0
+  const typedNote =
+    split || !cashType || !typedCash
+      ? ''
+      : typedCash < cashDue
+        ? `${m(r2(cashDue - typedCash))} short`
+        : changeOf(typedCash)
 
   return (
     <div className="payscreen">
@@ -324,12 +333,8 @@ export default function Payment({
         </button>
         <h1 className="title">{ticket.name || 'Payment'}</h1>
         <button
-          className="btn sm"
-          style={{
-            background: split ? '#fff' : 'transparent',
-            color: split ? 'var(--brand-deep)' : '#fff',
-            borderColor: 'rgba(255,255,255,.6)',
-          }}
+          className={'btn sm pay-split' + (split ? ' on' : '')}
+          aria-pressed={split}
           onClick={() => !payments.length && setSplit(!split)}
         >
           <SplitSquareHorizontal size={16} />
@@ -337,165 +342,192 @@ export default function Payment({
         </button>
       </header>
       <div className="pay-body">
-        <div className="pay-main">
-          {training && (
-            <div className="training-bar" style={{ borderRadius: 8, marginBottom: 12 }}>
-              TRAINING — not a real sale
+        <div className="pay-main pay-two">
+          <section className="pay-sum">
+            {training && (
+              <div className="training-bar" style={{ borderRadius: 8, marginBottom: 12 }}>
+                TRAINING — not a real sale
+              </div>
+            )}
+            <div className="pay-amount tnum">{m(remaining)}</div>
+            <div className="muted">
+              {payments.length ? 'Remaining' : 'Total amount due'}
+              {s.cashRounding && cashDue !== remaining ? ` · cash ${m(cashDue)}` : ''}
             </div>
-          )}
-          <div className="pay-amount tnum">{m(remaining)}</div>
-          <div className="muted">
-            {payments.length ? 'Remaining' : 'Total amount due'}
-            {s.cashRounding && cashDue !== remaining ? ` · cash ${m(cashDue)}` : ''}
-          </div>
-          {payments.length > 0 && (
-            <div className="pay-card">
-              <h4 style={{ margin: '0 0 6px' }}>Payments</h4>
-              {payments.map((p, i) => (
-                <div className="split-row" key={i}>
-                  <span style={{ flex: 1 }}>
-                    {p.type}
-                    {p.voucherCode ? ' ' + p.voucherCode : ''}
-                  </span>
-                  <b className="tnum">{m(p.amount)}</b>
-                  <button
-                    className="iconbtn"
-                    aria-label={'Remove payment ' + p.type}
-                    onClick={() => setPayments(payments.filter((_, j) => j !== i))}
-                  >
-                    <Trash2 size={16} />
+            {!part && (
+              <div className="pay-lines">
+                {calc.lines.map((l) => (
+                  <div className="pay-line" key={l.key}>
+                    <span className="q tnum">{l.qty}×</span>
+                    <span className="n">{l.name}</span>
+                    <span className="tnum">{m(l.net)}</span>
+                  </div>
+                ))}
+                {prior > 0 && (
+                  <div className="pay-line">
+                    <span className="n">Already paid</span>
+                    <span className="tnum">{m(-prior)}</span>
+                  </div>
+                )}
+              </div>
+            )}
+            {payments.length > 0 && (
+              <div className="pay-card">
+                <h4 style={{ margin: '0 0 6px' }}>Payments</h4>
+                {payments.map((p, i) => (
+                  <div className="split-row" key={i}>
+                    <span style={{ flex: 1 }}>
+                      {p.type}
+                      {p.voucherCode ? ' ' + p.voucherCode : ''}
+                    </span>
+                    <b className="tnum">{m(p.amount)}</b>
+                    <button
+                      className="iconbtn"
+                      aria-label={'Remove payment ' + p.type}
+                      onClick={() => setPayments(payments.filter((_, j) => j !== i))}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div
+              className="muted small"
+              style={{ marginTop: 14 }}
+            >{`${calc.qty} item${calc.qty === 1 ? '' : 's'} · subtotal ${m(calc.subtotal)}${calc.discountTotal ? ` · discounts -${m(calc.discountTotal)}` : ''}${calc.taxAdded ? ` · tax +${m(calc.taxAdded)}` : ''}${calc.taxIncluded ? ` · incl. tax ${m(calc.taxIncluded)}` : ''}`}</div>
+          </section>
+          <section className="pay-side">
+            {vcode != null && (
+              <div className="pay-card">
+                <label className="small muted" style={{ fontWeight: 600 }}>
+                  SCAN OR TYPE THE VOUCHER CODE
+                </label>
+                <div className="row" style={{ marginTop: 6 }}>
+                  <input
+                    className="input grow caps"
+                    style={{ fontSize: 20, padding: 12 }}
+                    autoFocus
+                    value={vcode}
+                    onChange={(e) => setVcode(e.target.value.toUpperCase())}
+                    onKeyDown={(e) => e.key === 'Enter' && vcode.trim() && applyVoucher(vcode)}
+                    placeholder="GV…"
+                  />
+                  <button className="btn primary" disabled={!vcode.trim()} onClick={() => applyVoucher(vcode)}>
+                    USE
+                  </button>
+                  <button className="btn ghost" onClick={() => setVcode(null)}>
+                    Cancel
                   </button>
                 </div>
-              ))}
-            </div>
-          )}
-          {vcode != null && (
+                {vcode.trim().length >= 6 &&
+                  (() => {
+                    const v = findVoucher(db, vcode)
+                    return v ? (
+                      <div className="small" style={{ marginTop: 6 }}>
+                        {voucherState(db, v)} · balance {m(voucherBalance(db, v))}
+                        {v.expiry ? ' · valid until ' + fmtIso(v.expiry) : ''}
+                      </div>
+                    ) : null
+                  })()}
+              </div>
+            )}
             <div className="pay-card">
-              <label className="small muted" style={{ fontWeight: 600 }}>
-                SCAN OR TYPE THE VOUCHER CODE
+              <label htmlFor="pay-cash" className="pay-h">
+                {split ? 'AMOUNT FOR THIS PAYMENT' : 'CASH RECEIVED'}
               </label>
-              <div className="row" style={{ marginTop: 6 }}>
-                <input
-                  className="input grow caps"
-                  style={{ fontSize: 20, padding: 12 }}
-                  autoFocus
-                  value={vcode}
-                  onChange={(e) => setVcode(e.target.value.toUpperCase())}
-                  onKeyDown={(e) => e.key === 'Enter' && vcode.trim() && applyVoucher(vcode)}
-                  placeholder="GV…"
-                />
-                <button className="btn primary" disabled={!vcode.trim()} onClick={() => applyVoucher(vcode)}>
-                  USE
-                </button>
-                <button className="btn ghost" onClick={() => setVcode(null)}>
-                  Cancel
-                </button>
-              </div>
-              {vcode.trim().length >= 6 &&
-                (() => {
-                  const v = findVoucher(db, vcode)
-                  return v ? (
-                    <div className="small" style={{ marginTop: 6 }}>
-                      {voucherState(db, v)} · balance {m(voucherBalance(db, v))}
-                      {v.expiry ? ' · valid until ' + fmtIso(v.expiry) : ''}
-                    </div>
-                  ) : null
-                })()}
-            </div>
-          )}
-          <div className="pay-card">
-            <label htmlFor="pay-cash" className="small muted" style={{ fontWeight: 600 }}>
-              {split ? 'AMOUNT FOR THIS PAYMENT' : 'CASH RECEIVED'}
-            </label>
-            <input
-              id="pay-cash"
-              className="input"
-              style={{ fontSize: 24, padding: 14, marginTop: 6 }}
-              type="number"
-              inputMode="decimal"
-              step="0.01"
-              placeholder={(split ? remaining : cashDue).toFixed(2)}
-              value={cash}
-              onChange={(e) => setCash(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && cashType && pay(cashType)}
-              autoFocus={vcode == null}
-            />
-            <div className="quick">
-              {quick.map((v) => (
-                <button key={v} onClick={() => (split || !cashType ? setCash(String(v)) : pay(cashType, true, v))}>
-                  {m(v)}
-                </button>
-              ))}
-            </div>
-            {noShift && (
-              <div className="rv-warn" style={{ margin: '8px 0' }}>
-                No shift is open in this shop — take card, QR or e-wallet, or open a shift for cash.
-              </div>
-            )}
-            <div className="paytypes">
-              {otherTypes.map((t) => {
-                const Ic = iconFor(s, t)
-                const dim = t === CREDIT && !(customer && creditRoom > 0)
-                return (
-                  <button key={t} style={dim ? { borderStyle: 'dashed' } : undefined} onClick={() => pay(t)}>
-                    <Ic size={26} />
-                    {label(t)}
+              <div className="quick">
+                {quick.map((v) => (
+                  <button key={v} onClick={() => (split || !cashType ? setCash(String(v)) : pay(cashType, true, v))}>
+                    <b className="tnum">{m(v)}</b>
+                    {!split && cashType && <span className="chg">{changeOf(v)}</span>}
                   </button>
-                )
-              })}
-            </div>
-            {(qrText || qrImg) && (
-              <button className="btn block" style={{ marginTop: 10 }} onClick={() => setShowQr(true)}>
-                <QrCode size={18} />
-                SHOW DUITNOW QR{qrText ? ' · ' + m(remaining) : ''}
-              </button>
-            )}
-            {cashType && (
-              <button
-                className="btn primary block"
-                style={{ marginTop: 10, padding: 16, fontSize: 18 }}
-                onClick={() => pay(cashType)}
-              >
-                <Banknote size={22} />
-                <span>PAY CASH</span>
-                <span> · {m(Number(cash) > 0 ? r2(Number(cash)) : split ? remaining : cashDue)}</span>
-              </button>
-            )}
-          </div>
-          {showQr && (
-            <Modal
-              title={qrText ? `Scan to pay ${m(remaining)}` : 'Scan to pay with DuitNow QR'}
-              onClose={() => setShowQr(false)}
-              footer={
-                <button
-                  className="btn primary"
-                  onClick={() => {
-                    setShowQr(false)
-                    const t = s.paymentTypes.find((x) => payKind(s, x) === 'qr')
-                    if (t) pay(t, true)
-                  }}
-                >
-                  CUSTOMER HAS PAID
-                </button>
-              }
-            >
-              <div style={{ textAlign: 'center' }}>
-                <img
-                  src={qrText ? qrDataUrl(qrText, 320) : qrImg}
-                  alt="DuitNow QR"
-                  style={{ width: 300, height: 300, objectFit: 'contain' }}
-                />
-                <div className="muted small">
-                  {qrText ? 'The amount is already filled in.' : 'The customer types the amount: ' + m(remaining)} Check
-                  the payment notification before you press "Customer has paid".
-                </div>
+                ))}
               </div>
-            </Modal>
-          )}
-          <div
-            className="muted small"
-            style={{ marginTop: 14 }}
-          >{`${calc.qty} item${calc.qty === 1 ? '' : 's'} · subtotal ${m(calc.subtotal)}${calc.discountTotal ? ` · discounts -${m(calc.discountTotal)}` : ''}${calc.taxAdded ? ` · tax +${m(calc.taxAdded)}` : ''}${calc.taxIncluded ? ` · incl. tax ${m(calc.taxIncluded)}` : ''}`}</div>
+              <label className="pay-other" htmlFor="pay-cash">
+                <span className="n">Other amount</span>
+                <span className={'note' + (typedCash && typedCash < cashDue ? ' short' : '')} aria-live="polite">
+                  {typedNote}
+                </span>
+                <input
+                  id="pay-cash"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  placeholder={(split ? remaining : cashDue).toFixed(2)}
+                  value={cash}
+                  onChange={(e) => setCash(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && cashType && pay(cashType)}
+                  autoFocus={vcode == null}
+                />
+              </label>
+              {noShift && (
+                <div className="rv-warn" style={{ margin: '8px 0' }}>
+                  No shift is open in this shop — take card, QR or e-wallet, or open a shift for cash.
+                </div>
+              )}
+              {cashType && (
+                <button
+                  className="btn primary block"
+
+                  onClick={() => pay(cashType)}
+                >
+                  <Banknote size={22} />
+                  <span>PAY CASH</span>
+                  <span> · {m(Number(cash) > 0 ? r2(Number(cash)) : split ? remaining : cashDue)}</span>
+                </button>
+              )}
+              {otherTypes.length > 0 && <h2 className="pay-h">OR PAY BY</h2>}
+              <div className="paytypes">
+                {otherTypes.map((t) => {
+                  const Ic = iconFor(s, t)
+                  const dim = t === CREDIT && !(customer && creditRoom > 0)
+                  return (
+                    <button key={t} style={dim ? { borderStyle: 'dashed' } : undefined} onClick={() => pay(t)}>
+                      <Ic size={26} />
+                      {label(t)}
+                    </button>
+                  )
+                })}
+              </div>
+              {(qrText || qrImg) && (
+                <button className="btn block" style={{ marginTop: 10 }} onClick={() => setShowQr(true)}>
+                  <QrCode size={18} />
+                  SHOW DUITNOW QR{qrText ? ' · ' + m(remaining) : ''}
+                </button>
+              )}
+            </div>
+            {showQr && (
+              <Modal
+                title={qrText ? `Scan to pay ${m(remaining)}` : 'Scan to pay with DuitNow QR'}
+                onClose={() => setShowQr(false)}
+                footer={
+                  <button
+                    className="btn primary"
+                    onClick={() => {
+                      setShowQr(false)
+                      const t = s.paymentTypes.find((x) => payKind(s, x) === 'qr')
+                      if (t) pay(t, true)
+                    }}
+                  >
+                    CUSTOMER HAS PAID
+                  </button>
+                }
+              >
+                <div style={{ textAlign: 'center' }}>
+                  <img
+                    src={qrText ? qrDataUrl(qrText, 320) : qrImg}
+                    alt="DuitNow QR"
+                    style={{ width: 300, height: 300, objectFit: 'contain' }}
+                  />
+                  <div className="muted small">
+                    {qrText ? 'The amount is already filled in.' : 'The customer types the amount: ' + m(remaining)}{' '}
+                    Check the payment notification before you press "Customer has paid".
+                  </div>
+                </div>
+              </Modal>
+            )}
+          </section>
         </div>
       </div>
     </div>
