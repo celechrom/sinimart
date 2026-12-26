@@ -1,5 +1,5 @@
 // Festive looks for the customer display (second screen).
-// A theme only changes colours, greetings, a few floating symbols and an optional promo line.
+// A theme only changes colours, greetings, the mascot's dress and an optional promo line.
 // Totals, change and the DuitNow QR keep their normal size and contrast in every theme.
 //
 // SCHEDULE: moon-sighted dates move every year, so they are listed per year below (approximate:
@@ -13,9 +13,7 @@ export const THEMES = {
     name: 'Christmas & New Year',
     main: '#b3202a',
     dark: '#8f1820',
-    soft: '#fff5f3',
     accent: '#1f7a3d',
-    glyphs: ['❄', '🎄', '⭐', '❄', '🎁'],
     hello: [
       { lang: 'en', hello: 'Merry Christmas!', sub: 'Wishing you joy at Sini Mart' },
       { lang: 'ms', hello: 'Selamat Hari Natal!', sub: 'Selamat datang ke Sini Mart' },
@@ -35,7 +33,6 @@ export const THEMES = {
         ],
         thanks: 'Happy New Year!',
         badge: 'Happy New Year',
-        glyphs: ['✨', '🎆', '⭐', '✨', '🎉'],
       },
     ],
   },
@@ -43,9 +40,7 @@ export const THEMES = {
     name: 'Chinese New Year',
     main: '#c8102e',
     dark: '#9e0c24',
-    soft: '#fff4ef',
     accent: '#d4a017',
-    glyphs: ['🏮', '🧧', '✨', '🏮', '🐐'],
     hello: [
       { lang: 'zh', hello: '恭喜发财！', sub: '欢迎光临 Sini Mart' },
       { lang: 'en', hello: 'Happy Chinese New Year!', sub: 'Wishing you prosperity' },
@@ -58,9 +53,7 @@ export const THEMES = {
     name: 'Ramadan',
     main: '#1b5e47',
     dark: '#134234',
-    soft: '#f3f8f4',
     accent: '#c9a227',
-    glyphs: ['☪', '✨', '🌙', '✨', '⭐'],
     hello: [
       { lang: 'ms', hello: 'Selamat Berpuasa!', sub: 'Ramadan Kareem dari Sini Mart' },
       { lang: 'ar', dir: 'rtl', hello: 'رمضان كريم', sub: 'مرحباً بكم في سيني مارت' },
@@ -73,9 +66,7 @@ export const THEMES = {
     name: 'Hari Raya Aidilfitri',
     main: '#0f6b3a',
     dark: '#0a4f2a',
-    soft: '#f4faf2',
     accent: '#d4a017',
-    glyphs: ['🌙', '✨', '⭐', '🏮', '✨'],
     hello: [
       { lang: 'ms', hello: 'Selamat Hari Raya!', sub: 'Maaf zahir dan batin' },
       { lang: 'en', hello: 'Eid Mubarak!', sub: 'Welcome to Sini Mart' },
@@ -88,9 +79,7 @@ export const THEMES = {
     name: 'Hari Raya Haji & Islamic days',
     main: '#1d6a5a',
     dark: '#14504a',
-    soft: '#f1f8f6',
     accent: '#c9a227',
-    glyphs: ['☪', '✨', '⭐', '✨'],
     hello: [
       { lang: 'ms', hello: 'Selamat Hari Raya Aidiladha!', sub: 'Selamat datang ke Sini Mart' },
       { lang: 'en', hello: 'Eid al-Adha Mubarak!', sub: 'Welcome to Sini Mart' },
@@ -124,9 +113,7 @@ export const THEMES = {
     name: 'Wesak',
     main: '#a8650c',
     dark: '#85500a',
-    soft: '#fffaf0',
     accent: '#e0a020',
-    glyphs: ['🪷', '✨', '🏮', '🪷'],
     hello: [
       { lang: 'en', hello: 'Happy Wesak Day!', sub: 'Peace and compassion to all' },
       { lang: 'ms', hello: 'Selamat Hari Wesak!', sub: 'Selamat datang ke Sini Mart' },
@@ -139,9 +126,7 @@ export const THEMES = {
     name: 'Merdeka & Malaysia Day',
     main: '#1a3d8f',
     dark: '#122c69',
-    soft: '#f4f6fd',
     accent: '#d4a017',
-    glyphs: ['⭐', '🌙', '✨', '⭐'],
     hello: [
       { lang: 'ms', hello: 'Selamat Hari Kebangsaan!', sub: 'Malaysia Madani — Merdeka!' },
       { lang: 'en', hello: 'Happy Merdeka Day!', sub: 'Welcome to Sini Mart' },
@@ -165,9 +150,7 @@ export const THEMES = {
     name: 'Deepavali',
     main: '#7a2a8c',
     dark: '#5c1f6a',
-    soft: '#fcf5fd',
     accent: '#f2a007',
-    glyphs: ['🪔', '✨', '🪔', '🌼', '✨'],
     hello: [
       { lang: 'en', hello: 'Happy Deepavali!', sub: 'May light fill your home' },
       { lang: 'ms', hello: 'Selamat Hari Deepavali!', sub: 'Selamat datang ke Sini Mart' },

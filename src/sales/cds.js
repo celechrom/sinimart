@@ -12,7 +12,9 @@ try {
   /* old browser */
 }
 export function cdsSend(msg) {
-  const m = { ...msg, at: Date.now(), look: getCdsCfg() } // look = festive theme + promo line chosen on this till
+  // look = festive theme + promo line chosen on this till; dark = this till's Dark mode
+  const dark = document.documentElement.classList.contains('dark')
+  const m = { ...msg, at: Date.now(), look: getCdsCfg(), dark }
   writeJson('sinimart-cds-last', m)
   try {
     chan?.postMessage(m)

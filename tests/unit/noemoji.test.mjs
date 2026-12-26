@@ -1,6 +1,5 @@
 // Screens use the app's own icons, not emoji or typed tick and cross marks (anti-slop check 001, finding 16).
-// Messages sent to the owner's phone keep theirs (the owner's call), and so do the festive symbols that fall on the
-// customer display (cdsThemes.js, the owner asked for them).
+// Messages sent to the owner's phone keep theirs (the owner's call).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'

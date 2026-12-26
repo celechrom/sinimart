@@ -177,6 +177,7 @@ export default function POS({
       type: 'ticket',
       store: db.stores.find((x) => x.id === storeId)?.name,
       lines: calc.lines.map((l) => ({
+        key: l.key,
         name: l.name,
         qty: l.qty,
         gross: l.gross,

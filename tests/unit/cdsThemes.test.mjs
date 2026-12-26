@@ -38,7 +38,7 @@ test('every theme has what the screen needs and readable white-on-colour', () =>
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
   }
   for (const [k, t] of Object.entries(THEMES)) {
-    assert.ok(t.hello.length >= 2 && t.thanks && t.badge && t.glyphs.length, k)
+    assert.ok(t.hello.length >= 2 && t.thanks && t.badge, k)
     for (const col of [t.main, t.dark]) assert.ok(1.05 / (lum(col) + 0.05) >= 4.5, `${k} ${col} needs 4.5:1 with white`)
   }
 })
