@@ -49,6 +49,15 @@ test('a long cost can be corrected without losing its decimals', () => {
   assert.equal(typeMoney('0.0975', '0.097', false).value, '0.097')
   assert.equal(typeMoney('0.0975', '9', false).value, '0.09')
 })
+test('a key pressed with the cursor inside the amount counts at the end; a paste is a paste', () => {
+  assert.equal(typeMoney('50.00', '570.00', false, '7').value, '500.07')
+  assert.equal(typeMoney('50.00', '750.00', false, '7').value, '500.07')
+  assert.equal(typeMoney('50.00', '5.00', false, 'delete').value, '5.00')
+  assert.equal(typeMoney('52.31', '5.31', false, 'delete').value, '5.23')
+  assert.equal(typeMoney('5.00', '15.00', false, '15.00').value, '15.00', 'pasted over')
+  assert.equal(typeMoney('50.00', '7', false, '7').value, '0.07', 'all of it selected')
+  assert.equal(typeMoney('50.5', '570.5', true, '7').value, '50.57', 'the same in ordinary typing')
+})
 test('it stops at 9,999,999.99 and keeps letters out', () => {
   assert.equal(press('99999999999').value, '9999999.99')
   assert.equal(press('5a0b').value, '0.50')

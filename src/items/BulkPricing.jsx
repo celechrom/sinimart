@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Back Office → Bulk pricing.
 import { useState } from 'react'
 import { TrendingUp } from 'lucide-react'
@@ -310,11 +311,10 @@ export function BulkPricing({ db, setDb, user }) {
               </button>
             ))}
           </div>
-          <input
+          <MoneyInput
+            off={method === 'percent' || method === 'margin'}
             className="input"
             style={{ width: 100 }}
-            type="number"
-            step="0.01"
             aria-label="Change by"
             aria-invalid={!!valErr}
             value={val}

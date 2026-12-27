@@ -252,7 +252,7 @@ export function PasteItems({ paste, setPaste, importRows }) {
         <textarea
           className="input"
           rows={12}
-          style={{ fontFamily: 'monospace', fontSize: 12 }}
+          style={{ fontFamily: 'monospace', fontSize: 13 }}
           value={paste}
           onChange={(e) => setPaste(e.target.value)}
           placeholder={'Name\tBarcode\tPrice\tCost\tCategory\tStock\nMILO 1KG\t9556001000059\t21.90\t17.20\tDRINKS\t24'}

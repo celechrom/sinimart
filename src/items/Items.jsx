@@ -39,7 +39,7 @@ export function ItemThumb({ db, item, size = 32 }) {
         height: size,
         borderRadius: size * 0.25,
         ...softVars(color),
-        fontSize: Math.max(12, Math.round(size * 0.36)),
+        fontSize: Math.max(13, Math.round(size * 0.36)),
         fontWeight: 700,
         display: 'flex',
         alignItems: 'center',

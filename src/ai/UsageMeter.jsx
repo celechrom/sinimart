@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // The AI spend meter: this month's estimated cost against the monthly credit.
 import { useState, useEffect } from 'react'
 import { aiCall, aiReady } from './ai'
@@ -33,10 +34,9 @@ export function UsageMeter({ cloud, db, setDb }) {
         <span className="grow" />
         <label className="small muted">
           Monthly credit US${' '}
-          <input
+          <MoneyInput
             className="input short"
-            style={{ width: 80, display: 'inline-block', padding: '2px 8px' }}
-            inputMode="decimal"
+            style={{ width: 90, display: 'inline-block', padding: '2px 8px' }}
             value={db.settings.ai?.budget ?? 200}
             onChange={(e) =>
               setDb((d) => {

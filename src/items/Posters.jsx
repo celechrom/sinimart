@@ -664,11 +664,10 @@ export function Posters({ db, setDb, cloud }) {
                 <option value="multi">Buy N for RM</option>
               </select>
               {list.find((x) => x.id === e.it.id).kind && (
-                <input
+                <MoneyInput
+                  off={list.find((x) => x.id === e.it.id).kind === 'pct'}
                   className="input sm"
                   style={{ width: 80 }}
-                  type="number"
-                  step="0.01"
                   aria-label="Value"
                   value={list.find((x) => x.id === e.it.id).value ?? ''}
                   onChange={(ev) => setRow(e.it.id, { value: ev.target.value })}

@@ -19,9 +19,19 @@ const plain = (raw) => {
   return rest.length ? whole + '.' + rest.join('').slice(0, PLACES) : whole
 }
 
-// before: what the box showed; raw: what it holds after a key or a paste.
+// One key pressed somewhere inside the amount (a phone lets the finger put the cursor there) counts at the end.
+function atTheEnd(before, raw, key) {
+  if (key === 'delete' && raw.length === before.length - 1) return before.slice(0, -1)
+  if (key?.length !== 1 || raw.length !== before.length + 1) return raw
+  let i = 0
+  while (i < before.length && raw[i] === before[i]) i++
+  return raw.slice(0, i) + raw.slice(i + 1) === before ? before + raw[i] : raw
+}
+
+// before: what the box showed; raw: what it holds after a key or a paste; key: the one key pressed, or 'delete'.
 // Returns { text: what to show, value: what to keep, free: ordinary typing is on }
-export function typeMoney(before, raw, free) {
+export function typeMoney(before, typed, free, key) {
+  const raw = typed.includes('-') !== before.includes('-') ? typed : atTheEnd(before, typed, key)
   const minus = raw.includes('-') ? '-' : ''
   const text = raw.replace(/-/g, '')
   const was = before.replace(/-/g, '')
@@ -48,4 +58,11 @@ export function typeMoney(before, raw, free) {
   // pasted, or put in whole: it already has its point
   const v = plain(text)
   return { text: showMoney(minus + v), value: minus + v, free: false }
+}
+
+// several keys one after the other, starting from what the box shows
+export function typeKeys(text, keys, free) {
+  let s = { text, value: text.replace(/,/g, ''), free }
+  for (const k of keys) s = typeMoney(s.text, s.text + k, s.free, k)
+  return s
 }

@@ -1,5 +1,5 @@
 // Back Office → Sales summary.
-import { useState } from 'react'
+import { useState, useLayoutEffect, useRef } from 'react'
 import { Download } from 'lucide-react'
 import { r2, money, addDays, fmtDate, downloadFile, toCsv } from '../core/format'
 import { useStore } from '../core/store'
@@ -287,8 +287,17 @@ function BarChart({ data, fmt, whole }) {
     setAt(n)
     e.currentTarget.parentNode.querySelectorAll('[data-bar]')[n]?.focus()
   }
-  const W = 900,
-    H = 240,
+  // drawn at the width it really has, so the words on it keep their size on a phone
+  const box = useRef(null)
+  const [W, setW] = useState(900)
+  useLayoutEffect(() => {
+    const fit = () => setW(Math.max(240, Math.round(box.current.clientWidth)))
+    fit()
+    const o = new ResizeObserver(fit)
+    o.observe(box.current)
+    return () => o.disconnect()
+  }, [])
+  const H = 240,
     P = { l: 56, r: 8, t: 10, b: 26 }
   const hi = Math.max(0, ...data.map((d) => d.v)),
     lo = Math.min(0, ...data.map((d) => d.v))
@@ -304,9 +313,9 @@ function BarChart({ data, fmt, whole }) {
   for (let t = bot; t <= top + step / 2; t += step) ticks.push(+t.toFixed(4))
   const dec = step < 1 ? 2 : step % 1 ? 1 : 0
   const label = (t) => (Math.abs(t) >= 1000 ? +(t / 1000).toFixed(2) + 'k' : t.toFixed(dec))
-  const every = Math.ceil(data.length / 12)
+  const every = Math.ceil(data.length / Math.max(2, Math.min(12, Math.floor(iw / 48)))) // names under the bars, never touching
   return (
-    <div style={{ position: 'relative' }}>
+    <div ref={box} style={{ position: 'relative' }}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
@@ -323,7 +332,7 @@ function BarChart({ data, fmt, whole }) {
               stroke={t === 0 ? 'var(--muted)' : 'var(--line)'}
               strokeWidth="1"
             />
-            <text x={P.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--muted)">
+            <text x={P.l - 8} y={y(t) + 4} textAnchor="end" fontSize="13" fill="var(--muted)">
               {label(t)}
             </text>
           </g>
@@ -378,7 +387,7 @@ function BarChart({ data, fmt, whole }) {
                 />
               )}
               {i % every === 0 && (
-                <text x={P.l + i * bw + bw / 2} y={H - 8} textAnchor="middle" fontSize="11" fill="var(--muted)">
+                <text x={P.l + i * bw + bw / 2} y={H - 8} textAnchor="middle" fontSize="13" fill="var(--muted)">
                   {d.short}
                 </text>
               )}

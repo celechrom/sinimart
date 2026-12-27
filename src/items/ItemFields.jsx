@@ -450,7 +450,7 @@ export function ItemSupplierPrices({ item, f, db, alsoIds, supName, fmtPrice, bu
                           <td className="small">{fmtDT(h.at)}</td>
                           <td className="small">
                             {h.supplier || '—'}
-                            <div className="muted" style={{ fontSize: 11 }}>
+                            <div className="muted" style={{ fontSize: 13 }}>
                               {h.source}
                             </div>
                           </td>
