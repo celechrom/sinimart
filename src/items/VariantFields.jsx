@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Item editor: the variants of an item (options, the table of variants, one stock shared by them).
 import { Field, SwitchRow } from '../core/ui'
 import { nameCase } from '../core/valid'
@@ -156,22 +157,18 @@ export function VariantFields({
                     <b style={{ fontWeight: 600 }}>{v.variantName}</b>
                   </td>
                   <td className="num">
-                    <input
+                    <MoneyInput
                       aria-label="Price of this variant"
                       className="input rv-n"
-                      type="number"
-                      step="0.01"
                       value={v.price ?? ''}
                       onChange={(e) => up({ price: e.target.value })}
                     />
                   </td>
                   {showCost && (
                     <td className="num">
-                      <input
+                      <MoneyInput
                         aria-label="Cost of this variant"
                         className="input rv-n"
-                        type="number"
-                        step="0.01"
                         value={v.cost ?? ''}
                         onChange={(e) => up({ cost: e.target.value })}
                       />

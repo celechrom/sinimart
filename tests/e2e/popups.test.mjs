@@ -130,7 +130,7 @@ test('Till popups on a phone', { timeout: 200000 }, async () => {
   await menu().click()
   await nav('Shift').click()
   if (await page.getByLabel(/starting cash/i).count()) {
-    await page.getByLabel(/starting cash/i).fill('100')
+    await page.getByLabel(/starting cash/i).fill('100.00')
     await button('OPEN SHIFT').click()
   }
   await popup('pay in', button('Pay in'))

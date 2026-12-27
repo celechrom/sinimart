@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Promotion posters, drawn by code in one fixed Sini Mart style (not AI images):
 // pick items + discount → poster pages (A4/A3/social) → print, save PNG or share,
 // and optionally create the matching promotion so the tills charge the same price.
@@ -718,13 +719,7 @@ export function Posters({ db, setDb, cloud }) {
                   />
                 </Field>
                 <Field label="For RM">
-                  <input
-                    className="input"
-                    type="number"
-                    step="0.01"
-                    value={spec.value}
-                    onChange={(e) => set({ value: e.target.value })}
-                  />
+                  <MoneyInput className="input" value={spec.value} onChange={(e) => set({ value: e.target.value })} />
                 </Field>
               </>
             )}

@@ -316,7 +316,6 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
           s={s}
           cashErr={cashErr}
           start={start}
-          cashStep={cashStep}
           setStart={setStart}
           training={training}
           usual={usual}
@@ -382,7 +381,6 @@ export function Shifts({ db, setDb, user, cloud, training, posMode }) {
         db={db}
         user={user}
         setDb={setDb}
-        cashStep={cashStep}
       />
       <CloseShiftForm
         closing={closing}

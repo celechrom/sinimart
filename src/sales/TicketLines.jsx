@@ -1,9 +1,10 @@
 // The lines of the ticket on the selling screen. A tap opens a line; a swipe to the left shows REMOVE.
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ShoppingCart, Tag, Trash2, Minus, Plus } from 'lucide-react'
 import { money } from '../core/format'
 import { rowButton } from '../core/ui'
 import { addedNote } from './ticketEvents'
+import { newestLine, isLine } from './cdsTicket'
 
 // lines: the ticket's lines with their totals worked out (calcTicket).
 // swipe / setSwipe: which line is slid open and how far ({ key, dx } or null); the screen keeps it, so a line
@@ -14,6 +15,17 @@ export function TicketLines({ lines, db, showAdder, swipe, setSwipe, onOpen, onR
   // a finger on a line: where it went down and whether it has moved (a move is not a tap)
   const drag = useRef(null),
     dragged = useRef(false)
+  // the line just added, or added to, is tinted and kept in sight; a whole ticket opened at once marks nothing
+  const [mark, setMark] = useState({ lines, newest: null })
+  if (mark.lines !== lines) {
+    const opened = !mark.lines.length && lines.length > 1
+    setMark({ lines, newest: opened ? null : newestLine(mark, lines, null) })
+  }
+  const now = useRef(null)
+  const times = lines.find((l) => isLine(l, mark.newest))?.qty
+  useEffect(() => {
+    now.current?.scrollIntoView({ block: 'nearest' })
+  }, [mark.newest, times])
   if (!lines.length)
     return (
       <div className="empty">
@@ -29,7 +41,7 @@ export function TicketLines({ lines, db, showAdder, swipe, setSwipe, onOpen, onR
       transition: drag.current?.key === l.key ? 'none' : 'transform .15s',
     }
     return (
-      <div key={l.key} className="tline-wrap">
+      <div key={l.key} className="tline-wrap" ref={isLine(l, mark.newest) ? now : null}>
         <button
           className="tline-del"
           tabIndex={-1}
@@ -42,7 +54,9 @@ export function TicketLines({ lines, db, showAdder, swipe, setSwipe, onOpen, onR
           Remove
         </button>
         <div
-          className={'tline' + (l.qty < 0 ? ' ret' : '') + (steps ? ' steps' : '')}
+          className={
+            'tline' + (l.qty < 0 ? ' ret' : '') + (isLine(l, mark.newest) ? ' now' : '') + (steps ? ' steps' : '')
+          }
           style={slide}
           onPointerDown={(e) => {
             // a new press: a slide before it is over (a finger gets no click at the end of a slide, a mouse does)

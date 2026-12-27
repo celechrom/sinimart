@@ -1,3 +1,4 @@
+import { money } from './core/format'
 // Customer display: shown on the second screen (iMin Swan 2 Pro via the Sini Mart
 // Android app, or a second monitor on a PC). Read-only; follows the POS.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -100,7 +101,7 @@ function Lines({ lines, cur }) {
 }
 // with nothing happening on the till for this long, the screen goes full orange with the mascot and the welcome
 const SLEEP_MS = 5 * 60000
-const fmt = (n, cur = 'RM') => `${cur} ${Number(n || 0).toFixed(2)}`
+const fmt = (n, currency = 'RM') => money(n, { currency })
 export default function CdsApp() {
   const [msg, setMsg] = useState({ type: 'idle' })
   const [now, setNow] = useState(new Date(rightNow()))

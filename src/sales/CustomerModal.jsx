@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // The customer pop-up of the selling screen: put a customer on the ticket or add a new one,
 // their points, hutang and prepaid balance.
 import { useState } from 'react'
@@ -271,12 +272,9 @@ export function CustomerModal({ db, setDb, ticket, setTicket, onClose, user, sto
                     return (
                       <div style={{ marginTop: 10 }}>
                         <div className="row" style={{ flexWrap: 'wrap' }}>
-                          <input
+                          <MoneyInput
                             className="input"
                             style={{ width: 120 }}
-                            type="number"
-                            min="0"
-                            step={cash ? s.cashRounding || 0.01 : 0.01}
                             autoFocus
                             placeholder="Amount"
                             aria-label="Top up amount"

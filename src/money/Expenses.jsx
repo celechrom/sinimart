@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Back Office → Expenses and Profit & loss.
 import { useState, useRef, useMemo } from 'react'
 import { Camera, Images, Plus, Download, Trash2, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react'
@@ -372,14 +373,7 @@ function ExpenseModal({ db, f0, onClose, onSave, onDelete }) {
           </select>
         </Field>
         <Field label="Amount (incl. tax)" error={f.amount !== '' ? errs.amount : ''}>
-          <input
-            className="input"
-            type="number"
-            inputMode="decimal"
-            step="0.01"
-            value={f.amount}
-            onChange={set('amount')}
-          />
+          <MoneyInput className="input" value={f.amount} onChange={set('amount')} />
         </Field>
         <Field label="Paid to">
           <input className="input" value={f.vendor} onChange={set('vendor')} placeholder="TNB, landlord, …" />
@@ -399,7 +393,7 @@ function ExpenseModal({ db, f0, onClose, onSave, onDelete }) {
           <input className="input" value={f.invoiceNo} onChange={set('invoiceNo')} />
         </Field>
         <Field label="Tax in the amount" error={errs.tax}>
-          <input className="input" type="number" step="0.01" value={f.tax} onChange={set('tax')} />
+          <MoneyInput className="input" value={f.tax} onChange={set('tax')} />
         </Field>
       </div>
       <Field label="Note">

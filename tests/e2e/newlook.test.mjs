@@ -28,7 +28,7 @@ async function till(pin, setUp) {
   await page.keyboard.type(pin)
   await button('Menu', { exact: true }).or(button('OPEN SHIFT')).first().waitFor()
   if (await button('OPEN SHIFT').count()) {
-    await page.getByLabel(/starting cash/i).fill('100')
+    await page.getByLabel(/starting cash/i).fill('100.00')
     await button('OPEN SHIFT').click()
     await button('Menu', { exact: true }).waitFor()
   }
@@ -97,7 +97,7 @@ test('the drawer is counted with plus and minus or by typing', { timeout: 120000
   await button('Menu', { exact: true }).click()
   await page.locator('.drawer [data-page="shift"]').click()
   if (await button('OPEN SHIFT').count()) {
-    await page.getByLabel(/starting cash/i).fill('100')
+    await page.getByLabel(/starting cash/i).fill('100.00')
     await button('OPEN SHIFT').click()
   }
   await button(/^CLOSE SHIFT/).click()

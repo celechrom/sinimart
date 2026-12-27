@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Banknote, QrCode, Trash2, SplitSquareHorizontal } from 'lucide-react'
 import { money, r2, roundCash, fmtIso } from '../core/format'
@@ -449,11 +450,8 @@ export default function Payment({
                 <span className={'note' + (typedCash && typedCash < cashDue ? ' short' : '')} aria-live="polite">
                   {typedNote}
                 </span>
-                <input
+                <MoneyInput
                   id="pay-cash"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
                   placeholder={(split ? remaining : cashDue).toFixed(2)}
                   value={cash}
                   onChange={(e) => setCash(e.target.value)}

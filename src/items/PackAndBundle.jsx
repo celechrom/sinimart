@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Item editor: pack sizes sold from the same stock, and the items inside a bundle or hamper.
 import { Field, rowButton } from '../core/ui'
 import { money, uid } from '../core/format'
@@ -210,11 +211,9 @@ export function PackSizes({ f, setF, db, showCost, errs, packWarn, genBarcode })
                     )}
                   </td>
                   <td className="num">
-                    <input
+                    <MoneyInput
                       className="input rv-n"
                       style={{ width: 96 }}
-                      type="number"
-                      step="0.01"
                       placeholder="not sold"
                       value={u.price ?? ''}
                       onChange={(e) => up({ price: e.target.value })}
@@ -227,11 +226,9 @@ export function PackSizes({ f, setF, db, showCost, errs, packWarn, genBarcode })
                   </td>
                   {showCost && (
                     <td className="num">
-                      <input
+                      <MoneyInput
                         className="input rv-n"
                         style={{ width: 96 }}
-                        type="number"
-                        step="0.01"
                         placeholder={f.cost ? (f.cost * (Number(u.qty) || 1)).toFixed(2) : ''}
                         value={u.cost ?? ''}
                         onChange={(e) => up({ cost: e.target.value })}

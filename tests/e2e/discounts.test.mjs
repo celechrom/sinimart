@@ -51,7 +51,7 @@ test('a discount typed at the POS', { timeout: 90000 }, async () => {
   await page.keyboard.type('1111')
   await button('Menu', { exact: true }).waitFor()
   if (await button('OPEN SHIFT').count()) {
-    await page.getByLabel(/starting cash/i).fill('0')
+    await page.getByLabel(/starting cash/i).fill('0.00')
     await button('OPEN SHIFT').click()
   }
   const scan = async (c) => {
@@ -117,7 +117,7 @@ test('a discount typed at the POS', { timeout: 90000 }, async () => {
     .filter({ hasText: /isotonic/i })
     .first()
     .click()
-  assert.equal(await dialog().getByLabel('LESS value').inputValue(), '0.5')
+  assert.equal(await dialog().getByLabel('LESS value').inputValue(), '0.50')
   await page.keyboard.press('Escape')
 
   // pay as usual

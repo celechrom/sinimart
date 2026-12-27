@@ -46,7 +46,7 @@ test(
     await page.keyboard.type('1111') // a cashier
     await button('Menu', { exact: true }).waitFor()
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('0')
+      await page.getByLabel(/starting cash/i).fill('0.00')
       await button('OPEN SHIFT').click()
     }
 
@@ -63,16 +63,16 @@ test(
     await openTickets()
     await dialog().locator('.list-item').filter({ hasText: 'CAFE' }).first().click()
     await ticketMenu('Pay part of ticket')
-    const amount = dialog().locator('input[type=number]')
-    await amount.fill('0')
+    const amount = dialog().locator('input[data-money]')
+    await amount.fill('0.00')
     assert.equal(await dialog().getByRole('button', { name: 'PAY PART' }).isDisabled(), true)
-    await amount.fill(String(total + 5))
+    await amount.fill((total + 5).toFixed(2))
     assert.match(await dialog().getByRole('alert').innerText(), /At most/)
     assert.equal(await dialog().getByRole('button', { name: 'PAY PART' }).isDisabled(), true)
-    await amount.fill('1')
+    await amount.fill('1.00')
     await dialog().getByRole('button', { name: 'PAY PART' }).click()
     assert.equal(await page.getByRole('button', { name: /CREDIT/ }).count(), 0, 'no credit tile on a part payment')
-    await page.locator('#pay-cash').fill('5') // the customer hands over RM 5 for RM 1
+    await page.locator('#pay-cash').fill('5.00') // the customer hands over RM 5 for RM 1
     await button(/^PAY CASH/).click()
     await page.getByText('Payment taken').waitFor()
     const doneText = await page.locator('.pay-body').innerText()
@@ -113,7 +113,7 @@ test(
 
     // paying the whole balance with PAY PART is the final payment: it asks for the balance and books the sale
     await ticketMenu('Pay part of ticket')
-    await dialog().locator('input[type=number]').fill(more.toFixed(2))
+    await dialog().locator('input[data-money]').fill(more.toFixed(2))
     await dialog().getByRole('button', { name: 'PAY PART' }).click()
     assert.equal(money(await page.locator('.pay-amount').first().innerText()), more)
     await button(/^PAY CASH/).click()

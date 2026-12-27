@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Shifts: opening a shift, the list of shifts, money in or out of the drawer, and closing a shift.
 import { Field, toast, rowButton, askConfirm, Modal } from '../core/ui'
 import { floatDiffers, DENOMS } from './shiftSummary'
@@ -12,34 +13,12 @@ import { payInOut } from './money'
 import { AlertTriangle, Minus, Plus } from 'lucide-react'
 
 // (part of Shifts)
-export function OpenShiftCard({
-  till,
-  s,
-  cashErr,
-  start,
-  cashStep,
-  setStart,
-  training,
-  usual,
-  db,
-  storeId,
-  user,
-  m,
-  setDb,
-}) {
+export function OpenShiftCard({ till, s, cashErr, start, setStart, training, usual, db, storeId, user, m, setDb }) {
   return (
     <div className="card card-pad" style={{ maxWidth: 520 }}>
       <h4>Open shift on this till</h4>
       <Field label={`Starting cash in drawer (${s.currency})`} error={cashErr(start, 'Starting cash')}>
-        <input
-          className="input"
-          type="number"
-          step={cashStep}
-          min="0"
-          value={start}
-          onChange={(e) => setStart(e.target.value)}
-          placeholder="0.00"
-        />
+        <MoneyInput className="input" value={start} onChange={(e) => setStart(e.target.value)} placeholder="0.00" />
         {Number(start) < 0 && (
           <span className="small" style={{ color: 'var(--danger)' }}>
             Starting cash can't be negative
@@ -161,7 +140,7 @@ export function ShiftList({ one, till, db, storeId, summarize, setView, m }) {
 }
 
 // (part of Shifts)
-export function CashMovePopup({ mv, blind, summarize, cur, cashErr, m, training, setMv, db, user, setDb, cashStep }) {
+export function CashMovePopup({ mv, blind, summarize, cur, cashErr, m, training, setMv, db, user, setDb }) {
   return (
     mv &&
     (() => {
@@ -237,13 +216,9 @@ export function CashMovePopup({ mv, blind, summarize, cur, cashErr, m, training,
             }}
           >
             <Field label="Amount" error={err}>
-              <input
+              <MoneyInput
                 autoFocus
                 className="input"
-                type="number"
-                inputMode="decimal"
-                step={cashStep}
-                min="0"
                 value={mv.amount}
                 onChange={(e) => setMv({ ...mv, amount: e.target.value })}
               />
@@ -464,11 +439,8 @@ export function CloseShiftForm({
               </Field>
             )}
             <Field label="Actual cash counted">
-              <input
+              <MoneyInput
                 className="input"
-                type="number"
-                step="0.01"
-                min="0"
                 value={closing.actual === '' ? (fromCount ? String(fromCount) : '') : closing.actual}
                 placeholder="0.00"
                 onChange={(e) => setClosing({ ...closing, actual: e.target.value })}

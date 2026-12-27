@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Scanned invoice review: the header (supplier, invoice, order), the table of lines, and the buttons under it.
 import { Field, rowButton } from '../core/ui'
 import { storeName } from '../core/shops'
@@ -53,10 +54,8 @@ export function ReviewHeader({ readOnly, d, setD, db, s, rows, po, poHits, dup }
           />
         </Field>
         <Field label={`Invoice total (${s.currency})`}>
-          <input
+          <MoneyInput
             className="input"
-            type="number"
-            step="0.01"
             disabled={readOnly}
             value={d.invoiceTotal ?? ''}
             onChange={(e) => setD({ ...d, invoiceTotal: e.target.value === '' ? null : Number(e.target.value) })}
@@ -360,12 +359,10 @@ export function ReviewLines({
                     )}
                   </td>
                   <td className="num" data-l="Unit cost">
-                    <input
+                    <MoneyInput
                       className="input rv-n"
                       aria-label="Unit cost"
                       disabled={readOnly}
-                      type="number"
-                      step="0.01"
                       value={r.unitPrice ?? ''}
                       onChange={(e) =>
                         upd(r.key, {

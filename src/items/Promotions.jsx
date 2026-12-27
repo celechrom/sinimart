@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Back Office → Promotions.
 import { useState } from 'react'
 import { Plus, Trash2, X } from 'lucide-react'
@@ -308,10 +309,8 @@ function PromoModal({ db, p: init, onClose, onSave, onDelete }) {
                 : `Promo price (${db.settings.currency} each)`
             }
           >
-            <input
+            <MoneyInput
               className="input"
-              type="number"
-              step="0.01"
               value={p.price ?? ''}
               onChange={(e) => setP({ ...p, price: e.target.value })}
             />

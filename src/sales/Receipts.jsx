@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Receipts (Back Office and till): reprint, refund, exchange.
 import { useState, useMemo } from 'react'
 import { Search, Download, Undo2, Repeat, MessageCircle, Printer, Minus, Plus } from 'lucide-react'
@@ -528,14 +529,10 @@ export function Receipts({ db, setDb, user, posMode, onExchange, training }) {
                         {x.voucherCode ? ' ' + x.voucherCode : ''}
                         <div className="small muted">up to {m(x.left)}</div>
                       </span>
-                      <input
+                      <MoneyInput
                         className="input"
                         aria-label={'Refund to ' + x.type}
                         style={{ width: 110 }}
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        max={x.left}
                         value={x.amount}
                         onChange={(e) =>
                           setSplit({

@@ -42,7 +42,7 @@ test('the customer screen sleeps full screen when quiet and wakes on an item', {
   await page.keyboard.type('1111')
   await page.getByRole('button', { name: 'Menu', exact: true }).waitFor()
   if (await page.getByRole('button', { name: 'OPEN SHIFT' }).count()) {
-    await page.getByLabel(/starting cash/i).fill('0')
+    await page.getByLabel(/starting cash/i).fill('0.00')
     await page.getByRole('button', { name: 'OPEN SHIFT' }).click()
   }
   await page.keyboard.type('9556001000028')

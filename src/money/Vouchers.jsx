@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Gift vouchers: sold at the POS (money goes in as a pay-in, not as a sale —
 // it becomes a sale when the voucher is spent) or given away for promotions.
 import { useState } from 'react'
@@ -263,12 +264,9 @@ export function SellVoucher({ db, setDb, user, storeId, training, onClose }) {
             </button>
           ))}
         </div>
-        <input
+        <MoneyInput
           className="input"
-          type="number"
-          min="0.05"
           placeholder="Other amount"
-          step={step}
           value={f.value}
           onChange={(e) => setF({ ...f, value: e.target.value })}
         />
@@ -582,12 +580,8 @@ export function VouchersPage({ db, setDb, user }) {
         >
           <div className="grid2">
             <Field label="Value each" error={issue.value !== '' && issueErr.value}>
-              <input
+              <MoneyInput
                 className="input"
-                type="number"
-                min="1"
-                max={FREE_MAX}
-                step="0.01"
                 aria-label="Value each"
                 value={issue.value}
                 onChange={(e) => setIssue({ ...issue, value: e.target.value })}

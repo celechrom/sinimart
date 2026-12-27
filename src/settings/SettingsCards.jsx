@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Settings: the store and receipt card, the features card, and the tax pop-up.
 import { Field, SwitchRow, toast, Modal, askConfirm } from '../core/ui'
 import { NAME_MAX } from '../core/valid'
@@ -137,7 +138,7 @@ export function StoreSettings({ tab, errs, f, set, setF, save }) {
             />
           </Field>
           <Field label={`Value of 1 point (${f.currency})`} error={errs.pointValue}>
-            <input className="input" type="number" step="0.01" value={f.pointValue} onChange={set('pointValue')} />
+            <MoneyInput className="input" value={f.pointValue} onChange={set('pointValue')} />
           </Field>
         </div>
         <h4 style={{ marginTop: 10 }}>Pricing, credit & expiry</h4>
@@ -187,11 +188,8 @@ export function StoreSettings({ tab, errs, f, set, setF, save }) {
             error={errs.bigMoneyLimit}
             hint="Top ups, payments, credit adjustments and pay outs above this need a manager or owner PIN"
           >
-            <input
+            <MoneyInput
               className="input"
-              type="number"
-              min="50"
-              step="50"
               aria-label="Manager approval limit"
               value={f.bigMoneyLimit ?? 500}
               onChange={set('bigMoneyLimit')}
@@ -204,11 +202,8 @@ export function StoreSettings({ tab, errs, f, set, setF, save }) {
             error={errs.floatCash}
             hint="The cash left in the drawer for the next shift (the owner takes the rest). A new shift opens with this already typed, and starting with this or with 0 never needs a manager"
           >
-            <input
+            <MoneyInput
               className="input"
-              type="number"
-              min="0"
-              step="0.05"
               aria-label="Usual starting cash"
               value={f.floatCash ?? 50}
               onChange={set('floatCash')}

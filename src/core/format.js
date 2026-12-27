@@ -27,6 +27,10 @@ export const r2 = (n) => {
 // time on every list was written that way (a list of 400 rows: a tenth of a second on a shop tablet for the
 // formatters alone). Each is made once here and writes exactly the same text.
 const amountText = new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// a cost is kept to four decimals (a piece out of a carton can cost RM 0.0975)
+export const r4 = (n) => r2((Number(n) || 0) * 100) / 100
+// an amount without the currency: 1,234.50
+export const amount = (n) => amountText.format(Number(n) || 0)
 export function money(n, settings) {
   const cur = settings?.currency ?? 'RM'
   const v = Number(n || 0)

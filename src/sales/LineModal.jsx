@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // The pop-up for one line of the ticket: quantity, price, discounts, a note, remove.
 import { useState } from 'react'
 import { MAX_QTY, BIG_QTY, isVariableDisc, discLabel } from './ticket'
@@ -126,11 +127,8 @@ export function LineModal({ line, db, user, onClose, onSave, onRemove }) {
         </div>
       )}
       <Field label={'Price' + (canPrice ? '' : ' (not allowed for your role)')}>
-        <input
+        <MoneyInput
           className="input"
-          type="number"
-          step="0.01"
-          min="0"
           disabled={!canPrice || !!line.returnOf}
           value={price}
           onChange={(e) => {
@@ -181,11 +179,10 @@ export function LineModal({ line, db, user, onClose, onSave, onRemove }) {
               </label>
               {vary && on && (
                 <span className="row" style={{ gap: 4, alignItems: 'center' }}>
-                  <input
+                  <MoneyInput
+                    off={d.type === 'percent'}
                     className="input"
                     style={{ width: 96 }}
-                    type="number"
-                    inputMode="decimal"
                     step="0.01"
                     min="0.01"
                     max={d.type === 'percent' ? 100 : undefined}

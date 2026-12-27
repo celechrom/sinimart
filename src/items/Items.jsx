@@ -2,7 +2,7 @@
 import { useState, useRef } from 'react'
 import { ChevronDown, ChevronRight, ScanLine, Sparkles, Plus, Upload, ClipboardPaste, Download } from 'lucide-react'
 import { autoSkus } from '../core/data'
-import { money, downloadFile, toCsv, parseTable, uid, r2 } from '../core/format'
+import { money, downloadFile, toCsv, parseTable, uid, r2, r4 } from '../core/format'
 import { useImage, deleteImage } from '../core/images'
 import { useMore } from '../core/more'
 import { useStore } from '../core/store'
@@ -285,7 +285,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
       const clean = (x) => ({
         ...x,
         price: num(x.price),
-        cost: r2(Number(x.cost) || 0),
+        cost: r4(x.cost),
         costPct: costPctOf(x.costPct),
         supplierIds: [...new Set(x.supplierIds || [])].filter((id) => id && id !== x.supplierId),
         lowStock: Number(x.lowStock) || 0,
@@ -407,7 +407,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
         }
         d.items = d.items.filter((x) => x.parentId !== parent.id || keep.has(x.id))
         // the item holds the stock, so the stock value (inventory report) is worked out at its cost: the variants' cost
-        if (pooled && Number(variants[0]?.cost) > 0) parent.cost = r2(Number(variants[0].cost))
+        if (pooled && Number(variants[0]?.cost) > 0) parent.cost = r4(variants[0].cost)
       }
       if (!variants && costPctOf(parent.costPct)) {
         fixedPct = costPctOf(parent.costPct)

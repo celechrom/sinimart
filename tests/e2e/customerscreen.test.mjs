@@ -143,7 +143,7 @@ test(
     await page.keyboard.type('1234')
     await page.getByRole('button', { name: 'Menu', exact: true }).or(button('OPEN SHIFT')).first().waitFor()
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('100')
+      await page.getByLabel(/starting cash/i).fill('100.00')
       await button('OPEN SHIFT').click()
     }
     const scan = async (code) => {

@@ -48,14 +48,14 @@ test(
     await page.keyboard.type('1111')
     await button('Menu', { exact: true }).waitFor()
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('50')
+      await page.getByLabel(/starting cash/i).fill('50.00')
       await button('OPEN SHIFT').click()
     }
     await button('Menu', { exact: true }).click()
     await page.locator('aside.drawer nav').getByRole('button', { name: 'Shift' }).click()
     // no shift is open yet on a new till: open one (starting cash 50)
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('50')
+      await page.getByLabel(/starting cash/i).fill('50.00')
       await button('OPEN SHIFT').click()
     }
     await button('Pay in', { exact: true }).waitFor()
@@ -75,7 +75,7 @@ test(
     await button('Pay in', { exact: true }).click()
     await page.keyboard.type('1111')
     assert.equal(await kicksReach(opened + 1), opened + 1, 'the drawer opens as soon as the PIN is right')
-    await dialog().getByLabel('Amount').fill('20')
+    await dialog().getByLabel('Amount').fill('20.00')
     await dialog().getByRole('button', { name: 'SAVE' }).click()
     await page.getByText('Pay in RM 20.00 saved').waitFor()
     assert.equal(await kicks(), opened + 1, 'saving does not open the drawer again')
@@ -84,7 +84,7 @@ test(
     await button('Pay out', { exact: true }).click()
     await page.keyboard.type('1111')
     assert.equal(await kicksReach(opened + 2), opened + 2, 'the drawer opens for the pay out after the PIN')
-    await dialog().getByLabel('Amount').fill('5')
+    await dialog().getByLabel('Amount').fill('5.00')
     assert.equal(await dialog().getByRole('button', { name: 'SAVE' }).isDisabled(), true, 'no reason yet: SAVE is off')
     await dialog().getByLabel('Comment').fill('Tea for the staff')
     await dialog().getByRole('button', { name: 'SAVE' }).click()

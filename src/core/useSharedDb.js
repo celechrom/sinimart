@@ -333,7 +333,12 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
   }, [app, startCloud, flush, setDb])
 
   useEffect(() => {
-    if (db) document.documentElement.classList.toggle('dark', !!db.settings.darkMode)
+    if (!db) return
+    document.documentElement.classList.toggle('dark', !!db.settings.darkMode)
+    // the strip round the page (phone status bar, browser bar) is the colour of the top bar
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', db.settings.darkMode ? '#000000' : '#f2f2f7')
   }, [db?.settings?.darkMode]) // eslint-disable-line
 
   // Staff PINs are kept scrambled: replace any readable PIN (older data, an older device) with its hash

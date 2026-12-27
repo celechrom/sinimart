@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Back Office → Stock & valuation, and stock adjustments.
 import { useState } from 'react'
 import { Plus, AlertTriangle, Trash2 } from 'lucide-react'
@@ -640,11 +641,9 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
                 )}
                 {a.reason === 'Receive items' && showCost && (
                   <td>
-                    <input
+                    <MoneyInput
                       className="input"
                       style={{ width: 100 }}
-                      type="number"
-                      step="0.01"
                       placeholder={String(it?.cost)}
                       value={l.cost}
                       onChange={(e) => upd({ cost: e.target.value })}

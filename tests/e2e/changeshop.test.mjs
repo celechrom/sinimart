@@ -36,7 +36,7 @@ test(
     // with a shift open the move is blocked, and no PIN is asked
     await menu('Shift')
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('100')
+      await page.getByLabel(/starting cash/i).fill('100.00')
       await button('OPEN SHIFT').click()
       await page.getByText('Shift opened').waitFor()
     }

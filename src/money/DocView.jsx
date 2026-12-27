@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // One quotation, invoice or bill opened: print or PDF, send, make the invoice, take payment, cancel.
 import { money, openExternal, waLink, isoDay, addDays, r2, fmtDate } from '../core/format'
 import {
@@ -264,11 +265,8 @@ export function DocView({ db, setDb, user, doc, onClose, onEdit, onOpen }) {
           <div className="row" style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}>
             {doc.kind === 'invoice' && (
               <Field label={`Amount (left: ${m(left)})`} error={pay.amount !== '' ? payErr : ''}>
-                <input
+                <MoneyInput
                   className="input"
-                  type="number"
-                  step="0.01"
-                  inputMode="decimal"
                   value={pay.amount}
                   onChange={(e) => setPay({ ...pay, amount: e.target.value })}
                 />

@@ -32,7 +32,7 @@ test('quick cash amounts pay at once; typed amounts use PAY CASH', { timeout: 12
   await page.keyboard.type('2222')
   await button('Menu', { exact: true }).waitFor()
   await menu('Shift')
-  await page.getByLabel(/starting cash/i).fill('100')
+  await page.getByLabel(/starting cash/i).fill('100.00')
   await button('OPEN SHIFT').click()
   await menu('Sales')
 
@@ -63,7 +63,7 @@ test('quick cash amounts pay at once; typed amounts use PAY CASH', { timeout: 12
   await button(/new sale/i).click()
   await scan('9556001000059')
   await button(/^CHARGE/).click()
-  await page.locator('#pay-cash').fill('10')
+  await page.locator('#pay-cash').fill('10.00')
   await page.getByText('RM 11.90 short').waitFor()
   await page.locator('#pay-cash').fill('51.90')
   await page.getByText('Change RM 30.00').first().waitFor()

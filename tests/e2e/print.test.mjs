@@ -31,7 +31,7 @@ test('a receipt and a price tag are complete when the browser prints them', { ti
   await page.keyboard.type('2222')
   await button('Menu', { exact: true }).waitFor()
   if (await button('OPEN SHIFT').count()) {
-    await page.getByLabel(/starting cash/i).fill('0')
+    await page.getByLabel(/starting cash/i).fill('0.00')
     await button('OPEN SHIFT').click()
   }
   await page.keyboard.type('9556001000059')

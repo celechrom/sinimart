@@ -46,7 +46,7 @@ test(
     await page.keyboard.type('1111')
     await button('Menu', { exact: true }).waitFor()
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('0')
+      await page.getByLabel(/starting cash/i).fill('0.00')
       await button('OPEN SHIFT').click()
     }
 

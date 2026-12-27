@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Back Office → Stock → Purchase orders: the list, the order editor, receiving a delivery against an order.
 import { money, isoDay, r2, uid, fmtDate, fmtDT } from '../core/format'
 import { useStore } from '../core/store'
@@ -533,11 +534,8 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
                             m(l.cost)
                           ) : (
                             <>
-                              <input
+                              <MoneyInput
                                 className="input rv-n"
-                                type="number"
-                                min="0"
-                                step="0.01"
                                 aria-label="Cost"
                                 value={l.cost}
                                 onChange={(e) => upd(k, { cost: e.target.value })}
@@ -583,13 +581,11 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
                       setP({ ...p, extra: p.extra.map((y, j) => (j === k ? { ...y, name: e.target.value } : y)) })
                     }
                   />
-                  <input
+                  <MoneyInput
                     aria-label="Extra cost amount"
                     className="input rv-n"
                     style={{ width: 120 }}
                     disabled={locked}
-                    type="number"
-                    step="0.01"
                     value={x.amount}
                     onChange={(e) =>
                       setP({ ...p, extra: p.extra.map((y, j) => (j === k ? { ...y, amount: e.target.value } : y)) })

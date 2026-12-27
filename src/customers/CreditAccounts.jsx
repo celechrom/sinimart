@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Back Office → Credit & prepaid accounts.
 import { useState } from 'react'
 import { Download, Copy, Send } from 'lucide-react'
@@ -188,11 +189,9 @@ export function CreditAccounts({ db, setDb, user }) {
             )}
           </div>
           <div className="row" style={{ flexWrap: 'wrap', marginBottom: 14 }}>
-            <input
+            <MoneyInput
               className="input"
               style={{ width: 130 }}
-              type="number"
-              step="0.01"
               aria-label="Amount"
               value={pay}
               onChange={(e) => setPay(e.target.value)}

@@ -14,7 +14,7 @@ import {
   Undo2,
 } from 'lucide-react'
 import { payKind } from '../money/payKinds'
-import { openExternal, waLink, emailOk, roundCash, fmtDT, money } from '../core/format'
+import { openExternal, waLink, emailOk, roundCash, fmtDT, money, amount } from '../core/format'
 import { printReceiptDirect } from '../devices/printer'
 import { getLang, tr } from '../core/i18n'
 import { clip } from '../core/valid'
@@ -278,7 +278,7 @@ export function receiptText(r, db, plain = false) {
   L.push('')
   for (const l of r.lines)
     L.push(
-      `${l.qty < 0 ? t('RETURN') + ': ' : ''}${l.name}\n  ${Math.abs(l.qty)} x ${Number(l.price).toFixed(2)} = ${Number(l.gross).toFixed(2)}`,
+      `${l.qty < 0 ? t('RETURN') + ': ' : ''}${l.name}\n  ${Math.abs(l.qty)} x ${amount(l.price)} = ${amount(l.gross)}`,
     )
   if (r.type === 'ticket_payment') L.push(b(`${t('Paid')}: ${money(r.paid, s)}`))
   else {

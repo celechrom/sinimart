@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Item editor: the parts of the form (name and photo, prices, per-shop prices, suppliers, price history).
 import { Field, toast, Modal } from '../core/ui'
 import { X, Plus, ImagePlus } from 'lucide-react'
@@ -101,20 +102,12 @@ export function PriceFields({ db, f, set, errs, showCost, setF, genBarcode }) {
   return (
     <div className="grid2" style={{ marginTop: 14 }}>
       <Field label={`Price (${db.settings.currency}) — empty = ask at sale`}>
-        <input
-          className="input"
-          type="number"
-          step="0.01"
-          min="0"
-          value={f.price ?? ''}
-          onChange={set('price')}
-          placeholder="Variable"
-        />
+        <MoneyInput className="input" value={f.price ?? ''} onChange={set('price')} placeholder="Variable" />
         {errs.price && <span className="field-err">{errs.price}</span>}
       </Field>
       {showCost && (
         <Field label="Cost" error={errs.cost}>
-          <input className="input" type="number" step="0.01" value={f.cost} onChange={set('cost')} />
+          <MoneyInput className="input" value={f.cost} onChange={set('cost')} />
         </Field>
       )}
       {showCost && (
@@ -354,11 +347,9 @@ export function ShopPriceTable({ f, db, stockNote, errs, setF }) {
                 </td>
               )}
               <td className="num">
-                <input
+                <MoneyInput
                   className="input rv-n"
                   style={{ width: 110 }}
-                  type="number"
-                  step="0.01"
                   aria-label={'Price at ' + x.name}
                   aria-invalid={!!errs.shopPrice[x.id]}
                   placeholder={f.price === '' || f.price == null ? 'Variable' : String(f.price)}
@@ -495,12 +486,9 @@ export function ItemSupplierPrices({ item, f, db, alsoIds, supName, fmtPrice, bu
                   </option>
                 ))}
               </select>
-              <input
+              <MoneyInput
                 className="input rv-n"
                 aria-label="Price each"
-                type="number"
-                min="0"
-                step="0.01"
                 placeholder="Price each"
                 style={{ width: 120 }}
                 value={buyPrice.price}

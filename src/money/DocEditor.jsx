@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // The editor for a quotation, invoice or bill: who it is for and its lines.
 import { money, r2 } from '../core/format'
 import { KINDS, docProblems, docTotals } from './docRules'
@@ -358,12 +359,9 @@ export function DocEditor({ db, doc0, onClose, onSave }) {
                       />
                     </td>
                     <td className="num">
-                      <input
+                      <MoneyInput
                         className="input rv-n"
                         style={{ width: 100 }}
-                        type="number"
-                        min="0"
-                        step="0.01"
                         aria-label={'Price of ' + (l.name || 'line')}
                         value={l.price}
                         onChange={(e) => setLine(i, { price: e.target.value })}
@@ -388,14 +386,7 @@ export function DocEditor({ db, doc0, onClose, onSave }) {
       )}
       <div className="grid2" style={{ marginTop: 10 }}>
         <Field label={`Discount on the total (${s.currency})`}>
-          <input
-            className="input"
-            type="number"
-            min="0"
-            step="0.01"
-            value={f.discount}
-            onChange={(e) => setF({ ...f, discount: e.target.value })}
-          />
+          <MoneyInput className="input" value={f.discount} onChange={(e) => setF({ ...f, discount: e.target.value })} />
         </Field>
         <Field label="Note on the document (optional)">
           <textarea

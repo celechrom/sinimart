@@ -1,11 +1,13 @@
 // What the customer screen works out from the ticket the till sends (tests: tests/unit/cdsticket.test.mjs).
 const keyOf = (l) => l.key ?? l.name
 
-// the line to show big: the one just added, or added to; if nothing was added, the one shown before while it is still there
-export function newestLine(before, lines) {
+// the line to point out: the one just added, or added to; if nothing was added, the one before while it is still there,
+// and otherwise `none` (left out: the last line)
+export function newestLine(before, lines, none) {
   const old = new Map((before?.lines || []).map((l) => [keyOf(l), Math.abs(l.qty)]))
   const added = lines.filter((l) => !old.has(keyOf(l)) || Math.abs(l.qty) > old.get(keyOf(l)))
-  const pick = added.at(-1) || lines.find((l) => keyOf(l) === before?.newest) || lines.at(-1)
+  const pick =
+    added.at(-1) || lines.find((l) => keyOf(l) === before?.newest) || (none === undefined ? lines.at(-1) : none)
   return pick ? keyOf(pick) : null
 }
 export const isLine = (l, key) => keyOf(l) === key

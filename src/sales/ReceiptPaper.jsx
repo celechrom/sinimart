@@ -1,6 +1,6 @@
 // The receipt as it is shown and printed.
 import { tr, getLang } from '../core/i18n'
-import { money, fmtDT } from '../core/format'
+import { money, amount, fmtDT } from '../core/format'
 import mascot from '../assets/mascot.png'
 import { clip } from '../core/valid'
 import { paymentNotes } from './paymentNotes'
@@ -103,16 +103,16 @@ export function ReceiptPaper({ receipt, db }) {
           </div>
           <div className="r">
             <span>
-              &nbsp;&nbsp;{l.qty} x {Number(l.price).toFixed(2)}
+              &nbsp;&nbsp;{l.qty} x {amount(l.price)}
             </span>
-            <span>{Number(l.gross).toFixed(2)}</span>
+            <span>{amount(l.gross)}</span>
           </div>
           {l.comment && s.receiptShowComments !== false && <div>&nbsp;&nbsp;* {l.comment}</div>}
           {l.promo && <div>&nbsp;&nbsp;{l.promo}</div>}
           {l.discountTotal > 0.004 && (
             <div className="r">
               <span>&nbsp;&nbsp;{t('Discount')}</span>
-              <span>-{l.discountTotal.toFixed(2)}</span>
+              <span>-{amount(l.discountTotal)}</span>
             </div>
           )}
         </div>

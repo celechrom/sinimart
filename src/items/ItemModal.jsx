@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // The item editor: one item with its prices per shop, pack sizes, variants, bundle parts, suppliers and history.
 import { useState, useRef } from 'react'
 import { uid, money, r2 } from '../core/format'
@@ -50,7 +51,7 @@ export function ItemModal({
   const [f, setF] = useState(() => ({
     ...item,
     price: m2(item.price),
-    cost: m2(item.cost),
+    cost: item.cost ?? '', // as it is kept: a cost can have four decimals
     id,
     stockBy: { ...(item.stockBy || {}), ...(item.sharedStock ? { __total: stockOf(item, ALL) } : {}) },
     priceBy: Object.fromEntries(Object.entries(item.priceBy || {}).map(([k, v]) => [k, m2(v)])),
@@ -440,11 +441,9 @@ export function ItemModal({
                 {levels.map((lv) => (
                   <label key={lv.id} className="small" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     {lv.name}
-                    <input
+                    <MoneyInput
                       className="input rv-n"
                       style={{ width: 120 }}
-                      type="number"
-                      step="0.01"
                       placeholder={f.price === '' || f.price == null ? '' : String(f.price)}
                       value={f.levelPrices[lv.id] ?? ''}
                       onChange={(e) => setF({ ...f, levelPrices: { ...f.levelPrices, [lv.id]: e.target.value } })}

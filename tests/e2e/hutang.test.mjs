@@ -35,7 +35,7 @@ test(
     await page.keyboard.type('1111') // the Cashier
     await button('Menu', { exact: true }).or(button('OPEN SHIFT')).first().waitFor()
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('100')
+      await page.getByLabel(/starting cash/i).fill('100.00')
       await button('OPEN SHIFT').click()
       await button('Menu', { exact: true }).waitFor()
     }
@@ -85,7 +85,7 @@ test(
     await dialog().getByText('Credit (hutang) owed').waitFor()
     await button('Hutang history').waitFor()
     await dialog().getByRole('button', { name: 'Receive payment', exact: true }).click()
-    await page.getByLabel('Top up amount').fill('10')
+    await page.getByLabel('Top up amount').fill('10.00')
     await dialog().getByRole('button', { name: 'SAVE', exact: true }).click()
     await dialog().getByRole('button', { name: 'YES, PAID', exact: true }).click()
     await page.getByText(/RM 10\.00 received/).waitFor()
@@ -113,7 +113,7 @@ test(
     await page.keyboard.type('1111') // the Cashier
     await button('Menu', { exact: true }).or(button('OPEN SHIFT')).first().waitFor()
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('100')
+      await page.getByLabel(/starting cash/i).fill('100.00')
       await button('OPEN SHIFT').click()
       await button('Menu', { exact: true }).waitFor()
     }
@@ -171,7 +171,7 @@ test(
     await page.keyboard.type('1111') // the Cashier
     await button('Menu', { exact: true }).or(button('OPEN SHIFT')).first().waitFor()
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('100')
+      await page.getByLabel(/starting cash/i).fill('100.00')
       await button('OPEN SHIFT').click()
       await button('Menu', { exact: true }).waitFor()
     }

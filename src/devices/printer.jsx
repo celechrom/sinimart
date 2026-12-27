@@ -3,7 +3,7 @@
 // (USB/Bluetooth COM printers on PC), or the normal browser print dialog.
 import { paymentNotes } from '../sales/paymentNotes'
 import mascotUrl from '../assets/mascot.png'
-import { money, fmtDT, r2 } from '../core/format'
+import { money, amount, fmtDT, r2 } from '../core/format'
 import { toast, printNode } from '../core/ui'
 import { summarizeShift, DENOMS } from '../money/shiftSummary'
 import { tr, getLang } from '../core/i18n'
@@ -186,11 +186,10 @@ export function receiptBytes(r, db, width = printerCfg().width) {
   const partPay = r.type === 'ticket_payment'
   for (const l of partPay ? [] : r.lines) {
     e.line((l.qty < 0 ? t('RETURN') + ': ' : '') + l.name)
-    e.lr(`  ${l.qty} x ${Number(l.price).toFixed(2)}`, Number(l.gross).toFixed(2))
+    e.lr(`  ${l.qty} x ${amount(l.price)}`, amount(l.gross))
     if (l.comment && s.receiptShowComments !== false) e.line('  * ' + l.comment)
     if (l.promo) e.lr('  ' + l.promo, '')
-    if (Math.abs(l.discountTotal) > 0.004 && l.qty > 0)
-      e.lr('  ' + t('Discount'), '-' + Number(l.discountTotal).toFixed(2))
+    if (Math.abs(l.discountTotal) > 0.004 && l.qty > 0) e.lr('  ' + t('Discount'), '-' + amount(l.discountTotal))
   }
   if (partPay) e.hr().bold(true).big(true).lr(t('Paid'), m(r.paid)).big(false).bold(false).hr()
   else {
@@ -243,7 +242,7 @@ export function billBytes(db, { ticket, calc, storeId, user }, width = printerCf
   e.lr(fmtDT(Date.now()), user?.name || '').hr()
   for (const l of calc.lines) {
     e.line((l.qty < 0 ? 'RETURN: ' : '') + l.name)
-    e.lr(`  ${l.qty} x ${Number(l.price).toFixed(2)}`, Number(l.gross).toFixed(2))
+    e.lr(`  ${l.qty} x ${amount(l.price)}`, amount(l.gross))
   }
   e.hr().lr('Subtotal', m(calc.subtotal))
   if (calc.discountTotal) e.lr('Discounts', '-' + m(calc.discountTotal))
@@ -288,9 +287,9 @@ export async function printBill(db, data) {
           </div>
           <div className="r">
             <span>
-              &nbsp;&nbsp;{l.qty} x {Number(l.price).toFixed(2)}
+              &nbsp;&nbsp;{l.qty} x {amount(l.price)}
             </span>
-            <span>{Number(l.gross).toFixed(2)}</span>
+            <span>{amount(l.gross)}</span>
           </div>
         </div>
       ))}

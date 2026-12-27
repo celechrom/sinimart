@@ -45,7 +45,7 @@ test(
 
     // the box already holds the usual float: one press opens the shift, no PIN asked
     const box = page.getByLabel(/starting cash/i)
-    assert.equal(await box.inputValue(), '50', 'the usual float is already typed')
+    assert.equal(await box.inputValue(), '50.00', 'the usual float is already typed')
     await button('OPEN SHIFT').click()
     await page.getByText('Shift opened').waitFor()
     assert.equal(await dialog().count(), 0, 'no manager approval window')
@@ -67,7 +67,7 @@ test(
     await page.waitForSelector('.login, [aria-label="Menu"]')
     if (await page.locator('.login').count()) await page.keyboard.type('1111')
     await menu('Shift')
-    await page.getByLabel(/starting cash/i).fill('0')
+    await page.getByLabel(/starting cash/i).fill('0.00')
     await button('OPEN SHIFT').click()
     await page.getByText('Shift opened').waitFor()
     assert.equal(await dialog().count(), 0)
@@ -81,7 +81,7 @@ test(
     await page.waitForSelector('.login, [aria-label="Menu"]')
     if (await page.locator('.login').count()) await page.keyboard.type('1111')
     await menu('Shift')
-    await page.getByLabel(/starting cash/i).fill('120')
+    await page.getByLabel(/starting cash/i).fill('120.00')
     await button('OPEN SHIFT').click()
     await page.getByText(/last shift here was closed with RM 426\.00 counted/).waitFor()
     await page

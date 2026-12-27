@@ -78,7 +78,7 @@ test(
     await button('Menu', { exact: true }).click()
     await page.locator('aside.drawer nav').getByRole('button', { name: 'Shift' }).click()
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('100')
+      await page.getByLabel(/starting cash/i).fill('100.00')
       await button('OPEN SHIFT').click()
     }
     await button('Menu', { exact: true }).click()
@@ -86,7 +86,7 @@ test(
     await button('Search', { exact: true }).click()
     await page.getByPlaceholder(/Search name, SKU/).fill('TOP UP')
     await page.locator('.tile', { hasText: 'TOP UP' }).first().click()
-    await page.locator('.modal input[type=number]').fill('20')
+    await page.locator('.modal input[data-money]').fill('20.00')
     await button('ADD', { exact: true }).click()
     await button(/^CHARGE/).click()
     await button(/^PAY CASH/).click()

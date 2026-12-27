@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Back Office → Customers.
 import { useRef, useState } from 'react'
 import { Plus, Upload, Download, Trash2 } from 'lucide-react'
@@ -344,11 +345,8 @@ export function Customers({ db, setDb, user }) {
               />
             </Field>
             <Field label={`Credit limit (hutang), ${db.settings.currency}`} error={cErr.limit}>
-              <input
+              <MoneyInput
                 className="input"
-                type="number"
-                min="0"
-                step="1"
                 aria-label="Credit limit"
                 value={edit.creditLimit ?? 0}
                 onChange={(e) => setEdit({ ...edit, creditLimit: e.target.value })}

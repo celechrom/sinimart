@@ -111,7 +111,7 @@ for (const [name, width, height] of [
 
     // ---- open a shift, pay RM 5 cash: total rounds to 3.50, change 1.50 ----
     await menu('Shift')
-    await page.getByLabel(/starting cash/i).fill('100')
+    await page.getByLabel(/starting cash/i).fill('100.00')
     await button('OPEN SHIFT').click()
     await seeText('Expected cash amount')
     await look('open shift')

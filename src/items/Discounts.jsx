@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Back Office → Discounts.
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
@@ -149,9 +150,9 @@ export function Discounts({ db, setDb }) {
             label="Value"
             hint="Leave empty to let the cashier type the value at the POS each time the discount is given"
           >
-            <input
+            <MoneyInput
+              off={edit.type === 'percent'}
               className="input"
-              type="number"
               step="0.01"
               min="0.01"
               max={edit.type === 'percent' ? 100 : undefined}

@@ -28,7 +28,7 @@ test('a cashier sends stock to another shop and that shop receives it', { timeou
     if (await page.locator('.login').count()) await page.keyboard.type(pin)
     await button('Menu', { exact: true }).waitFor()
     if (await button('OPEN SHIFT').count()) {
-      await page.getByLabel(/starting cash/i).fill('0')
+      await page.getByLabel(/starting cash/i).fill('0.00')
       await button('OPEN SHIFT').click()
     }
   }
@@ -146,7 +146,7 @@ test('Transfer stock fits a phone', { timeout: 120000 }, async () => {
   await page.keyboard.type('1111')
   await button('Menu', { exact: true }).waitFor()
   if (await button('OPEN SHIFT').count()) {
-    await page.getByLabel(/starting cash/i).fill('0')
+    await page.getByLabel(/starting cash/i).fill('0.00')
     await button('OPEN SHIFT').click()
   }
   await button('Menu', { exact: true }).click()
@@ -170,7 +170,7 @@ test(
       if (await page.locator('.login').count()) await page.keyboard.type(pin)
       await button('Menu', { exact: true }).waitFor()
       if (await button('OPEN SHIFT').count()) {
-        await page.getByLabel(/starting cash/i).fill('0')
+        await page.getByLabel(/starting cash/i).fill('0.00')
         await button('OPEN SHIFT').click()
       }
     }

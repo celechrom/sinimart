@@ -25,7 +25,7 @@ const start = async (d, pin = '2222') => {
   await button('Menu', { exact: true }).waitFor()
   await button('Menu', { exact: true }).click()
   await page.locator('aside.drawer nav').getByRole('button', { name: 'Shift' }).click()
-  await page.getByLabel(/starting cash/i).fill('100')
+  await page.getByLabel(/starting cash/i).fill('100.00')
   await button('OPEN SHIFT').click()
   await button('Menu', { exact: true }).click()
   await page.locator('aside.drawer nav').getByRole('button', { name: 'Sales' }).click()

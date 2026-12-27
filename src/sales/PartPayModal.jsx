@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // "Pay part of this ticket": the cashier types how much the customer pays now (never more than the balance).
 import { useState } from 'react'
 import { Modal, Field } from '../core/ui'
@@ -31,13 +32,9 @@ export function PartPayModal({ balance, m, onPay, onClose }) {
         Balance on the ticket: <b>{m(balance)}</b>. The rest stays on the ticket.
       </div>
       <Field label="Amount the customer pays now">
-        <input
+        <MoneyInput
           autoFocus
           className="input"
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          min="0"
           placeholder={balance.toFixed(2)}
           value={v}
           onChange={(e) => setV(e.target.value)}

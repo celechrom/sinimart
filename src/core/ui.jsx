@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { X, Search } from 'lucide-react'
 import { TILE_COLORS } from './format'
 import { trapTab } from './focus'
+import { MoneyInput } from './MoneyInput'
 
 // Escape closes only the top dialog (one press = one dialog, D10).
 // onEnter: Enter in a text/number field saves the dialog, like the SAVE button.
@@ -101,12 +102,12 @@ export const rowButton = (fn) => ({
 
 // The label is linked to the field when there is one input / select / textarea (screen readers, tap on label)
 // error: a message shown under the field (stays until fixed); hint: grey help text
+const isBox = (t) => ['input', 'select', 'textarea', MoneyInput].includes(t)
 export function Field({ label, children, error, hint }) {
   const auto = useId()
   const kids = Children.toArray(children)
-  const i = kids.findIndex((c) => isValidElement(c) && ['input', 'select', 'textarea'].includes(c.type))
-  const one =
-    i >= 0 && kids.filter((c) => isValidElement(c) && ['input', 'select', 'textarea'].includes(c.type)).length === 1
+  const i = kids.findIndex((c) => isValidElement(c) && isBox(c.type))
+  const one = i >= 0 && kids.filter((c) => isValidElement(c) && isBox(c.type)).length === 1
   const id = one ? kids[i].props.id || auto : null
   const msgId = id ? id + '-msg' : undefined
   if (one)

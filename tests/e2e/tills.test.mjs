@@ -76,7 +76,7 @@ test('two tills in one shop each have their own shift and drawer', { timeout: 12
 
   // this till does not work in the other till's shift: it must open its own
   await page.getByText(/no shift is open on this till/i).waitFor()
-  await page.getByLabel(/starting cash/i).fill('100')
+  await page.getByLabel(/starting cash/i).fill('100.00')
   await t.button('OPEN SHIFT').click()
   await t.button('Menu', { exact: true }).waitFor()
   assert.deepEqual(await t.drawer(), { start: 100, expected: 100 })
@@ -134,7 +134,7 @@ test('a shift opened on a till stays with that till when someone else signs in',
   await t.button('Sini Mart Riana Green').click()
   await page.waitForSelector('.login')
   await page.keyboard.type('1111')
-  await page.getByLabel(/starting cash/i).fill('80')
+  await page.getByLabel(/starting cash/i).fill('80.00')
   await t.button('OPEN SHIFT').click()
   await t.button('Menu', { exact: true }).waitFor()
   // the cashier locks the till; the manager signs in and finds the same shift, not a new one

@@ -1,3 +1,4 @@
+import { MoneyInput } from '../core/MoneyInput'
 // Small pop-ups of the selling screen: the pack or size of an item, its price or weight, the camera scanner,
 // the value of a discount typed at the till, a name, saving a ticket.
 import { useState } from 'react'
@@ -30,14 +31,9 @@ export function PriceModal({ item, s, onClose, onOk }) {
       }
     >
       <Field label={`Price (${s.currency})`}>
-        <input
+        <MoneyInput
           autoFocus
           className="input"
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          min="0.01"
-          max={MAX_PRICE}
           value={v}
           onChange={(e) => setV(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && ok()}
@@ -161,11 +157,10 @@ export function DiscValueModal({ d, s, initial, onClose, onOk }) {
       }
     >
       <Field label={d.type === 'percent' ? 'Discount (%)' : `Discount (${s.currency})`}>
-        <input
+        <MoneyInput
+          off={d.type === 'percent'}
           autoFocus
           className="input"
-          type="number"
-          inputMode="decimal"
           step="0.01"
           min="0.01"
           max={d.type === 'percent' ? 100 : undefined}

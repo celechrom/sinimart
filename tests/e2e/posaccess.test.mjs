@@ -21,7 +21,7 @@ async function signIn(page, pin) {
   await page.keyboard.type(pin)
   await page.getByRole('button', { name: 'Menu', exact: true }).waitFor()
   if (await page.getByRole('button', { name: 'OPEN SHIFT' }).count()) {
-    await page.getByLabel(/starting cash/i).fill('0')
+    await page.getByLabel(/starting cash/i).fill('0.00')
     await page.getByRole('button', { name: 'OPEN SHIFT' }).click()
   }
 }
