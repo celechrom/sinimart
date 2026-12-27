@@ -1,3 +1,4 @@
+import './resolve.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { typeMoney, showMoney } from '../../src/core/typeMoney.js'
