@@ -84,7 +84,8 @@ function plainPrice(db, item, storeId, price) {
       const v = r2(price * (1 - p.percent / 100))
       if (!best || v < best.price) best = { label: p.name, price: v }
     }
-    if (p.type === 'multibuy') best = best || { label: `${p.qty} FOR RM${Number(p.price).toFixed(2)}`, multi: true }
+    if (p.type === 'multibuy')
+      best = best || { label: `${p.qty} FOR RM${Number(p.price).toFixed(2).replace(/\.00$/, '')}`, multi: true }
   }
   return best
 }
