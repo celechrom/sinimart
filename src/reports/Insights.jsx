@@ -12,7 +12,8 @@ import { cloudReport, localSince } from '../core/cloud'
 import { expensesCsv, expensesIn, plCsv, profitLoss } from '../money/expenseSums'
 import { storeName, ALL } from '../core/shops'
 import { can } from '../core/perms'
-import { stockOf, holdsStock } from '../stock/levels'
+import { holdsStock } from '../stock/levels'
+import { availOf } from '../stock/onTickets'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -263,7 +264,7 @@ export function SlowMovers({ db, user }) {
   const rows = db.items
     .filter((i) => holdsStock(i) && !isBundle(i))
     .map((i) => {
-      const stock = stockOf(i, storeId)
+      const stock = availOf(db, i, storeId)
       const s30 = soldQty(db, i.id, storeId, 30),
         s90 = soldQty(db, i.id, storeId, 90)
       const last = lastSold(db, i.id, storeId)

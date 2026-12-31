@@ -13,6 +13,7 @@ import { autoSkus } from '../core/data'
 import { r2, uid, TILE_COLORS } from '../core/format'
 import { parseCodes, levelsOf } from './catalog'
 import { stockOf, setStock } from '../stock/levels'
+import { onTickets, leftOf } from '../stock/onTickets'
 import { nameCase } from '../core/valid'
 
 const SYN = {
@@ -85,10 +86,11 @@ export function parseNum(v) {
 
 // every stock change goes through the stock history (needed for multi-shop sync)
 // stockMode for items that already exist: 'replace' (file = count), 'add' (file = delivery), 'keep' (stock untouched)
-function importStock(d, it, storeId, qty, isNew, mode = 'replace') {
+// The file's number is what is on the shelf: items on unpaid tickets are not in it (held: onTickets).
+function importStock(d, it, storeId, qty, isNew, mode, held) {
   if (!isNew && mode === 'keep') return
   if (it.stockFrom) return // a variant of a shared stock has no number of its own
-  const delta = !isNew && mode === 'add' ? r2(qty) : r2(qty - stockOf(it, storeId))
+  const delta = !isNew && mode === 'add' ? r2(qty) : r2(qty - leftOf(it, storeId, held))
   if (!delta) return
   setStock(it, storeId, r2(stockOf(it, storeId) + delta))
   d.stockMoves.push({
@@ -231,16 +233,17 @@ export function packFactors(group, a) {
 // packs: { [handle]: { base: 'PCS', factors: { [option value]: pieces } } } — groups merged into one item.
 export function runItemImport(d, rows, target, packs = {}, opts = {}) {
   const mode = opts.stockMode || 'replace'
+  const held = onTickets(d)
   const changes = [] // existing items: what changes (shown on the check screen)
   const snap = (it) => ({
     price: it.price,
     cost: it.cost,
     name: it.name,
-    stock: Object.fromEntries(d.stores.map((x) => [x.id, stockOf(it, x.id)])),
+    stock: Object.fromEntries(d.stores.map((x) => [x.id, leftOf(it, x.id, held)])),
   })
   const diff = (it, before, fileStock) => {
     const st = d.stores
-      .map((x) => ({ shop: x.id, old: before.stock[x.id], file: fileStock[x.id], new: stockOf(it, x.id) }))
+      .map((x) => ({ shop: x.id, old: before.stock[x.id], file: fileStock[x.id], new: leftOf(it, x.id, held) }))
       .filter((x) => (x.file !== undefined && x.old !== x.new) || (x.file !== undefined && x.file !== x.old))
     const priceCh = before.price !== it.price,
       costCh = before.cost !== it.cost,
@@ -473,7 +476,7 @@ export function runItemImport(d, rows, target, packs = {}, opts = {}) {
       for (const [shopId, q] of stocks) sum[shopId] = r2((sum[shopId] || 0) + q)
     } else
       for (const [shopId, q] of stocks) {
-        importStock(d, it, shopId, q, isNew, mode)
+        importStock(d, it, shopId, q, isNew, mode, held)
         stockRows++
       }
     if (!isNew) diff(it, before, it.stockFrom ? {} : Object.fromEntries(stocks))
@@ -499,7 +502,7 @@ export function runItemImport(d, rows, target, packs = {}, opts = {}) {
     if (!it) continue
     const before = snap(it)
     for (const [shopId, q] of Object.entries(sum)) {
-      importStock(d, it, shopId, q, false, mode)
+      importStock(d, it, shopId, q, false, mode, held)
       stockRows++
     }
     diff(it, before, sum)
@@ -566,7 +569,7 @@ export function runItemImport(d, rows, target, packs = {}, opts = {}) {
     const total = {}
     for (const x of recs) for (const [shopId, q] of x.stocks) total[shopId] = r2((total[shopId] || 0) + q * f(x))
     for (const [shopId, q] of Object.entries(total)) {
-      importStock(d, it, shopId, q, isNew, mode)
+      importStock(d, it, shopId, q, isNew, mode, held)
       stockRows++
     }
     if (!isNew) diff(it, before, total)

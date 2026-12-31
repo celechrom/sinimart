@@ -6,7 +6,7 @@ import { fetchT } from './net'
 // (the low-stock alert is worded here, so it needs to know when an item is low)
 import { lowLevel } from '../stock/stockRules'
 import { storeName } from './shops'
-import { stockOf } from '../stock/levels'
+import { availOf } from '../stock/onTickets'
 
 // Owner alerts by Telegram and/or WhatsApp (CallMeBot)
 // settings.telegram = { token, chatId, shift, lowStock, refunds, noSale, crash }  (the on/off switches live here)
@@ -128,7 +128,7 @@ export function lowStockAlert(db, itemIds, storeId) {
   for (const id of new Set(itemIds)) {
     const it = db.items.find((i) => i.id === id)
     if (!it?.trackStock) continue
-    const q = stockOf(it, storeId)
+    const q = availOf(db, it, storeId)
     if (q > lowLevel(it, storeId) || sent[id + storeId]) continue
     sent[id + storeId] = 1
     rows.push(`• ${it.name}: ${q <= 0 ? 'OUT OF STOCK' : q + ' left'}`)

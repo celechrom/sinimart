@@ -1114,6 +1114,8 @@ const MONTH_MS = {
 }
 // Text with numbers or names inside
 export const MS_PATTERNS = [
+  [/^(.+) on unpaid tickets, already taken off$/, '$1 pada tiket belum bayar, sudah ditolak'],
+  [/^(.+) on unpaid tickets$/, '$1 pada tiket belum bayar'],
   [/^One less (.+)$/, 'Kurang satu $1'],
   [/^One more (.+)$/, 'Tambah satu $1'],
   [/^Change (\D{0,4}[\d,]+\.\d\d)$/, 'Baki $1'],
