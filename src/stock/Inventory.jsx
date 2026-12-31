@@ -12,6 +12,7 @@ import { lowLevel } from './stockRules'
 import { ALL, storeName } from '../core/shops'
 import { can } from '../core/perms'
 import { stockOf, addStock, holdsStock } from './levels'
+import { onTickets, leftOf } from './onTickets'
 import { byId } from '../core/lookup'
 
 // Inventory (per shop)
@@ -24,9 +25,10 @@ export function Inventory({ db, setDb, user }) {
   const [tab, setTab] = useState('valuation')
   const [adj, setAdj] = useState(null)
   const one = storeId !== ALL
+  const held = onTickets(db) // items on unpaid tickets are off the stock already
   const tracked = db.items.filter(holdsStock).map((i) => ({
     ...i,
-    stock: stockOf(i, storeId),
+    stock: leftOf(i, storeId, held),
     price: i.sharedVariants ? stockPriceOf(db.items, i, storeId) : storeId === ALL ? i.price : priceOf(i, storeId),
   }))
   const [shownTracked, moreTracked] = useMore(tracked, [storeId, db.items.length].join('|'))
@@ -37,23 +39,24 @@ export function Inventory({ db, setDb, user }) {
   const shopsIn = one ? db.stores.filter((x) => x.id === storeId) : db.stores
   // an item with one combined stock for all shops is counted once, not once per shop
   const spots = (i) => (i.sharedStock ? shopsIn.slice(0, 1) : shopsIn)
-  const onHand = (i) => r2(spots(i).reduce((a, x) => a + Math.max(0, stockOf(i, x.id)), 0))
+  const onHand = (i) => r2(spots(i).reduce((a, x) => a + Math.max(0, leftOf(i, x.id, held)), 0))
   const val = r2(tracked.reduce((a, i) => a + onHand(i) * (i.cost || 0), 0))
   const retail = r2(
     tracked.reduce(
       (a, i) =>
         a +
         spots(i).reduce(
-          (b, x) => b + Math.max(0, stockOf(i, x.id)) * ((stockPriceOf(db.items, i, x.id) ?? i.price) || 0),
+          (b, x) => b + Math.max(0, leftOf(i, x.id, held)) * ((stockPriceOf(db.items, i, x.id) ?? i.price) || 0),
           0,
         ),
       0,
     ),
   )
+  const heldVal = r2(tracked.reduce((a, i) => a + held.of(i, storeId) * (i.cost || 0), 0))
   const below = tracked
     .flatMap((i) =>
       spots(i)
-        .map((x) => ({ i, x, q: stockOf(i, x.id) }))
+        .map((x) => ({ i, x, q: leftOf(i, x.id, held) }))
         .filter((r) => r.q < 0),
     )
     .sort((a, b) => a.q - b.q)
@@ -136,6 +139,7 @@ export function Inventory({ db, setDb, user }) {
               <div className="kpi">
                 <div className="l">Inventory value (cost) · {storeName(db, storeId)}</div>
                 <div className="v">{m(val)}</div>
+                {heldVal > 0 && <div className="small muted">+ {m(heldVal)} on unpaid tickets</div>}
               </div>
               <div className="kpi">
                 <div className="l">Retail value</div>
@@ -179,13 +183,16 @@ export function Inventory({ db, setDb, user }) {
                     {!one &&
                       db.stores.map((x) => (
                         <td key={x.id} className="num hide-sm">
-                          {stockOf(byId(db.items).get(i.id), x.id)}
+                          {leftOf(byId(db.items).get(i.id), x.id, held)}
                           {i.sharedStock && <div className="muted small">shared</div>}
                         </td>
                       ))}
                     <td className="num">
                       <b>{onHand(i)}</b>
-                      {spots(i).some((x) => stockOf(i, x.id) < 0) && (
+                      {held.of(i, storeId) > 0 && (
+                        <div className="small muted">+ {held.of(i, storeId)} on unpaid tickets</div>
+                      )}
+                      {spots(i).some((x) => leftOf(i, x.id, held) < 0) && (
                         <div className="small" style={{ color: 'var(--danger)' }}>
                           {one ? 'below zero' : 'some shops below zero'}
                         </div>
@@ -420,7 +427,7 @@ export function Inventory({ db, setDb, user }) {
                 const it = db.items.find((i) => i.id === l.itemId)
                 const q = Number(l.qty)
                 if (!it || isNaN(q) || l.qty === '') return null
-                const cur = stockOf(it, storeId)
+                const cur = leftOf(it, storeId, held)
                 const delta =
                   a.reason === 'Inventory count' ? r2(q - cur) : a.reason === 'Receive items' ? q : -Math.abs(q)
                 return delta ? { it, cur, delta, value: r2(Math.abs(delta) * (Number(it.cost) || 0)) } : null
@@ -459,11 +466,12 @@ export function Inventory({ db, setDb, user }) {
             if (lost > bigLimit(db) && !(await bigMoneyOk(db, user, lost, `Writing off ${m(lost)} of stock`))) return
             let changed = 0
             setDb((d) => {
+              const now = onTickets(d)
               for (const l of a.lines) {
                 const it = d.items.find((i) => i.id === l.itemId)
                 const q = Number(l.qty)
                 if (!it || isNaN(q) || l.qty === '') continue
-                const cur = stockOf(it, storeId)
+                const cur = leftOf(it, storeId, now)
                 const delta =
                   a.reason === 'Inventory count' ? r2(q - cur) : a.reason === 'Receive items' ? q : -Math.abs(q)
                 if (!delta) continue
@@ -509,6 +517,7 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
     setA({ ...a, lines: [...a.lines, { itemId: i.id, qty: '', cost: '' }] })
     setQ('')
   }
+  const held = onTickets(db)
   const count = a.reason === 'Inventory count'
   const qtyLabel = count ? 'Counted' : a.reason === 'Receive items' ? 'Add qty' : 'Remove qty'
   // quantities are 0 or more (a loss of 5 is typed as 5), whole numbers for items sold by the piece
@@ -583,13 +592,14 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
         {matches.map((i) => (
           <div key={i.id} className="list-item" {...rowButton(() => add(i))}>
             <span className="grow">{i.name}</span>
-            <span className="muted small">in stock {stockOf(i, storeId)}</span>
+            <span className="muted small">in stock {leftOf(i, storeId, held)}</span>
           </div>
         ))}
       </Field>
       {count && (
         <div className="muted small" style={{ marginBottom: 6 }}>
-          Leave a line empty to skip it. Only counted items change.
+          Leave a line empty to skip it. Only counted items change. Items on unpaid tickets are already taken off, so do
+          not count anything put aside for a customer.
         </div>
       )}
       <table className="tbl">
@@ -607,7 +617,7 @@ function AdjustModal({ db, storeId, adj, showCost, onClose, onSave }) {
         <tbody>
           {a.lines.map((l, k) => {
             const it = db.items.find((i) => i.id === l.itemId)
-            const exp = stockOf(it, storeId)
+            const exp = leftOf(it, storeId, held)
             const upd = (p) => setA({ ...a, lines: a.lines.map((x, j) => (j === k ? { ...x, ...p } : x)) })
             const diff = l.qty === '' ? null : r2(Number(l.qty) - exp)
             return (

@@ -11,7 +11,8 @@ import { showForSale } from './stockRules'
 import { bigMoneyOk } from '../staff/ManagerPin'
 import { pad } from './poRules'
 import { storeName, ALL } from '../core/shops'
-import { stockOf, addStock, holdsStock } from './levels'
+import { addStock, holdsStock } from './levels'
+import { availOf } from './onTickets'
 import { byId } from '../core/lookup'
 
 // Transfers between shops
@@ -430,7 +431,8 @@ export function Transfers({ db, setDb, user, posMode }) {
                                     l.qty,
                                     Math.max(
                                       0,
-                                      stockOf(
+                                      availOf(
+                                        db,
                                         db.items.find((i) => i.id === l.itemId),
                                         t.from,
                                       ),
@@ -539,7 +541,7 @@ function TransferEditor({ db, user, t: init, lockFrom, lockTo, onClose, onSend }
   const lineErr = (l) => {
     const it = db.items.find((i) => i.id === l.itemId)
     const n = Number(l.qty)
-    const src = stockOf(it, t.from)
+    const src = availOf(db, it, t.from)
     return l.qty === '' || isNaN(n)
       ? 'Type a quantity'
       : n <= 0
@@ -665,7 +667,7 @@ function TransferEditor({ db, user, t: init, lockFrom, lockTo, onClose, onSend }
         {matches.map((i) => (
           <div key={i.id} className="list-item" {...rowButton(() => add(i))}>
             <span className="grow">{i.name}</span>
-            <span className="muted small">{stockOf(i, t.from)} at source</span>
+            <span className="muted small">{availOf(db, i, t.from)} at source</span>
           </div>
         ))}
       </Field>
@@ -682,12 +684,12 @@ function TransferEditor({ db, user, t: init, lockFrom, lockTo, onClose, onSend }
         <tbody>
           {t.lines.map((l, k) => {
             const it = byId(db.items).get(l.itemId)
-            const src = stockOf(it, t.from)
+            const src = availOf(db, it, t.from)
             return (
               <tr key={l.itemId}>
                 <td>{it?.name}</td>
                 <td className="num">{src}</td>
-                <td className="num">{stockOf(it, t.to)}</td>
+                <td className="num">{availOf(db, it, t.to)}</td>
                 <td className="num">
                   <input
                     className="input rv-n"

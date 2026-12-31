@@ -22,13 +22,15 @@ import { useStore } from '../core/store'
 import { logAudit } from '../core/audit'
 import { readCode, viewItems, variantsOf, levelsOf, levelPrice, searchItems } from '../items/catalog'
 import { byId } from '../core/lookup'
+import { onTickets, lessHeld } from '../stock/onTickets'
+import { holderOf } from '../stock/levels'
 import { unitsOf, fmtQty } from '../items/units'
 import { tilePromos } from './promotions'
 import { lowLevel, isBundle, bundleAvail } from '../stock/stockRules'
 import { cdsSend } from './cds'
 import { openDrawer as kickDrawer, printBill } from '../devices/printer'
-import { notify } from '../core/alerts'
-import { setPaymentOpen } from '../core/live'
+import { notify, lowStockAlert } from '../core/alerts'
+import { setPaymentOpen, latestDb } from '../core/live'
 import { TicketHistory } from './TicketLog'
 import { archiveTicket } from './ticketArchive'
 import { paidOf, unionPayments } from './ticketPayments'
@@ -194,6 +196,16 @@ export default function POS({
   // items as this shop sees them (shop price + shop stock): the same list until an item changes, and an item that
   // did not change is the same object in the next list
   const shopItems = viewItems(db, storeId)
+  // what is on a ticket is off the stock at once: every saved ticket, and this one as it is on the screen
+  const held = useMemo(
+    () => onTickets(db, { storeId, openId: ticket.openId, lines: ticket.lines }),
+    [db.items, db.openTickets, storeId, ticket.openId, ticket.lines], // eslint-disable-line
+  )
+  // (found by id: the item given may be a copy from before the last change)
+  const withStock = (it) => {
+    const v = byId(shopItems).get(it.id) || it
+    return lessHeld(v, held.of(holderOf(db.items, v), storeId))
+  }
   const discounts = db.discounts.filter((d) => !d.restricted || can(db, user, 'pos.restrictedDiscounts'))
   // the category chips of the search show all of themselves after MORE (CategoryChips)
   const [allCats, setAllCats] = useState(false)
@@ -219,12 +231,6 @@ export default function POS({
   const promoOf = (it) => tilePromo(db, it, storeId)
 
   // Ticket ops
-  // what is already on the ticket of one stock: variants that share a stock count together
-  const stockKey = (id) => db.items.find((x) => x.id === id)?.stockFrom || id
-  const inTicket = (id) => {
-    const key = stockKey(id)
-    return ticket.lines.filter((l) => stockKey(l.itemId) === key).reduce((a, l) => a + l.qty * (l.unitQty || 1), 0)
-  }
   const catOf = (item) =>
     db.categories.find(
       (c) => c.id === (item.parentId ? db.items.find((x) => x.id === item.parentId)?.categoryId : item.categoryId),
@@ -243,7 +249,8 @@ export default function POS({
   const mayTake = async (item, need) => {
     // selling below zero — warn, ask a manager, or not allowed (Settings)
     const neg = s.negStockMode || (s.blockNegativeStock ? 'block' : 'warn')
-    const short = item.trackStock && item.stock - inTicket(item.id) - need < 0
+    const left = withStock(item).stock
+    const short = item.trackStock && left - need < 0
     if (short && neg === 'block') {
       toast(`${item.name} is out of stock at this shop`)
       return false
@@ -252,14 +259,14 @@ export default function POS({
       const by = await askManagerPin({
         db,
         title: 'Not enough stock',
-        why: `${item.name}: the system shows ${fmtQty(item, Math.max(0, item.stock - inTicket(item.id)))} at this shop. A manager approves selling it anyway.`,
+        why: `${item.name}: the system shows ${fmtQty(item, Math.max(0, left))} at this shop. A manager approves selling it anyway.`,
       })
       if (!by) return false
       audit('below_zero', `${item.name} (approved by ${by.name})`)
     }
     if (isBundle(item)) {
-      const av = bundleAvail(db, item, storeId)
-      if (av != null && av - inTicket(item.id) - need < 0) {
+      const av = bundleAvail(db, item, storeId, held)
+      if (av != null && av - need < 0) {
         if (neg === 'block') {
           toast(`${item.name}: not enough items inside in stock`)
           return false
@@ -344,11 +351,12 @@ export default function POS({
         price: p,
       })
     })
-    if (!ret && item.trackStock && item.stock - inTicket(item.id) - need < 0)
+    const left = withStock(item).stock
+    if (!ret && item.trackStock && left - need < 0)
       toast(
-        item.stock - inTicket(item.id) <= 0
+        left <= 0
           ? `${item.name}: out of stock at this shop`
-          : `${item.name}: only ${fmtQty(item, Math.max(0, item.stock - inTicket(item.id)))} left at this shop`,
+          : `${item.name}: only ${fmtQty(item, Math.max(0, left))} left at this shop`,
       )
   }
   // price level change (customer or manual): re-price lines that use the normal / level price
@@ -566,6 +574,13 @@ export default function POS({
     setTicket(emptyTicket())
     setModal(null)
     toast('Ticket saved')
+    // the items are off the stock now: the owner hears of low stock today, not on the day the ticket is paid
+    if (!training)
+      setTimeout(() => {
+        const now = latestDb() || db
+        const ids = rec.lines.map((l) => holderOf(now.items, byId(now.items).get(l.itemId))?.id).filter(Boolean)
+        lowStockAlert(now, ids, storeId)
+      }, 0)
   }
   const openTicket = async (t) => {
     if (ticket.lines.length && !ticket.openId) {
@@ -897,7 +912,8 @@ export default function POS({
         ? 'Variable'
         : m(it.price)) + (it.soldBy === 'weight' ? '/kg' : '')
   // what a tile or a row shows besides the item itself (the tile is drawn again only when one of these changes)
-  const tileOf = (it) => {
+  const tileOf = (found) => {
+    const it = withStock(found)
     const p = promoOf(it)
     return {
       item: it,
@@ -908,7 +924,7 @@ export default function POS({
       options: it.hasVariants ? kidsOf(it.id).length : null,
     }
   }
-  const setsOf = (it) => (isBundle(it) ? (bundleAvail(db, it, storeId) ?? '∞') : null)
+  const setsOf = (it) => (isBundle(it) ? (bundleAvail(db, it, storeId, held) ?? '∞') : null)
 
   return (
     <>
@@ -1354,7 +1370,7 @@ export default function POS({
       {modal?.type === 'variant' && (
         <SizePicker
           item={modal.item}
-          sizes={kidsOf(modal.item.id)}
+          sizes={kidsOf(modal.item.id).map(withStock)}
           s={s}
           onClose={() => setModal(null)}
           onPick={(v) => {

@@ -8,7 +8,8 @@ import { aiCall, aiReady } from './ai'
 import { NotReady, Err, copy } from './aiParts'
 import { Sparkles, Copy } from 'lucide-react'
 import { ALL } from '../core/shops'
-import { stockOf, holdsStock } from '../stock/levels'
+import { holdsStock } from '../stock/levels'
+import { availOf } from '../stock/onTickets'
 
 // Promotion ideas
 export function AiPromo({ db, cloud, go }) {
@@ -26,7 +27,7 @@ export function AiPromo({ db, cloud, go }) {
     return db.items
       .filter(holdsStock)
       .map((i) => {
-        const stock = stockOf(i, storeId),
+        const stock = availOf(db, i, storeId),
           s28 = soldQty(db, i.id, storeId, 28)
         return {
           k: i.id,
@@ -41,7 +42,7 @@ export function AiPromo({ db, cloud, go }) {
       .filter((r) => r.stock > 0 && (r.sold28 === 0 || r.stock / (r.sold28 / 28) > 60 || r.daysToExpiry != null))
       .sort((a, b) => b.stock * b.cost - a.stock * a.cost)
       .slice(0, 100)
-  }, [db.items, db.receipts, db.stockMoves, db.batches, storeId]) // eslint-disable-line
+  }, [db.items, db.receipts, db.stockMoves, db.batches, db.openTickets, storeId]) // eslint-disable-line
   const run = async () => {
     setBusy(true)
     setErr('')

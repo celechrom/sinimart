@@ -9,7 +9,7 @@ import { Trash2 } from 'lucide-react'
 import { bundleCost } from '../stock/stockRules'
 import { nameCase } from '../core/valid'
 import { ALL } from '../core/shops'
-import { stockOf } from '../stock/levels'
+import { onTickets, leftOf } from '../stock/onTickets'
 import { VariantFields } from './VariantFields'
 import { BundleItems, PackSizes } from './PackAndBundle'
 import {
@@ -47,12 +47,21 @@ export function ItemModal({
   const [supQ, setSupQ] = useState('') // a supplier being typed in "Also bought from"
   const [buyPrice, setBuyPrice] = useState({ supplier: '', price: '' })
   const [id] = useState(() => item.id || uid('i_'))
+  // the stock as people see it: without what is on unpaid tickets (saving adds that back, Items.jsx)
+  const [held] = useState(() => onTickets(db))
+  const seen = (x) => ({
+    ...(x.stockBy || {}),
+    ...(x.id && x.trackStock && !x.stockFrom
+      ? Object.fromEntries(db.stores.map((s) => [s.id, leftOf({ ...x, sharedStock: false }, s.id, held)]))
+      : {}),
+    ...(x.sharedStock ? { __total: leftOf(x, ALL, held) } : {}),
+  })
   const [f, setF] = useState(() => ({
     ...item,
     price: m2(item.price),
     cost: m2(item.cost),
     id,
-    stockBy: { ...(item.stockBy || {}), ...(item.sharedStock ? { __total: stockOf(item, ALL) } : {}) },
+    stockBy: seen(item),
     priceBy: Object.fromEntries(Object.entries(item.priceBy || {}).map(([k, v]) => [k, m2(v)])),
     lowBy: { ...(item.lowBy || {}) },
     levelPrices: { ...(item.levelPrices || {}) },
@@ -88,10 +97,20 @@ export function ItemModal({
   const [vOn, setVOn] = useState(!!item.hasVariants)
   const [opts, setOpts] = useState(() => (item.options?.length ? item.options : [{ name: 'SIZE', values: [] }]))
   const [vars, setVars] = useState(() =>
-    db.items
-      .filter((x) => x.parentId === item.id)
-      .map((v) => ({ ...v, stockBy: { ...(v.stockBy || {}) }, price: m2(v.price ?? '') })),
+    db.items.filter((x) => x.parentId === item.id).map((v) => ({ ...v, stockBy: seen(v), price: m2(v.price ?? '') })),
   )
+  // Only the stock numbers that were changed here are saved: a sale or a ticket at a till while this form is open
+  // must not be undone by the number it was opened with. When the way the stock is kept changes, every number is.
+  const [opened] = useState(() => new Map([[id, f.stockBy], ...vars.map((v) => [v.id, v.stockBy])]))
+  const sameStockKind =
+    !!item.id &&
+    vOn === !!item.hasVariants &&
+    ['trackStock', 'sharedStock', 'sharedVariants'].every((k) => !!f[k] === !!item[k])
+  const changedStock = (key, stockBy) => {
+    const was = opened.get(key)
+    if (!sameStockKind || !was) return stockBy
+    return Object.fromEntries(Object.entries(stockBy || {}).filter(([k, v]) => String(v) !== String(was[k])))
+  }
   const photoRef = useRef()
   const img = useImage(f.image)
   const set = (k) => (e) =>
@@ -314,13 +333,20 @@ export function ItemModal({
               onSave(
                 {
                   ...rest,
+                  stockBy: changedStock(id, f.stockBy),
                   name: nameCase(db, f.name.trim()),
                   options: vOn ? opts : [],
                   barcodes: parseCodes(barcodesText).filter((c) => c !== f.barcode),
                   bundle,
                   ...(bundle.length ? { trackStock: false, cost: bundleCost(db, { bundle }) } : {}),
                 },
-                vOn ? vars.map((v) => ({ ...v, variantName: nameCase(db, v.variantName) })) : null,
+                vOn
+                  ? vars.map((v) => ({
+                      ...v,
+                      stockBy: changedStock(v.id, v.stockBy),
+                      variantName: nameCase(db, v.variantName),
+                    }))
+                  : null,
               )
             }}
           >

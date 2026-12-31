@@ -20,6 +20,7 @@ import { NewItemFromPhoto } from '../ai/NewItemFromPhoto'
 import { ALL, storeName } from '../core/shops'
 import { can } from '../core/perms'
 import { stockOf, addStock, setStock, holderOf } from '../stock/levels'
+import { onTickets, leftOf, availOf } from '../stock/onTickets'
 import { ImportPreview, PasteItems } from './ImportPreview'
 import { softVars } from '../core/soft'
 
@@ -68,7 +69,8 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
   const [fromPhoto, setFromPhoto] = useState(false)
   const [open, setOpen] = useState({})
   const fileRef = useRef()
-  const st = (i) => stockOf(holderOf(db.items, i), storeId)
+  const held = onTickets(db) // items on unpaid tickets are off the stock already
+  const st = (i) => availOf(db, i, storeId, held)
   const kids = (id) => db.items.filter((x) => x.parentId === id)
   const matchQ = (i) => matchesText(i, q)
   const lowOf = (i) => i.trackStock && st(i) <= (storeId === ALL ? i.lowStock : lowLevel(i, storeId)) && st(i) > 0
@@ -133,7 +135,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
                 i.lowStock,
                 yn(i.available !== false),
                 yn(i.ageCheck),
-                ...db.stores.flatMap((x) => [stockOf(i, x.id), i.priceBy?.[x.id] ?? '']),
+                ...db.stores.flatMap((x) => [leftOf(i, x.id, held), i.priceBy?.[x.id] ?? '']),
                 ...levelsOf(db).map((lv) => i.levelPrices?.[lv.id] ?? ''),
               ],
               ...packs.map((u) => [
@@ -210,7 +212,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
     if (it) {
       const p = it.parentId ? db.items.find((x) => x.id === it.parentId) || it : it
       toast(
-        `Found: ${it.name}${hit.unit ? ` (${hit.unit.name})` : ''} · ${money(hit.unit?.price ?? it.price ?? p.price, db.settings)}${it.trackStock ? ' · stock ' + fmtQty(it, stockOf(it, storeId)) : ''}`,
+        `Found: ${it.name}${hit.unit ? ` (${hit.unit.name})` : ''} · ${money(hit.unit?.price ?? it.price ?? p.price, db.settings)}${it.trackStock ? ' · stock ' + fmtQty(it, st(it)) : ''}`,
       )
       if (canEdit) setEdit({ ...p, price: p.price ?? '' })
       return
@@ -245,11 +247,17 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
       fixedPct = null
     setDb((d) => {
       const now = Date.now()
-      const writeStock = (target, newBy) => {
+      const tracked = new Map(db.items.map((i) => [i.id, i.trackStock]))
+      const onNow = onTickets(d)
+      // ids: the items whose lines on unpaid tickets come off this number. The form shows the stock without them,
+      // so they are added to what was typed. No ids: newBy is the stock itself.
+      const writeStock = (target, newBy, ids) => {
+        const onLines = (sid) => (ids && (target.trackStock || tracked.get(ids[0])) ? onNow.onLines(ids, sid) : 0)
+        const typed = (v, was, sid) => (v == null ? was : r2((Number(v) || 0) + onLines(sid)))
         if (target.sharedStock) {
           // one combined number: any change is written once, at the shop being used
           const before = stockOf(target, ALL),
-            after = Number(newBy?.__total ?? before) || 0,
+            after = typed(newBy?.__total, before, ALL),
             sid = storeId === ALL ? d.stores[0].id : storeId
           if (target.trackStock && after !== before) {
             d.stockMoves.push({
@@ -267,7 +275,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
         }
         for (const x of d.stores) {
           const before = stockOf(target, x.id),
-            after = Number(newBy?.[x.id] ?? before) || 0
+            after = typed(newBy?.[x.id], before, x.id)
           if (target.trackStock && after !== before)
             d.stockMoves.push({
               id: uid('m_'),
@@ -354,13 +362,13 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
       }
       if (!variants) {
         delete parent.sharedVariants
-        writeStock(parent, newBy)
+        writeStock(parent, newBy, [parent.id])
       } else {
         // variants that share one stock: the item holds the number; otherwise each variant has its own and the item none
         const pooled = !!it.sharedVariants && !!it.trackStock
         if (pooled) parent.sharedVariants = true
         else delete parent.sharedVariants
-        if (pooled) writeStock(parent, newBy)
+        if (pooled) writeStock(parent, newBy, [parent.id, ...variants.map((v) => v.id)])
         else {
           const none = Object.fromEntries([['__total', 0], ...d.stores.map((x) => [x.id, 0])])
           writeStock(parent, none) // anything it held goes out by stock moves, so the history still adds up
@@ -401,7 +409,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
             writeStock(vi, Object.fromEntries(d.stores.map((x) => [x.id, 0]))) // its own numbers move into the item's
           } else {
             delete vi.stockFrom
-            writeStock(vi, vBy)
+            writeStock(vi, vBy, [vi.id])
           }
           keep.add(vi.id)
         }
@@ -445,6 +453,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
     // variants that share one stock: the item's own number (the sum would count it once per variant)
     const pool = vs && i.sharedVariants
     const total = vs && !pool ? r2(vs.reduce((a, v) => a + st(v), 0)) : sv
+    const onTicket = held.of(i.trackStock ? holderOf(db.items, i) : null, storeId)
     const prices = vs ? vs.map((v) => (storeId === ALL ? v.price : priceOf(v, storeId))).filter((x) => x != null) : null
     return (
       <tr
@@ -527,6 +536,7 @@ export function Items({ db, setDb, user, cloud, posMode = false }) {
               >
                 {total}
               </span>
+              {onTicket > 0 && <div className="small muted">{`${onTicket} on unpaid tickets`}</div>}
               {!vs && i.units?.length > 0 && Math.abs(total) >= Math.min(...i.units.map((u) => u.qty)) && (
                 <div className="small muted">{fmtQty(i, total)}</div>
               )}

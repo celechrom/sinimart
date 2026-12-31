@@ -12,7 +12,8 @@ import { unitsOf, fmtQty } from '../items/units'
 import { lowLevel } from './stockRules'
 import { soldQty } from './salesSpeed'
 import { ALL, storeName } from '../core/shops'
-import { stockOf, holderOf, holdsStock } from './levels'
+import { holdsStock } from './levels'
+import { availOf } from './onTickets'
 import { byId } from '../core/lookup'
 
 // Purchase orders
@@ -238,7 +239,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
     const need = items
       .filter((i) => holdsStock(i) && !i.bundle?.length && !p.lines.some((l) => l.itemId === i.id))
       .map((i) => {
-        const st = stockOf(i, p.storeId),
+        const st = availOf(db, i, p.storeId),
           have = st + incomingOf(db, i.id, p.storeId),
           low = lowLevel(i, p.storeId)
         if (cover === 'low') return { i, n: have <= low ? Math.max(1, Math.ceil(low * 2 - st)) : 0 }
@@ -398,7 +399,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
                           {...rowButton(() => add(i))}
                         >
                           <span className="grow">{i.name}</span>
-                          <span className="muted small">stock {stockOf(holderOf(db.items, i), p.storeId)}</span>
+                          <span className="muted small">stock {availOf(db, i, p.storeId)}</span>
                         </div>
                       ))}
                     </div>
@@ -440,9 +441,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
                                 {i.name}
                                 <div className="small muted">{i.sku}</div>
                               </td>
-                              <td className="num small">
-                                stock {fmtQty(i, stockOf(holderOf(db.items, i), p.storeId))}
-                              </td>
+                              <td className="num small">stock {fmtQty(i, availOf(db, i, p.storeId))}</td>
                               <td className="num small">{lb ? `last ${Number(lb.value).toFixed(2)}` : ''}</td>
                               <td className="right">
                                 <button className="btn sm" onClick={() => add(i)}>
@@ -490,7 +489,7 @@ function POEditor({ db, po, onClose, onSave, onReceive, onDelete, onClosePO }) {
                           {it?.name || '—'}
                           <div className="small muted">{it?.sku}</div>
                         </td>
-                        <td className="num">{fmtQty(it, stockOf(holderOf(db.items, it), p.storeId))}</td>
+                        <td className="num">{fmtQty(it, availOf(db, it, p.storeId))}</td>
                         <td className="num">{incomingOf(db, l.itemId, p.storeId)}</td>
                         <td className="num">
                           {locked ? (

@@ -10,7 +10,8 @@ import { toast } from '../core/ui'
 import { pad4, NotReady, ShopNeeded, Err, copy } from './aiParts'
 import { Sparkles, Copy, AlertCircle } from 'lucide-react'
 import { ALL } from '../core/shops'
-import { stockOf, holdsStock } from '../stock/levels'
+import { holdsStock } from '../stock/levels'
+import { availOf } from '../stock/onTickets'
 
 // AI reorder
 export function AiReorder({ db, setDb, user, cloud, go }) {
@@ -27,7 +28,7 @@ export function AiReorder({ db, setDb, user, cloud, go }) {
         : db.items
             .filter((i) => holdsStock(i) && !i.bundle?.length)
             .map((i) => {
-              const st = stockOf(i, storeId),
+              const st = availOf(db, i, storeId),
                 inc = incomingOf(db, i.id, storeId),
                 s7 = soldQty(db, i.id, storeId, 7),
                 s28 = soldQty(db, i.id, storeId, 28),
@@ -52,7 +53,7 @@ export function AiReorder({ db, setDb, user, cloud, go }) {
             )
             .sort((a, b) => b.sold28 * b.cost - a.sold28 * a.cost)
             .slice(0, 250),
-    [db.items, db.receipts, db.purchaseOrders, db.stockMoves, storeId, cover], // eslint-disable-line
+    [db.items, db.receipts, db.purchaseOrders, db.stockMoves, db.openTickets, storeId, cover], // eslint-disable-line
   )
   const ask = async () => {
     setBusy(true)

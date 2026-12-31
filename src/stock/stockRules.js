@@ -1,6 +1,7 @@
 // Stock for one sold or returned line, bundles (hampers) and the low-stock level.
 import { r2, uid } from '../core/format'
-import { stockOf, addStock, holderOf } from './levels'
+import { addStock, holderOf } from './levels'
+import { onTickets, leftOf } from './onTickets'
 
 // An item that arrives in stock (invoice, purchase order, transfer) is for sale again: it comes back on the
 // sales screen if it had been hidden as non-moving. A variant brings its parent back too.
@@ -43,13 +44,13 @@ const isoDate = (t) => new Date(t).toISOString().slice(0, 10)
 
 // Bundles / hampers: selling one takes each component out of stock
 export const isBundle = (item) => !!item?.bundle?.length
-export function bundleAvail(db, item, storeId) {
+export function bundleAvail(db, item, storeId, held = onTickets(db)) {
   if (!isBundle(item)) return null
   let n = Infinity
   for (const c of item.bundle) {
     const ci = db.items.find((i) => i.id === c.itemId)
     if (!ci || !ci.trackStock) continue
-    n = Math.min(n, Math.floor(stockOf(ci, storeId) / (Number(c.qty) || 1)))
+    n = Math.min(n, Math.floor(leftOf(ci, storeId, held) / (Number(c.qty) || 1)))
   }
   return n === Infinity ? null : Math.max(0, n)
 }

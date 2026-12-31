@@ -1,7 +1,7 @@
 // Item editor: pack sizes sold from the same stock, and the items inside a bundle or hamper.
 import { Field, rowButton } from '../core/ui'
 import { money, uid } from '../core/format'
-import { stockOf } from '../stock/levels'
+import { availOf } from '../stock/onTickets'
 import { Trash2, Plus } from 'lucide-react'
 import { findCode, searchItems } from './catalog'
 import { bundleCost } from '../stock/stockRules'
@@ -52,7 +52,7 @@ export function BundleItems({ bundleOn, showCost, db, id, f, setF, bq, setBq }) 
                   {showCost && <td className="num">{money((ci?.cost || 0) * (Number(c.qty) || 0), db.settings)}</td>}
                   {db.stores.map((x) => (
                     <td key={x.id} className="num hide-sm">
-                      {ci ? stockOf(ci, x.id) : '—'}
+                      {ci ? availOf(db, ci, x.id) : '—'}
                       {ci?.sharedStock && <div className="muted small">shared</div>}
                     </td>
                   ))}
