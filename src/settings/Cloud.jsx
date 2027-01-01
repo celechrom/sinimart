@@ -156,7 +156,7 @@ function SignInAgain({ cloud, cfg, pending, onDone }) {
 // Settings card (Back Office) and first-run setup (POS device)
 export function CloudSync({ db, cloud, app = 'bo', storeId, onDone }) {
   const cfg = cloud.cfg
-  const connected = !!cfg?.orgId
+  const connected = !!cfg?.orgId && !cloud.lost
   const [f, setF] = useState({
     url: cfg?.url || DEFAULT_URL,
     key: cfg?.key || DEFAULT_KEY,
@@ -192,6 +192,11 @@ export function CloudSync({ db, cloud, app = 'bo', storeId, onDone }) {
       } else await signIn(c, f.email.trim(), f.password)
       setClient(c)
       const o = await myOrg(c)
+      // what this device has not sent yet belongs to its own shop's cloud
+      if (cloud.lost && o?.id !== cfg.orgId)
+        return setMsg(
+          `This account does not have this shop's cloud. Sign in with ${cfg.email || "the owner's account"}.`,
+        )
       setOrg(o)
       setStep('choose')
     } catch (e) {

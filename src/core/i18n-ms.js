@@ -111,6 +111,13 @@ export const MS = {
   'Turn training mode off': 'Matikan mod latihan',
   'Change shop': 'Tukar kedai',
   'Connect to cloud': 'Sambung ke awan',
+  "This device lost the shop's data": 'Peranti ini kehilangan data kedai',
+  'The data is safe in the cloud. Close the app and open it again first.':
+    'Data selamat di awan. Tutup aplikasi dan buka semula dahulu.',
+  'If you still see this, the owner gets the data back with the cloud email and password.':
+    'Jika masih keluar, pemilik boleh dapatkan semula data dengan e-mel dan kata laluan awan.',
+  'TRY AGAIN': 'CUBA LAGI',
+  'GET THE DATA BACK': 'DAPATKAN SEMULA DATA',
   'Lock / switch user': 'Kunci / tukar pengguna',
   Menu: 'Menu',
   'Loading Sini Mart…': 'Memuatkan Sini Mart…',

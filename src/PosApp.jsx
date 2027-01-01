@@ -399,6 +399,8 @@ export default function PosApp() {
         <Login
           db={db}
           setDb={setDb}
+          cloud={cloud}
+          onGetBack={() => setCloudOpen(true)}
           top={
             <div style={{ display: 'flex', justifyContent: 'center', margin: '4px 0 8px' }}>
               <LangToggle compact />

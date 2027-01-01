@@ -64,6 +64,10 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
   // copy was just taken over, a once-only step changed the data at start) → the next save is a whole copy
   const kept = useRef({ db: null, n: 0 })
   const [cloudStatus, setCloudStatus] = useState(null)
+  // This device is connected to the cloud but its copy of the shop is gone or cannot be read. It is not a new device:
+  // nothing is saved or sent, and the sign-in screen only offers to get the data back (LostData in Login.jsx).
+  const [lost, setLost] = useState(false)
+  const lostNow = useRef(false)
 
   const show = (next) => {
     cur.current = next
@@ -153,7 +157,7 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
   const setDb = useCallback(
     (fn) => {
       const base = cur.current
-      if (!base) return
+      if (!base || lostNow.current) return
       const next =
         typeof fn === 'function'
           ? produce(base, (draft) => {
@@ -250,12 +254,26 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
   useEffect(() => {
     let alive = true
     ;(async () => {
-      const { db: raw, n: records, exact } = await readStored()
+      let got = await readStored()
+      // connected, yet nothing there: a phone may refuse the first reads after it wakes up, so ask again
+      for (let i = 0; i < 4 && !got.db && loadCfg()?.orgId; i++) {
+        await new Promise((r) => setTimeout(r, 400))
+        got = await readStored()
+      }
+      const { db: raw, n: records, exact } = got
       // what the device holds, as it was read: bringing it up to date (next line) changes it in place
       const held = raw && exact ? { db: shapeOf(raw), small: smallParts(raw) } : null
       // eslint-disable-next-line no-undef
       let d = raw ? migrate(raw) : __SM_DEMO__ ? demoDb() : seedDb()
       const cfg = loadCfg()
+      // eslint-disable-next-line no-undef
+      if (!raw && cfg?.orgId && !__SM_DEMO__) {
+        if (!alive) return
+        lostNow.current = true
+        setLost(true)
+        show(d)
+        return
+      }
       // Back Office in use here: the till on this device keeps every shop's history from now on (they share this copy).
       // Versions before Dec 2026 dropped other shops on any device connected from the till (cfg.posStore) and left no
       // mark: such a copy is filled in once too (fillIn).
@@ -359,12 +377,15 @@ export function useSharedDb(app, { say = () => {}, onStalled = () => {} } = {}) 
   const cloudApi = {
     status: cloudStatus,
     cfg: loadCfg(),
+    lost,
     // eslint-disable-next-line react-hooks/refs -- the cloud screens get the engine of this draw; a new one makes a new draw (its status changes)
     engine: cloud.current,
     connect: async (cfg, replaceDb) => {
       saveCfg({ ...loadCfg(), ...cfg, ...(replaceDb ? { damagedSent: true } : {}) })
       if (replaceDb) {
         const d = { ...replaceDb, _stamp: uid('s') }
+        lostNow.current = false
+        setLost(false)
         stamp.current = d._stamp
         kept.current = { db: null, n: 0 }
         show(d)

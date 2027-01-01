@@ -124,6 +124,8 @@ export default function BoApp() {
         <Login
           db={db}
           setDb={setDb}
+          cloud={cloud}
+          onGetBack={() => setCloudOpen(true)}
           appName="Back Office"
           allow={(u) => canBackOffice(db, u)}
           denyMsg="Your role can't use the Back Office"

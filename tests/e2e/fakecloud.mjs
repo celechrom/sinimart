@@ -34,6 +34,10 @@ export function fakeCloud() {
     const calls = []
     const answer = () => {
       if (!S.session) return { data: null, error: refused }
+      // downloading everything to a device (downloadAll): the rows of localStorage 'test-cloud-docs'
+      const all = calls.find((c) => c[0] === 'range')
+      if (all && calls.some((c) => c[0] === 'or'))
+        return { data: all[1] > 0 ? [] : JSON.parse(localStorage.getItem('test-cloud-docs') || '[]'), error: null }
       const neq = calls.find((c) => c[0] === 'neq')
       if (!calls.some((c) => c[0] === 'in') || !neq) return { data: [], error: null }
       S.asked.push(calls)

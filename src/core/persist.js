@@ -22,6 +22,10 @@ function idb() {
         rej(e)
       }
     })
+  // refused once (phones do this while the app is waking up): the next read tries again
+  idbp.catch(() => {
+    idbp = null
+  })
   return idbp
 }
 const tx = async (mode, fn) => {

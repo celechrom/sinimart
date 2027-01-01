@@ -149,7 +149,31 @@ function FirstRun({ db, setDb, onLogin, appName, footer }) {
   )
 }
 
+// Connected to the cloud, but the shop's data on this device is gone: never the owner set-up, which would write a new
+// name and PIN over the owner's in every shop.
+function LostData({ appName, onGetBack }) {
+  return (
+    <div className="login">
+      <div className="login-card first-run">
+        <img src={mascot} alt="" style={{ width: 64, background: 'var(--brand)', borderRadius: 16, padding: 8 }} />
+        <h2 style={{ margin: '10px 0 6px' }}>This device lost the shop&apos;s data</h2>
+        <span className="badge">{appName}</span>
+        <p>The data is safe in the cloud. Close the app and open it again first.</p>
+        <p>If you still see this, the owner gets the data back with the cloud email and password.</p>
+        <button className="btn primary block" onClick={onGetBack}>
+          GET THE DATA BACK
+        </button>
+        <button className="btn block" style={{ marginTop: 8 }} onClick={() => location.reload()}>
+          TRY AGAIN
+        </button>
+        <Version />
+      </div>
+    </div>
+  )
+}
+
 export default function Login(props) {
+  if (props.cloud?.lost) return <LostData {...props} />
   if (props.setDb && needsSetup(props.db)) return <FirstRun {...props} />
   return <PinLogin {...props} />
 }
