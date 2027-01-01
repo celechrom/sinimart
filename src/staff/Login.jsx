@@ -156,7 +156,7 @@ function LostData({ appName, onGetBack }) {
     <div className="login">
       <div className="login-card first-run">
         <img src={mascot} alt="" style={{ width: 64, background: 'var(--brand)', borderRadius: 16, padding: 8 }} />
-        <h2 style={{ margin: '10px 0 6px' }}>This device lost the shop&apos;s data</h2>
+        <h2 style={{ margin: '10px 0 6px' }}>{"This device lost the shop's data"}</h2>
         <span className="badge">{appName}</span>
         <p>The data is safe in the cloud. Close the app and open it again first.</p>
         <p>If you still see this, the owner gets the data back with the cloud email and password.</p>
